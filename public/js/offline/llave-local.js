@@ -15,6 +15,13 @@
  *     entrega tras leer el dedo). Se crea al registrar la huella, se rehace en cada inicio de
  *     sesión con huella CON servidor y es la que deja entrar con huella SIN internet. Si el
  *     teléfono no tiene PRF, no se crea.
+ *   · modo 'equipo' (solo teléfonos), cuando el lector NO da la llave PRF (Samsung Pass, por
+ *     ejemplo): la llave de los datos se envuelve con una llave del propio teléfono que no se
+ *     puede sacar de él (CryptoKey no exportable, en IndexedDB 'vidalsa_llave_equipo'), y
+ *     webauthn.js solo la usa tras comprobar en el teléfono la firma de la huella con su
+ *     llave pública (firmaValida). Protege menos que PRF —quien tenga el teléfono desbloqueado
+ *     y lo conecte a las herramientas de programador podría usarla—; por eso no se usa en la
+ *     PC. Decisión del usuario (30-11-2026): que la huella entre sin internet en cualquier teléfono.
  * Abierta, vive solo en sessionStorage (esta ventana): se borra al cerrar la app o el
  * navegador y al volver a la pantalla de inicio de sesión. Si se abrió con la clave SIN
  * servidor (inicio de sesión sin red), o se siguió trabajando con la red caída (lo anota
@@ -67,6 +74,49 @@
     async function desenvolver(kek, w) {
         return new Uint8Array(await sub.decrypt({ name: 'AES-GCM', iv: deB64(w.iv) }, await aes(kek), deB64(w.ct)));
     }
+    // ── Llave del equipo (modo 'equipo') ──
+    const esTelefono = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+        || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    function llaveDeEquipo(crear) {
+        return new Promise((ok) => {
+            let req;
+            try { req = indexedDB.open('vidalsa_llave_equipo', 1); } catch (e) { ok(null); return; }
+            req.onupgradeneeded = () => req.result.createObjectStore('llaves');
+            req.onerror = () => ok(null);
+            req.onsuccess = () => {
+                const db = req.result;
+                const fin = (k) => { db.close(); ok(k || null); };
+                const g = db.transaction('llaves').objectStore('llaves').get('equipo');
+                g.onerror = () => fin(null);
+                g.onsuccess = () => {
+                    if (g.result || !crear) { fin(g.result); return; }
+                    sub.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']).then((k) => {
+                        const t = db.transaction('llaves', 'readwrite');
+                        t.objectStore('llaves').put(k, 'equipo');
+                        t.oncomplete = () => fin(k);
+                        t.onerror = () => fin(null);
+                    }, () => fin(null));
+                };
+            };
+        });
+    }
+    async function envolverConEquipo(dek) {
+        const k = await llaveDeEquipo(true);
+        if (!k) return null;
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        return { iv: b64(iv), ct: b64(await sub.encrypt({ name: 'AES-GCM', iv }, k, dek)) };
+    }
+    async function desenvolverConEquipo(w) {
+        const k = await llaveDeEquipo(false);
+        if (!k) throw new Error('sin llave de equipo');
+        return new Uint8Array(await sub.decrypt({ name: 'AES-GCM', iv: deB64(w.iv) }, k, deB64(w.ct)));
+    }
+    // La entrada de huella en modo 'equipo' (conserva la sal PRF, por si se vuelve a pedir).
+    async function entradaDeEquipo(previa, u, rpId, spki, alg, dek) {
+        const w = await envolverConEquipo(dek);
+        return w ? Object.assign({ u, rpId, salt: previa && previa.salt, modo: 'equipo', spki, alg }, w) : null;
+    }
+
     async function kekDeClave(id, clave, salt) {
         const material = await sub.importKey('raw', new TextEncoder().encode(id + ':' + String(clave)), { name: 'PBKDF2' }, false, ['deriveBits']);
         return new Uint8Array(await sub.deriveBits({ name: 'PBKDF2', salt, iterations: ITER, hash: 'SHA-256' }, material, 256));
@@ -117,8 +167,11 @@
                     // Sin esto se creaba una llave nueva y lo guardado sin subir quedaba ilegible.
                     if (!dek && pendHuella) {
                         const e = (leer(localStorage, HUELLAS) || {})[pendHuella.cred];
-                        if (e && e.ct && e.salt === pendHuella.salt && String(e.u) === String(u)) {
-                            try { dek = await desenvolver(deB64(pendHuella.kek), e); } catch (x) { dek = null; }
+                        if (e && e.ct && String(e.u) === String(u)) {
+                            try {
+                                if (pendHuella.modo === 'equipo' && e.modo === 'equipo') dek = await desenvolverConEquipo(e);
+                                else if (pendHuella.modo !== 'equipo' && e.modo !== 'equipo' && e.salt === pendHuella.salt) dek = await desenvolver(deB64(pendHuella.kek), e);
+                            } catch (x) { dek = null; }
                         }
                     }
                     if (!dek) {
@@ -135,7 +188,10 @@
                     if (pendHuella) {
                         const hs = leer(localStorage, HUELLAS) || {};
                         const e = hs[pendHuella.cred];
-                        if (e && e.salt === pendHuella.salt) {
+                        if (pendHuella.modo === 'equipo') {
+                            const nueva = await entradaDeEquipo(e, u, pendHuella.rpId, pendHuella.spki, pendHuella.alg, dek);
+                            if (nueva) { hs[pendHuella.cred] = nueva; escribir(localStorage, HUELLAS, hs); }
+                        } else if (e && e.salt === pendHuella.salt) {
                             hs[pendHuella.cred] = Object.assign({ u, rpId: pendHuella.rpId, salt: e.salt }, await envolver(deB64(pendHuella.kek), dek));
                             escribir(localStorage, HUELLAS, hs);
                         }
@@ -250,6 +306,25 @@
             if (!sub || !prf || !hs[cred] || !hs[cred].salt) return;
             escribir(sessionStorage, PENDIENTE_HUELLA, { cred, rpId: rpId || location.hostname, salt: hs[cred].salt, kek: b64(prf) });
         },
+        // El servidor aceptó una huella cuyo lector no dio la llave PRF: en un teléfono, la
+        // página siguiente envuelve la llave con la del equipo (modo 'equipo'), con la llave
+        // pública que mandó el servidor para comprobar el dedo sin él.
+        huellaSinPrfPreparada(cred, rpId, spki, alg) {
+            if (!sub || !cred || !spki || !esTelefono()) return;
+            escribir(sessionStorage, PENDIENTE_HUELLA, { cred, rpId: rpId || location.hostname, modo: 'equipo', spki, alg });
+        },
+        // Huella recién registrada sin PRF (webauthn.js · registrar): lo mismo, ya mismo.
+        async envolverConEquipo(cred, rpId, spki, alg) {
+            if (!sub || !cred || !spki || !esTelefono() || !(await lista())) return false;
+            const s = leer(sessionStorage, SESION);
+            if (!s || s.u !== usuario()) return false;
+            const hs = leer(localStorage, HUELLAS) || {};
+            const nueva = await entradaDeEquipo(hs[cred], s.u, rpId || location.hostname, spki, alg, deB64(s.k));
+            if (!nueva) return false;
+            hs[cred] = nueva;
+            escribir(localStorage, HUELLAS, hs);
+            return true;
+        },
         // Huella recién registrada (webauthn.js · prepararSinServidor): la llave ABIERTA en esta
         // sesión se envuelve ya con su llave PRF, con la sal con que se pidió. true = lista para
         // entrar sin internet.
@@ -264,17 +339,29 @@
         },
         huellasLocales(creds) {
             const hs = leer(localStorage, HUELLAS) || {};
-            return (creds || []).filter((c) => hs[c] && hs[c].ct)
-                .map((c) => ({ cred: c, rpId: hs[c].rpId, salt: deB64(hs[c].salt) }));
+            return (creds || []).filter((c) => hs[c] && hs[c].ct && (hs[c].modo !== 'equipo' || esTelefono()))
+                .map((c) => hs[c].modo === 'equipo'
+                    ? { cred: c, rpId: hs[c].rpId, modo: 'equipo', spki: hs[c].spki, alg: hs[c].alg }
+                    : { cred: c, rpId: hs[c].rpId, salt: deB64(hs[c].salt) });
         },
         async abrirConHuella(cred, prf) {
             const e = (leer(localStorage, HUELLAS) || {})[cred];
-            if (!sub || !prf || !e || !e.ct) return false;
+            if (!sub || !prf || !e || !e.ct || e.modo === 'equipo') return false;
             try {
                 const dek = await desenvolver(new Uint8Array(prf), e);
                 escribir(sessionStorage, SESION, { u: e.u, k: b64(dek), sinServidor: true });
                 return true;
             } catch (err) { return false; }   // otra huella u otra sal: no abre
+        },
+        // Modo 'equipo': webauthn.js ya comprobó la firma de la huella (firmaValida).
+        async abrirConEquipo(cred) {
+            const e = (leer(localStorage, HUELLAS) || {})[cred];
+            if (!sub || !e || !e.ct || e.modo !== 'equipo' || !esTelefono()) return false;
+            try {
+                const dek = await desenvolverConEquipo(e);
+                escribir(sessionStorage, SESION, { u: e.u, k: b64(dek), sinServidor: true });
+                return true;
+            } catch (err) { return false; }
         },
         // Sin usuario, todas (cambio de clave en este equipo); con él, solo las suyas: la huella
         // que acaba de usar otro para entrar (PENDIENTE_HUELLA) y las de los demás se quedan.

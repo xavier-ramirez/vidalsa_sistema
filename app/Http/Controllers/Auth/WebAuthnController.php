@@ -310,7 +310,26 @@ class WebAuthnController extends Controller
             'redirect' => $redirect,
             'clave_v'  => $user->claveVersion(),
             'usuario'  => $user->ID_USUARIO,
-        ]);
+        ] + $this->llavePublica($credential->public_key_pem));
+    }
+
+    /**
+     * La llave pública de la huella (es pública: solo sirve para COMPROBAR una firma). Con
+     * ella el teléfono cuyo lector no da la llave PRF comprueba el dedo él mismo para entrar
+     * sin internet (webauthn.js · firmaValida, llave-local.js · modo 'equipo').
+     * alg: el número COSE con que firma (-7 ES256, -257 RS256), como en pubKeyCredParams.
+     */
+    private function llavePublica(string $pem): array
+    {
+        $det = ($k = openssl_pkey_get_public($pem)) ? openssl_pkey_get_details($k) : null;
+        if (!$det || !in_array($det['type'], [OPENSSL_KEYTYPE_EC, OPENSSL_KEYTYPE_RSA], true)) {
+            return [];
+        }
+        $der = base64_decode(preg_replace('/-----[^-]+-----|\s+/', '', $det['key']));
+        return [
+            'llave_publica' => base64_encode($der),
+            'alg'           => $det['type'] === OPENSSL_KEYTYPE_EC ? -7 : -257,
+        ];
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────────

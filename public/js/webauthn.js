@@ -14,7 +14,10 @@
  * solo entrega tras la huella). Al registrarla (prepararSinServidor) y entrando con servidor,
  * llave-local.js envuelve con ella la llave de los datos guardados; sin servidor, esa misma
  * lectura los abre
- * (autenticarSinServidor). Si el teléfono no tiene PRF, la huella sigue pidiendo internet.
+ * (autenticarSinServidor). Si el lector de un TELÉFONO no da PRF (Samsung Pass), se usa el modo
+ * 'equipo' de llave-local.js: el teléfono comprueba él mismo la firma del dedo con la llave
+ * pública de la huella (firmaValida) y abre con una llave suya que no se puede sacar. Se prepara
+ * al registrar la huella o al entrar con ella y con internet (el servidor manda la llave pública).
  */
 const VidalsaWebAuthn = (() => {
     const STORAGE_KEY = 'vidalsa_webauthn_creds';
@@ -31,6 +34,8 @@ const VidalsaWebAuthn = (() => {
     // sin internet (en Android, las registradas con residentKey 'discouraged' no la dan). El
     // próximo login con clave la cambia por una nueva, UNA sola vez (CAMBIO_PRF_KEY): si la
     // nueva tampoco la da, el teléfono no tiene PRF y no se vuelve a pedir.
+    // En un teléfono casi nunca hace falta: sin PRF entra el modo 'equipo' (llave-local.js) y
+    // con eso puedeSinServidor() ya es true, así que no se pide cambiarla.
     const SIN_PRF_KEY = 'vidalsa_webauthn_sin_prf';
     const CAMBIO_PRF_KEY = 'vidalsa_webauthn_cambio_prf';
 
@@ -98,6 +103,58 @@ const VidalsaWebAuthn = (() => {
             const r = assertion.getClientExtensionResults().prf;
             return (r && r.results && r.results.first) || null;
         } catch { return null; }
+    }
+
+    // ¿La lectura del dedo la firmó de verdad esta huella, para este sitio y este reto? Lo
+    // mismo que comprueba el servidor (WebAuthnController::login), hecho en el teléfono para
+    // el modo 'equipo'. entrada = { rpId, spki (base64 DER), alg (-7 ES256 | -257 RS256) }.
+    async function firmaValida(assertion, reto, entrada) {
+        try {
+            const r = assertion.response;
+            const datos = JSON.parse(new TextDecoder().decode(r.clientDataJSON));
+            if (datos.type !== 'webauthn.get' || datos.origin !== location.origin) return false;
+            if (datos.challenge !== bytesToBase64Url(reto)) return false;
+            const ad = new Uint8Array(r.authenticatorData);
+            const rp = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(entrada.rpId || location.hostname)));
+            if (ad.length < 37 || rp.some((b, i) => ad[i] !== b)) return false;
+            if ((ad[32] & 0x05) !== 0x05) return false;   // dedo puesto (UP) y verificado (UV)
+            const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', r.clientDataJSON));
+            const firmado = new Uint8Array(ad.length + hash.length);
+            firmado.set(ad); firmado.set(hash, ad.length);
+            const der = base64UrlToBytes(entrada.spki);
+            if (Number(entrada.alg) === -257) {
+                const k = await crypto.subtle.importKey('spki', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+                return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', k, r.signature, firmado);
+            }
+            const k = await crypto.subtle.importKey('spki', der, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+            return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, k, firmaEcdsaCruda(new Uint8Array(r.signature)), firmado);
+        } catch { return false; }
+    }
+    // WebAuthn da la firma ECDSA en DER; WebCrypto la quiere cruda (r || s, 32 + 32 bytes).
+    function firmaEcdsaCruda(der) {
+        let i = 2;
+        if (der[1] & 0x80) i += der[1] & 0x7f;
+        const parte = () => {
+            const largo = der[i + 1];
+            let v = der.slice(i + 2, i + 2 + largo);
+            i += 2 + largo;
+            while (v.length > 32 && v[0] === 0) v = v.slice(1);
+            const out = new Uint8Array(32);
+            out.set(v, 32 - v.length);
+            return out;
+        };
+        const r = parte(), sv = parte();
+        const cruda = new Uint8Array(64);
+        cruda.set(r); cruda.set(sv, 32);
+        return cruda;
+    }
+    // Abre lo guardado con una lectura del dedo ya hecha, por PRF o por el modo 'equipo'.
+    async function abrirConLectura(assertion, reto, prf) {
+        const cred = bytesToBase64(new Uint8Array(assertion.rawId));
+        if (prf && await window.LlaveLocal.abrirConHuella(cred, prf)) return true;
+        const local = window.LlaveLocal.huellasLocales([cred])[0];
+        return !!(local && local.modo === 'equipo' && await firmaValida(assertion, reto, local)
+            && await window.LlaveLocal.abrirConEquipo(cred));
     }
 
     function bytesToBase64(bytes) {
@@ -220,7 +277,10 @@ const VidalsaWebAuthn = (() => {
             // Recién registrada en ESTE teléfono: ni dudas ni recordatorios pendientes.
             quitar(SIN_VERIFICAR_KEY);
             quitar(VINCULAR_ESTE_KEY);
-            if (await prepararSinServidor(credential, body.credential_id, options.rp && options.rp.id, salRegistro)) quitar(SIN_PRF_KEY);
+            const rpId = options.rp && options.rp.id;
+            if (await prepararSinServidor(credential, body.credential_id, rpId, salRegistro)) quitar(SIN_PRF_KEY);
+            else if (window.LlaveLocal && window.LlaveLocal.envolverConEquipo
+                && await window.LlaveLocal.envolverConEquipo(body.credential_id, rpId, body.public_key_spki, algDe(credential))) quitar(SIN_PRF_KEY);
             return true;
         } catch (e) {
             return fallo('Error al guardar la huella: ' + e.message);
@@ -233,6 +293,11 @@ const VidalsaWebAuthn = (() => {
     // registro si el lector la da; si no, se lee el dedo una vez más aquí (sin servidor: solo
     // hace falta la llave PRF, no una firma que verificar). Sin PRF (enabled false) no se pide
     // nada. Si no sale, la huella se prepara al entrar con ella y con internet, como antes.
+    // El número COSE con que firma la huella recién creada (-7 ES256 por defecto).
+    function algDe(credential) {
+        try { return credential.response.getPublicKeyAlgorithm(); } catch { return -7; }
+    }
+
     async function prepararSinServidor(credential, cred, rpId, sal) {
         if (!window.LlaveLocal || !window.LlaveLocal.envolverConHuella) return false;
         try {
@@ -472,7 +537,7 @@ const VidalsaWebAuthn = (() => {
                 // Timeout o bajón de red con el POST ya despachado: el botón no
                 // debe quedarse en "Verificando...". El dedo ya se leyó: si su llave
                 // abre lo guardado en el equipo, se entra sin servidor sin pedirlo otra vez.
-                if (prf && await window.LlaveLocal.abrirConHuella(body.credential_id, prf)) return { sinServidor: true };
+                if (window.LlaveLocal && await abrirConLectura(assertion, publicKey.challenge, prf)) return { sinServidor: true };
                 throw new Error('SIN_CONEXION');
             }
             // 419 (CSRF/sesión), 422 (challenge expirado o vencido por el TTL de
@@ -488,7 +553,11 @@ const VidalsaWebAuthn = (() => {
             if (data && data.success) {
                 quitar(SIN_VERIFICAR_KEY); // la huella SÍ es de este teléfono
                 if (prf) { window.LlaveLocal.huellaPreparada(body.credential_id, publicKey.rpId, prf); quitar(SIN_PRF_KEY); }
-                else if (ext) escribir(SIN_PRF_KEY, '1');   // se pidió y el lector no la dio
+                else {
+                    if (ext) escribir(SIN_PRF_KEY, '1');   // se pidió y el lector no la dio
+                    // Sin PRF: el teléfono comprobará él mismo el dedo (modo 'equipo').
+                    if (window.LlaveLocal && data.llave_publica) window.LlaveLocal.huellaSinPrfPreparada(body.credential_id, publicKey.rpId, data.llave_publica, data.alg);
+                }
             }
             return data;
         } finally {
@@ -507,7 +576,8 @@ const VidalsaWebAuthn = (() => {
     }
 
     // ¿Puede entrar con huella SIN servidor? Solo con una huella de este teléfono cuya llave
-    // ya quedó guardada (entró con ella y con internet al menos una vez, y el teléfono tiene PRF).
+    // ya quedó guardada (al registrarla o al entrar con ella y con internet): por PRF o, en un
+    // teléfono sin PRF, por el modo 'equipo'.
     function huellasSinServidor() {
         return window.LlaveLocal ? window.LlaveLocal.huellasLocales(getCredIds()) : [];
     }
@@ -521,23 +591,23 @@ const VidalsaWebAuthn = (() => {
         const locales = huellasSinServidor();
         if (!locales.length) throw new Error('SIN_CONEXION');
         const porCredencial = {};
-        locales.forEach((l) => { porCredencial[bytesToBase64Url(base64UrlToBytes(l.cred))] = { first: l.salt }; });
+        locales.filter((l) => l.salt).forEach((l) => { porCredencial[bytesToBase64Url(base64UrlToBytes(l.cred))] = { first: l.salt }; });
+        const reto = crypto.getRandomValues(new Uint8Array(32));
+        const publicKey = {
+            challenge:        reto,
+            rpId:             locales[0].rpId,
+            allowCredentials: locales.map((l) => ({ type: 'public-key', id: base64UrlToBytes(l.cred) })),
+            userVerification: 'required',
+            timeout:          60000,
+        };
+        if (Object.keys(porCredencial).length) publicKey.extensions = { prf: { evalByCredential: porCredencial } };
         let assertion;
         try {
-            assertion = await navigator.credentials.get({ publicKey: {
-                challenge:        crypto.getRandomValues(new Uint8Array(32)),
-                rpId:             locales[0].rpId,
-                allowCredentials: locales.map((l) => ({ type: 'public-key', id: base64UrlToBytes(l.cred) })),
-                userVerification: 'required',
-                timeout:          60000,
-                extensions:       { prf: { evalByCredential: porCredencial } },
-            } });
+            assertion = await navigator.credentials.get({ publicKey });
         } catch {
             throw new Error('USER_CANCELLED');
         }
-        const prf = resultadoPrf(assertion);
-        const cred = bytesToBase64(new Uint8Array(assertion.rawId));
-        if (!prf || !(await window.LlaveLocal.abrirConHuella(cred, prf))) throw new Error('HUELLA_NO_ABRE');
+        if (!(await abrirConLectura(assertion, reto, resultadoPrf(assertion)))) throw new Error('HUELLA_NO_ABRE');
         return { sinServidor: true };
     }
 
