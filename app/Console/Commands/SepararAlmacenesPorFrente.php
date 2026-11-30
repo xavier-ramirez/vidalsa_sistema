@@ -236,6 +236,7 @@ class SepararAlmacenesPorFrente extends Command
                 ]);
                 $nuevo->frentes()->attach($f->ID_FRENTE);
                 $almacen->frentes()->detach($f->ID_FRENTE);
+                \App\Support\RecepcionDelUsuario::cambiaronAlmacenes();
                 $nuevos[(int) $f->ID_FRENTE] = $nuevo;
             }
 

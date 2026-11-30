@@ -572,11 +572,14 @@
 @include('admin.almacen.recepcion.partials.despacho_modales')
 <script src="{{ asset('js/maquinaria/almacen_salida_nota.js') }}?v={{ @filemtime(public_path('js/maquinaria/almacen_salida_nota.js')) }}"></script>
 <script src="{{ asset('js/maquinaria/recepcion_despacho.js') }}?v={{ @filemtime(public_path('js/maquinaria/recepcion_despacho.js')) }}"></script>
+{{-- Reglas de la captura (UM, gemelos, producto ya existente): las mismas de la Entrada por ODC. --}}
+<script src="{{ asset('js/maquinaria/recepcion_captura.js') }}?v={{ @filemtime(public_path('js/maquinaria/recepcion_captura.js')) }}"></script>
 
 <script>
 (function () {
     'use strict';
     if (!document.getElementById('cdirTbody')) return;
+    var Captura = window.RecepcionCaptura;
 
     // Endpoints. La ENTRADA usa el mismo de la pantalla "Entrada por ODC" — un lote
     // tipo=ENTRADA — así que una compra directa deja en el kardex EXACTAMENTE el mismo
@@ -820,6 +823,13 @@
         if (skipSuggest) { skipSuggest = false; box.classList.remove('open'); return; }
         if (elegido) { box.classList.remove('open'); return; }   // ya hay uno elegido
         var term = inp.value.trim();
+        // Sin el catálogo todavía, «Sin coincidencias… producto nuevo» sería falso.
+        if (term && !window.trProductosCargados) {
+            if (window.trCargarProductos) window.trCargarProductos();
+            box.innerHTML = '<div class="cdir-suggest-empty">Cargando la lista de productos…</div>';
+            box.classList.add('open');
+            return;
+        }
         // El MISMO ranking que el Inventario y Recepción nueva (ProductoSuggest.rankear).
         var matches = window.ProductoSuggest.rankear(catalogo(), term).slice(0, 12);
         if (!matches.length) {
@@ -928,8 +938,11 @@
         if (ev.key === 'Escape') { escapeDeLista(ev, 'cdirUmSuggest', umHide); return; }
         if (ev.key === 'Enter') {
             ev.preventDefault();
-            var first = document.querySelector('#cdirUmSuggest .cdir-um-item'), inp = el('cdirUm');
-            if (first && inp) inp.value = first.getAttribute('data-um') || inp.value;
+            // La UM tal como la guarda el catálogo («galon» → GALÓN), la misma regla que al
+            // agregar la línea. Antes tomaba la primera sugerencia que CONTENÍA lo escrito
+            // («M» → AMPOLLA). Para completar está la lista (clic en la sugerencia).
+            var inp = el('cdirUm');
+            if (inp && inp.value.trim()) inp.value = Captura.resolverUm(inp.value, Captura.unidades(catalogo()));
             umHide();
             var c = el('cdirCant'); if (c) c.focus();
         }
@@ -1037,46 +1050,23 @@
             var m = 'Indica una cantidad mayor que cero.';
             showErr(m); toast(m, 'error'); el('cdirCant').focus(); return;
         }
-        var umEscrita = String(el('cdirUm').value || '').trim().toUpperCase();
-
-        // Caso 1 — producto del catálogo.
-        if (elegido) {
-            // Misma UM (o el producto no tiene una registrada) → es el mismo producto.
-            if (!elegido.um || !umEscrita || norm(umEscrita) === norm(elegido.um)) { insertar(elegido, cant); return; }
-            // UM distinta → es OTRA presentación del mismo material (UND→CAJA…). Se reusa la
-            // presentación si ya existe en el catálogo; si no, se registra. El producto
-            // original NUNCA se toca: la conversión de unidades es manual por diseño.
-            var variante = catalogo().find(function (p) { return norm(p.NOMBRE) === norm(elegido.nombre) && norm(p.UM) === norm(umEscrita); });
-            if (variante) {
-                insertar({ id_producto: variante.ID_PRODUCTO, codigo: variante.CODIGO || '', nombre: variante.NOMBRE, um: variante.UM || umEscrita }, cant);
-                return;
-            }
-            // Categoría heredada: la del elegido, o la de cualquier presentación con el mismo
-            // nombre que sí la tenga (así una presentación nueva no nace sin categoría).
-            var cat = (elegido.categoria || '').trim();
-            if (!cat) {
-                var conCat = catalogo().find(function (p) { return norm(p.NOMBRE) === norm(elegido.nombre) && p.CATEGORIA && String(p.CATEGORIA).trim(); });
-                if (conCat) cat = String(conCat.CATEGORIA).trim();
-            }
-            crearProducto(elegido.nombre, cant, umEscrita, cat);
-            return;
-        }
-
-        // Caso 2 — texto que no está en el catálogo → producto nuevo al vuelo. Solo con el
-        // catálogo a la vista: sin él (aún no llega o falló la carga) TODO parece nuevo y se
-        // registraría un duplicado de un producto que ya existe.
+        // Sin el catálogo todo lo escrito parece nuevo: se registraría un duplicado de un
+        // producto que ya existe. Con un elegido no hace falta (ya viene del catálogo).
         var texto = String(el('cdirSearch').value || '').trim();
-        if (texto.length >= 2 && !window.trProductosCargados) {
+        if (!elegido && texto.length >= 2 && !window.trProductosCargados) {
             if (window.trCargarProductos) window.trCargarProductos();   // si falló, se reintenta
-            var mc ='Todavía no llega la lista de productos. Espera unos segundos e inténtalo de nuevo.';
+            var mc = 'Todavía no llega la lista de productos. Espera unos segundos e inténtalo de nuevo.';
             showErr(mc); toast(mc, 'error'); return;
         }
-        if (texto.length >= 2) { crearProducto(texto, cant, umEscrita || 'UND', ''); return; }
-
-        // Caso 3 — no hay ni selección ni texto útil.
-        var m3 = 'Escribe la descripción del producto o elige uno de la lista.';
+        // La MISMA decisión que la Entrada por ODC (recepcion_captura.js): misma UM → la línea;
+        // otra UM → la presentación existente o una nueva (no de un nombre con gemelos);
+        // el nombre completo de uno que ya existe → ese producto, no uno duplicado.
+        var d = Captura.decidir(catalogo(), elegido, texto, el('cdirUm').value);
+        if (d.linea) { insertar(d.linea, cant); return; }
+        if (d.crear) { crearProducto(d.crear.nombre, cant, d.crear.um, d.crear.categoria); return; }
+        var m3 = d.error || 'Escribe la descripción del producto o elige uno de la lista.';
         showErr(m3); toast(m3, 'error');
-        var i = el('cdirSearch'); if (i) i.focus();
+        if (!elegido) { var i = el('cdirSearch'); if (i) i.focus(); }
     };
 
     // ── Pasos ─────────────────────────────────────────────────────────────

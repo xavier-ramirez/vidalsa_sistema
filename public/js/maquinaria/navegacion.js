@@ -117,7 +117,9 @@ document.addEventListener('DOMContentLoaded', () => {
     //   · las que no tienen copia local (null) se vuelven a pedir en segundo plano cada vez
     //     que se abren, para la próxima.
     // NO entran los módulos que pintan sus filas y contadores en el servidor (Usuarios,
-    // Documentos, Recepción, Catálogo): su pantalla guardada mostraría datos viejos.
+    // Documentos, la bandeja de Recepción, Catálogo): su pantalla guardada mostraría datos
+    // viejos. La Entrada por ODC (recepcion/nueva) sí: es un formulario vacío y su catálogo
+    // sale de la copia local; el menú enlaza directo a ella (RecepcionDelUsuario::urlMenu).
     // En este orden se guardan tras un despliegue: primero las que más se abren.
     const PANTALLAS_LOCALES = {
         '/admin/equipos': 'equipos',
@@ -126,6 +128,7 @@ document.addEventListener('DOMContentLoaded', () => {
         '/admin/movilizaciones': 'movilizaciones',
         '/admin/fallas': 'fallas',
         '/admin/almacen/movimientos': 'almacen',
+        '/admin/almacen/recepcion/nueva': 'almacen',
         '/admin/consumibles/graficos': null,
         '/mapa': null,
     };

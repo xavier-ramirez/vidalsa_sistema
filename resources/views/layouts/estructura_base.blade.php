@@ -486,13 +486,14 @@
             </div>
 
             @php
-                // URL de "Recepción": /recepcion a secas para todos. Qué se ve al entrar lo
-                // decide el controller (TraspasoController::index) por el TIPO del almacén del
-                // usuario: PROYECTO → "Reposición del general"; GENERAL → "Entrada por ODC".
-                // NO se le pone ?force ni id_almacen_destino: los dos cuentan como filtro y el
-                // controller ya no podría mandar a ODC al de un almacén GENERAL.
+                // URL de "Recepción": la pantalla que le toca al usuario por el TIPO de su
+                // almacén (RecepcionDelUsuario, la misma regla de TraspasoController::index):
+                // GENERAL → "Entrada por ODC" directo (sin pasar por la redirección: un viaje
+                // menos, y abre desde la pantalla guardada, también sin internet);
+                // PROYECTO o global sin almacén → /recepcion, la bandeja.
+                // NO se le pone ?force ni id_almacen_destino: los dos cuentan como filtro.
                 // Se reutiliza en el menú desktop y móvil.
-                $recepcionUrl = route('almacen.recepcion.index');
+                $recepcionUrl = \App\Support\RecepcionDelUsuario::urlMenu(Auth::user());
 
                 // Notas por recibir: el MISMO número en los tres badges (Almacén contraído,
                 // Recepción de escritorio y Recepción de móvil). También aquí arriba, antes de

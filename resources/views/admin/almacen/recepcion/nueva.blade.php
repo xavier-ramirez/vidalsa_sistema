@@ -50,7 +50,8 @@
         </div>
         <span aria-hidden="true" class="ent-header-sep" style="display:inline-block;width:1px;height:34px;background:#cbd5e0;flex:0 0 auto;"></span>
         <div class="ent-header-block" style="display:flex;align-items:center;gap:10px;flex:0 1 auto;">
-            <div class="ent-dest-pill" title="Almacén destino">
+            {{-- data-en-vivo: la pantalla abre guardada (navegacion.js) y el nombre se pone al día solo. --}}
+            <div class="ent-dest-pill" title="Almacén destino" data-en-vivo="ent-almacen">
                 <span class="ic"><i class="material-icons">warehouse</i></span>
                 <span class="name">{{ $almacenDestino->NOMBRE }}</span>
             </div>
@@ -234,18 +235,20 @@
         'rutaRecepcionDespachoPreview' => route('almacen.recepcion.despacho.preview'),
         'notaSalida' => $notaSalida ?? [],
         'rutaAlmacenProductosStore' => route('almacen.productos.store'),
-        'rutaAlmacenProductosAutocomplete' => route('almacen.productos-autocomplete'),
-        'unidadesMedida' => $unidadesMedida ?? [],
         'separaProyectos' => $separaProyectos ?? false,
         'idFrenteDestino' => $idFrenteDestino ?? null,
     ];
 @endphp
-<script>
+{{-- data-al-dia: la pantalla abre guardada; si el servidor trae otros datos (un frente,
+     contrato o UM nuevos) navegacion.js vuelve a correr esto y recepcion_entrada.js los
+     relee en 'pantalla-al-dia'. --}}
+<script data-al-dia>
     window.RECE_CFG = @json($rece_cfg);
 </script>
 <script src="{{ asset('js/maquinaria/almacen_salida_nota.js') }}?v={{ @filemtime(public_path('js/maquinaria/almacen_salida_nota.js')) }}"></script>
 <script src="{{ asset('js/maquinaria/recepcion_despacho.js') }}?v={{ @filemtime(public_path('js/maquinaria/recepcion_despacho.js')) }}"></script>
 <script src="{{ asset('js/maquinaria/almacen_foto.js') }}?v={{ @filemtime(public_path('js/maquinaria/almacen_foto.js')) }}"></script>
+<script src="{{ asset('js/maquinaria/recepcion_captura.js') }}?v={{ @filemtime(public_path('js/maquinaria/recepcion_captura.js')) }}"></script>
 <script src="{{ asset('js/maquinaria/recepcion_entrada.js') }}?v={{ @filemtime(public_path('js/maquinaria/recepcion_entrada.js')) }}"></script>
 <script>
     // El archivo de arriba se carga UNA vez en toda la sesion; esta llamada es la que

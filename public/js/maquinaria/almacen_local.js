@@ -309,7 +309,7 @@
     function stockConPendientes(vista) {
         const filas = vista.filas('stock');
         const pend = window.Bandeja
-            ? window.Bandeja.pendientes().filter((it) => it.estado === 'pendiente' && (it.tipo === 'salida' || it.tipo === 'ajuste'))
+            ? window.Bandeja.pendientes().filter((it) => it.estado === 'pendiente' && (it.tipo === 'salida' || it.tipo === 'ajuste' || it.tipo === 'entrada'))
             : [];
         if (!pend.length) return filas;
         const out = filas.map((s) => Object.assign({}, s));
@@ -323,6 +323,17 @@
             const alm = Number(it.datos.id_almacen);
             it.datos.lineas.forEach((l) => {
                 const prod = Number(l.id_producto), cant = Number(l.cantidad);
+                // Entrada por ODC guardada sin internet (recepcion_entrada.js): suma a la bolsa del
+                // proyecto que la recibe si el almacén reparte; si no, a la que ya tiene el
+                // producto (o a la común). Sin filas de stock todavía, nace en esa bolsa.
+                if (it.tipo === 'entrada') {
+                    const frente = it.datos.id_frente_saldo != null
+                        ? Number(it.datos.id_frente_saldo)
+                        : ((delProducto(alm, prod)[0] || { frente: 0 }).frente);
+                    const f = bolsa(alm, prod, frente);
+                    f.cant = r3(f.cant + cant);
+                    return;
+                }
                 if (it.tipo === 'ajuste') {
                     // Auditoría de UN proyecto (almacén que separa): esa bolsa queda en lo contado.
                     if (l.id_frente_saldo != null) { bolsa(alm, prod, Number(l.id_frente_saldo)).cant = r3(cant); return; }

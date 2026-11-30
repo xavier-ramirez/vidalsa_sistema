@@ -217,6 +217,8 @@ class FrenteTrabajoController extends Controller
         \Illuminate\Support\Facades\DB::transaction(function () use ($frente) {
             $almacenes = \Illuminate\Support\Facades\DB::table('almacen_frentes')->where('ID_FRENTE', $frente->ID_FRENTE)->pluck('ID_ALMACEN');
             \Illuminate\Support\Facades\DB::table('almacen_frentes')->where('ID_FRENTE', $frente->ID_FRENTE)->delete();
+            // Sin el frente cambia a qué Recepción entran sus usuarios (enlace del menú).
+            \App\Support\RecepcionDelUsuario::cambiaronAlmacenes();
             $frente->delete();
             foreach (\App\Models\Almacen::with('frentes')->whereIn('ID_ALMACEN', $almacenes)->get() as $almacen) {
                 app(\App\Services\InventarioService::class)->juntarSaldosEnComun($almacen);

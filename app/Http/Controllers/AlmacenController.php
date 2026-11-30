@@ -4147,6 +4147,8 @@ class AlmacenController extends Controller
         // Se asocian frentes a CUALQUIER tipo de almacen (GENERAL o PROYECTO): los
         // frentes definen que usuarios LOCAL ven el almacen (ver Almacen::visiblesPara).
         $almacen->frentes()->sync($ids);
+        // Los frentes deciden a qué Recepción entra cada usuario (enlace del menú).
+        \App\Support\RecepcionDelUsuario::cambiaronAlmacenes();
     }
 
     /**

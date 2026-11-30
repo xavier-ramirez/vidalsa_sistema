@@ -100,6 +100,20 @@ class Almacen extends Model
         'SOPORTE_2_CAR'     => MojibakeFix::class,
     ];
 
+    /**
+     * Crear, editar (TIPO, ESTATUS), borrar o recuperar un almacén puede cambiar a qué
+     * pantalla de Recepción entra cada usuario: el enlace del menú se recalcula
+     * (RecepcionDelUsuario::urlMenu). Los cambios del pivote con frentes suben la versión
+     * donde se hacen (AlmacenController::syncFrentes, el borrado de un frente).
+     */
+    protected static function booted(): void
+    {
+        $subir = fn () => \App\Support\RecepcionDelUsuario::cambiaronAlmacenes();
+        static::saved($subir);
+        static::deleted($subir);
+        static::restored($subir);
+    }
+
     // ── Relaciones ───────────────────────────────────────────────
 
     /** Frentes de trabajo (proyectos) servidos por este almacén. */

@@ -121,10 +121,8 @@ class TraspasoController extends Controller
         // almacenPorDefecto() en cada recarga.
         $propio = null;
         if (!$request->wantsJson() || (!$esGlobal && !$request->filled('id_almacen_destino'))) {
-            $propio = $this->almacenPropio($user, $almacenes);
-            if (!$propio && !$esGlobal) {
-                $propio = $almacenes->first();
-            }
+            // La misma regla que el enlace del menú (RecepcionDelUsuario::urlMenu).
+            $propio = \App\Support\RecepcionDelUsuario::almacenDeEntrada($user, $almacenes);
         }
         $idPropio   = $propio?->ID_ALMACEN;
         $tipoPropio = $propio?->TIPO;
@@ -382,7 +380,7 @@ class TraspasoController extends Controller
             // NO se embebe aquí: eran 1439 productos = 214 KB de HTML y ~48 ms de servidor
             // EN CADA apertura. La vista lo pide por AJAX al endpoint compartido
             // almacen.productos-autocomplete (misma fuente, listaAutocomplete) apenas termina
-            // de pintarse — igual que el inventario, la bitácora y la entrada por ODC. Los dos
+            // de pintarse (la entrada por ODC, en cambio, lo toma de la copia local). Los dos
             // sitios que lo usan lo leen POR EVENTO (al teclear), así que cargarlo async es
             // seguro.
             //
@@ -419,19 +417,6 @@ class TraspasoController extends Controller
                         ->values(),
                 ]]),
         ]);
-    }
-
-    /**
-     * El almacén PROPIO del usuario (el ligado a su frente, Usuario::almacenPorDefecto) entre
-     * los que ve, o null. Fuente única de index() (a qué pantalla entra) y nuevaEntrada()
-     * (con qué almacén abre la Entrada por ODC).
-     *
-     * @param \Illuminate\Support\Collection $almacenes  los visibles (Almacen::visiblesPara)
-     */
-    private function almacenPropio($user, $almacenes): ?Almacen
-    {
-        $id = $user?->almacenPorDefecto();
-        return $id ? $almacenes->firstWhere('ID_ALMACEN', (int) $id) : null;
     }
 
     /**
@@ -487,7 +472,7 @@ class TraspasoController extends Controller
         //      vuelta aquí a quien tiene un almacén GENERAL, y ese ir y venir ya formó un loop
         //      infinito (recepcion.index ↔ recepcion.nueva). El menú lo corta y muestra el
         //      toast con la causa real.
-        $propio = $this->almacenPropio($user, $almacenes);
+        $propio = \App\Support\RecepcionDelUsuario::almacenPropio($user, $almacenes);
         $almacenDestino = ($propio && $propio->TIPO === Almacen::TIPO_GENERAL)
             ? $propio
             : ($almacenes->firstWhere('TIPO', Almacen::TIPO_GENERAL) ?? $propio ?? $almacenes->first());
@@ -498,19 +483,9 @@ class TraspasoController extends Controller
             ]);
         }
 
-        // Productos activos para el autocomplete del buscador (CODIGO/NOMBRE/UM + números de
-        // parte de los FILTROS). Fuente ÚNICA compartida con /admin/almacen para que recepción
-        // encuentre los filtros por su nº de parte igual que el inventario. CATEGORIA viaja para
-        // que una presentacion nueva (cambiar la UM) herede la del original — ver entDoCreateProducto.
-        // El catálogo (PRODUCTOS del buscador) ya NO se embebe aquí: la vista lo pide por AJAX
-        // al endpoint compartido almacen.productos-autocomplete tras renderizar, para que la
-        // recepción abra rápido (antes embebía los 1155 productos inline).
-
-        // Unidades de medida DISTINTAS ya registradas en el catalogo — alimentan el
-        // autocomplete del campo UM (mismo patron que el modal "Nuevo producto" de
-        // /admin/almacen). Si el usuario quiere una UM nueva la escribe libremente.
-        $unidadesMedida = ProductoInventario::activos()
-            ->select('UM')->distinct()->orderBy('UM')->pluck('UM')->filter()->values();
+        // El catálogo del buscador y las UMs que sugiere el campo UM NO viajan aquí: salen de
+        // la copia local del almacén (recepcion_entrada.js, AlmacenLocal.listaProductos), la
+        // misma del Inventario y la Bitácora. Así la pantalla abre guardada y sin internet.
 
         // Proyecto al que se atribuye la entrada. Dos escenarios, y la diferencia importa
         // porque el saldo se guarda POR PROYECTO (almacen_stock.ID_FRENTE):
@@ -535,7 +510,6 @@ class TraspasoController extends Controller
             'almacenDestino'  => $almacenDestino,
             'frentesLista'    => $frentesLista,
             'notaSalida'      => $notaSalida,
-            'unidadesMedida'  => $unidadesMedida,
             'idFrenteDestino' => $idFrenteDestino,
             'separaProyectos' => $separaProyectos,
             'frentesDestino'  => $frentesDestino,

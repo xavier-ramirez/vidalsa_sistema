@@ -7,8 +7,14 @@
  * Es una FUNCION de arranque, no un bloque suelto, porque el modulo necesita volver a
  * correr en cada apertura para engancharse a la tabla nueva: la SPA no re-ejecuta un
  * <script src> ya cargado, asi que es el Blade quien llama a recepcionEntradaArrancar(CFG)
- * cada vez que se monta la pantalla. Lo que cambia entre una apertura y otra —rutas,
- * permisos y catalogos— llega en ese CFG.
+ * cada vez que se monta la pantalla. Lo que cambia entre una apertura y otra —rutas y los
+ * datos de la Nota de Entrega— llega en ese CFG; el catálogo de productos sale de la copia
+ * local del almacén.
+ *
+ * SIN INTERNET: la pantalla abre guardada (navegacion.js, PANTALLAS_LOCALES), el buscador
+ * usa la copia local y "Registrar entrada" se guarda en la bandeja (bandeja.js) y sube sola
+ * al volver la conexión. Lo que necesita al servidor se dice antes de empezar: crear un
+ * producto nuevo (su código) y "Registrar y despachar" (el número y el PDF de la nota).
  */
 window.recepcionEntradaArrancar = function (RECE_CFG) {
     RECE_CFG = RECE_CFG || {};
@@ -21,30 +27,59 @@ window.recepcionEntradaArrancar = function (RECE_CFG) {
     var ROUTE_DESPACHO = RECE_CFG.rutaRecepcionDespacho;
     var ROUTE_DESPACHO_PREVIEW = RECE_CFG.rutaRecepcionDespachoPreview;
     var ROUTE_PROD    = RECE_CFG.rutaAlmacenProductosStore;
-    // Catálogo de productos: antes se embebía inline (los 1155 productos) y la recepción abría
-    // pesada. Ahora arranca vacío y se carga por AJAX (endpoint compartido, misma fuente
-    // listaAutocomplete) al renderizar, sin bloquear. El buscador lo usa por EVENTO, así que es
-    // seguro. PRODUCTOS sigue siendo `var` porque la creación de producto le agrega entradas al
-    // vuelo; esa sync solo escribe si el catálogo ya cargó (PRODUCTOS_CARGADOS) para no perderlas.
+    // Catálogo de productos (y las UMs que sugiere el campo UM): de la COPIA LOCAL del almacén
+    // (window.CopiaLocal, dominio 'almacen'), la misma de la que salen el Inventario y la
+    // Bitácora (AlmacenLocal.listaProductos, forma de ProductoInventario::listaAutocomplete).
+    // Antes se bajaba del servidor en cada apertura (~260 KB, casi 1 s) y sin internet el
+    // buscador quedaba vacío. La copia se mantiene al día sola y avisa con el evento
+    // 'copia-local' (abajo), así un producto creado desde otro equipo aparece sin recargar.
+    //
+    // Sin copia todavía (el primer ingreso, mientras baja) NO cuenta como cargado: con la
+    // lista vacía todo parecería nuevo y entAgregar registraría duplicados. El buscador dice
+    // «Cargando…» y se rehace solo cuando llega.
     var PRODUCTOS = [];
     var PRODUCTOS_CARGADOS = false;
     var PRODUCTOS_CARGANDO = false;
-    // Un error del servidor NO cuenta como cargado (null, no []): con la lista vacía marcada
-    // como buena todo parecería nuevo y entAgregar registraría duplicados. entAgregar la
-    // vuelve a pedir si sigue sin llegar.
-    function cargarProductos() {
-        if (PRODUCTOS_CARGADOS || PRODUCTOS_CARGANDO) return;
-        PRODUCTOS_CARGANDO = true;
-        window.apiFetch(RECE_CFG.rutaAlmacenProductosAutocomplete, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (lista) { if (Array.isArray(lista)) { PRODUCTOS = lista; PRODUCTOS_CARGADOS = true; } })
-        .catch(function () { /* sin lista: el buscador no sugiere y no se crean productos (ver entAgregar) */ })
-        .finally(function () { PRODUCTOS_CARGANDO = false; });
+    var UNIDADES_MEDIDA = [];
+    // Productos creados aquí que la copia todavía no trae (llegan en la siguiente pregunta):
+    // si la lista se rehiciera sin ellos, desaparecerían del buscador y de la foto de la tabla.
+    var CREADOS = [];
+    function tomarCatalogo(vista) {
+        var lista = window.AlmacenLocal.listaProductos(vista);
+        var enCopia = {};
+        lista.forEach(function (p) { enCopia[p.ID_PRODUCTO] = true; });
+        CREADOS = CREADOS.filter(function (p) { return !enCopia[p.ID_PRODUCTO]; });
+        PRODUCTOS = lista.concat(CREADOS);
+        // UMs distintas del catálogo activo (lo que antes calculaba el servidor), en orden.
+        UNIDADES_MEDIDA = Captura.unidades(PRODUCTOS);
+        PRODUCTOS_CARGADOS = true;
     }
-    cargarProductos();
-    // UMs distintas ya registradas en el catalogo — sirven de sugerencias para el
-    // autocomplete del campo UM. El usuario puede tipear una UM nueva libremente.
-    var UNIDADES_MEDIDA = RECE_CFG.unidadesMedida;
+    // Qué decir mientras no hay catálogo: sin internet y sin copia en este equipo no va a
+    // llegar solo; con internet está bajando.
+    function avisoSinCatalogo() {
+        return (window.Bandeja && window.Bandeja.sinConexion())
+            ? 'Este equipo todavía no tiene la lista de productos: conéctate a internet una vez para bajarla.'
+            : 'Cargando la lista de productos…';
+    }
+    function cargarProductos() {
+        if (PRODUCTOS_CARGANDO) return;
+        PRODUCTOS_CARGANDO = true;
+        window.layoutListo()
+            .then(function () { return window.CopiaLocal.usar('almacen', miTabla); })
+            .then(function (vista) {
+                if (!montajeVivo() || !vista || !vista.estado.listo) return;
+                tomarCatalogo(vista);
+                if (entLineas.length) entRender();   // las fotos de la tabla salen del catálogo
+            })
+            .catch(function () { /* sin copia: el buscador lo dice y no se crean productos (ver entAgregar) */ })
+            .finally(function () {
+                PRODUCTOS_CARGANDO = false;
+                // La lista que se abrió mientras tanto decía «Cargando…»: se rehace con lo que
+                // llegó, sin que el usuario tenga que volver a escribir.
+                var box = el('entSuggest');
+                if (montajeVivo() && box && box.classList.contains('open')) window.entSuggest();
+            });
+    }
     // Proyecto al que se atribuye la entrada.
     //   SEPARA_PROYECTOS=true  → el almacen reparte el saldo entre varios proyectos: el
     //     usuario elige cual recibe en el desplegable #entProyecto (obligatorio).
@@ -86,15 +121,9 @@ window.recepcionEntradaArrancar = function (RECE_CFG) {
     // Normalizacion (tildes + mayusculas): delega en el modulo compartido FuzzySearch
     // (public/js/maquinaria/fuzzy_search.js, cargado global en el layout base).
     function norm(s) { return window.FuzzySearch.norm(s); }
-    // Mismo texto para el catálogo: sin tildes ni mayúsculas, sin espacios de sobra.
-    function mismoTexto(a, b) {
-        var f = function (s) { return norm(String(s || '').trim().replace(/\s+/g, ' ')); };
-        return f(a) === f(b);
-    }
-    // Productos del catálogo con ese nombre y esa UM.
-    function delCatalogo(nombre, um) {
-        return PRODUCTOS.filter(function (p) { return mismoTexto(p.NOMBRE, nombre) && mismoTexto(p.UM, um); });
-    }
+    // Las reglas de la captura (UM, gemelos, producto ya existente) son las de
+    // recepcion_captura.js, compartidas con la Compra directa de la bandeja.
+    var Captura = window.RecepcionCaptura;
 
     // Captura vigente. Una respuesta del servidor que llega tarde (crear un producto al vuelo)
     // solo toca la tabla si nadie la vació entretanto (Cancelar, un registro) y si la pantalla
@@ -103,6 +132,19 @@ window.recepcionEntradaArrancar = function (RECE_CFG) {
     var miMontaje = window.__entMontaje = (window.__entMontaje || 0) + 1;
     var miTabla = document.getElementById('entLineasTbody');
     function montajeVivo() { return miMontaje === window.__entMontaje && miTabla.isConnected !== false; }
+
+    // La copia trajo cambios (un producto creado o editado aquí o en otro equipo) o terminó su
+    // primera descarga: el catálogo se rehace. Se REEMPLAZA en cada montaje, como los otros
+    // oyentes de document/window de este archivo: el de la apertura anterior escribiría en
+    // SU catálogo, que ya no es el que usa el buscador.
+    if (window.__entCopiaLocal) window.removeEventListener('copia-local', window.__entCopiaLocal);
+    window.__entCopiaLocal = function (e) {
+        var d = e.detail || {};
+        if (d.dominio !== 'almacen' || !montajeVivo()) return;
+        if (d.cambio || (!PRODUCTOS_CARGADOS && d.estado && d.estado.listo)) cargarProductos();
+    };
+    window.addEventListener('copia-local', window.__entCopiaLocal);
+    cargarProductos();
 
     // ── Estado ────────────────────────────────────────────────────────────
     // entLineas: array de {id_producto, codigo, nombre, um, cantidad}. Lo que
@@ -115,6 +157,8 @@ window.recepcionEntradaArrancar = function (RECE_CFG) {
     // Flag para evitar dobles POST al storeProducto endpoint mientras una
     // creacion al vuelo esta en curso.
     var entCreandoProducto = false;
+    // Candado del registro (entGuardar): ver ahí.
+    var entGuardando = false;
 
     // ── Autocomplete de producto ─────────────────────────────────────────
     // Filtra PRODUCTOS por match de CODIGO o NOMBRE contra el termino tipeado.
@@ -133,6 +177,16 @@ window.recepcionEntradaArrancar = function (RECE_CFG) {
         // primero debe quitar la seleccion (X del badge) para volver a buscar.
         if (entSelected) { box.classList.remove('open'); return; }
         var rawTerm = inp.value.trim();
+        // Sin el catálogo todavía, «Sin coincidencias… producto nuevo» sería falso: se dice
+        // que está cargando (o que falta la copia sin internet). cargarProductos rehace esta
+        // lista abierta en cuanto llega.
+        if (rawTerm && !PRODUCTOS_CARGADOS) {
+            cargarProductos();
+            box.innerHTML = '<div class="ent-suggest-empty">' + escHtml(avisoSinCatalogo()) + '</div>';
+            box.classList.add('open');
+            window.ajustarListaAbajo(box);
+            return;
+        }
         // El MISMO ranking que el buscador del Inventario (ProductoSuggest.rankear: código,
         // nombre y nºs de parte equivalentes). NO se deduplica por nombre: cada presentación
         // (misma descripción, distinta UM) es un producto válido aparte que el usuario debe
@@ -280,25 +334,14 @@ window.recepcionEntradaArrancar = function (RECE_CFG) {
         }
         box.classList.add('open');
     };
-    // La UM escrita, tal como la guarda el catálogo. Es la MISMA regla al pulsar Enter en el
-    // campo y al agregar la línea, para que el resultado no dependa de cómo se sale del campo:
-    // si es una UM registrada (sin mirar tildes ni mayúsculas: «galon» → GALÓN) se toma esa;
-    // si no, lo escrito, en mayúsculas. Nunca se completa una UM a medias: «ROL» puede ser una
-    // UM nueva y no ROLLO. Para completar está la lista (clic en la sugerencia).
-    // Antes Enter tomaba la primera sugerencia que CONTENÍA lo escrito («M» → AMPOLLA) y el
-    // clic fuera dejaba lo escrito.
-    function resolverUm(texto) {
-        var t = String(texto || '').trim();
-        if (!t) return '';
-        var exacta = UNIDADES_MEDIDA.filter(function (u) { return mismoTexto(u, t); })[0];
-        return exacta || t.toUpperCase();
-    }
+    // Enter en el campo UM: la UM tal como la guarda el catálogo (Captura.resolverUm, la misma
+    // regla que al agregar la línea: «galon» → GALÓN; nunca completa una UM a medias).
     window.entUmKey = function (ev) {
         if (ev.key === 'Escape') { entUmHide(); return; }
         if (ev.key === 'Enter') {
             ev.preventDefault();
             var inp = el('entUm');
-            if (inp && inp.value.trim()) inp.value = resolverUm(inp.value);
+            if (inp && inp.value.trim()) inp.value = Captura.resolverUm(inp.value, UNIDADES_MEDIDA);
             entUmHide();
             // Saltar a cantidad — pipeline rapido para producto nuevo.
             var c = el('entCant'); if (c) c.focus();
@@ -415,6 +458,14 @@ window.recepcionEntradaArrancar = function (RECE_CFG) {
         // catalogo (cambiar la UM) — hereda la categoria del original. Para un producto
         // tecleado desde cero (caso 2) llega vacio y el producto queda sin categoria.
         categoria = String(categoria || '').trim();
+        // Un producto nuevo necesita su código del servidor: sin internet no se puede crear
+        // (la entrada de productos que ya existen sí se guarda y sube sola, ver entGuardar).
+        // La barra se queda como estaba para elegir uno de la lista o probar con conexión.
+        if (window.Bandeja && window.Bandeja.sinConexion()) {
+            var mOff = 'Sin internet no se puede registrar un producto nuevo («' + nombre + '» en ' + um + '). Elige uno de la lista o inténtalo con conexión.';
+            showErr(mOff); toast(mOff, 'error');
+            return;
+        }
         // NO usamos el preloader de pantalla completa aca: crear el producto al vuelo es
         // una operacion inline rapida (agregar una linea), y el overlay full-screen se
         // veia como una "recarga" de pagina. El preloader queda reservado para el submit
@@ -467,20 +518,21 @@ window.recepcionEntradaArrancar = function (RECE_CFG) {
                 return;
             }
             var p = res.b.producto || {};
-            // Agregar al catalogo en memoria para que la proxima busqueda lo encuentre como
-            // sugerencia normal sin recargar la pagina. Solo si el catalogo async ya cargo: si
-            // no, la carga pendiente traera el producto fresco de la BD (ya se guardo) y este
-            // push se perderia al reemplazar la lista.
-            if (PRODUCTOS_CARGADOS) PRODUCTOS.push({
+            // Al catálogo en memoria, para que la próxima búsqueda lo encuentre sin esperar a
+            // la copia local; CREADOS lo conserva si la lista se rehace antes de que la copia
+            // lo traiga (tomarCatalogo lo suelta en cuanto llega).
+            var creado = {
                 ID_PRODUCTO: p.ID_PRODUCTO,
                 CODIGO:      p.CODIGO || '',
                 NOMBRE:      p.NOMBRE || nombre,
                 UM:          p.UM || 'UND',
                 CATEGORIA:   p.CATEGORIA || categoria || '',
-            });
+                EQUIV: '', PARTE: '', PARTES: [], FOTO: null,
+            };
+            CREADOS.push(creado);
+            if (PRODUCTOS_CARGADOS) PRODUCTOS.push(creado);
             // Una UM nueva pasa a la lista: la próxima vez se reconoce igual que las demás.
-            var umCreada = p.UM || um;
-            if (!UNIDADES_MEDIDA.some(function (u) { return mismoTexto(u, umCreada); })) UNIDADES_MEDIDA.push(umCreada);
+            UNIDADES_MEDIDA = Captura.unidades(PRODUCTOS_CARGADOS ? PRODUCTOS : CREADOS);
             var etiqueta = (p.CODIGO || '') + ' · ' + (p.NOMBRE || nombre);
             // La tabla se vació mientras tanto (Cancelar): el producto ya quedó en el
             // catálogo, pero la línea no vuelve a una tabla vaciada.
@@ -501,28 +553,9 @@ window.recepcionEntradaArrancar = function (RECE_CFG) {
             entCreandoProducto = false;
             if (!montajeVivo()) return;
             devolverBarra();
-            var m = 'Error de red al registrar el producto.';
+            var m = 'Sin conexión: no se pudo registrar el producto nuevo. Inténtalo con internet.';
             showErr(m); toast(m, 'error');
         });
-    }
-
-    // Un nombre con gemelos (varios productos con ese nombre y la misma UM, distintos por su
-    // nº de parte: los filtros, 28 «FILTRO DE ACEITE DE MOTOR») no señala a un producto. De él no
-    // se deduce una presentación nueva: se reusaría la de OTRO filtro o nacería una sin nº de
-    // parte. Avisa y devuelve true si es el caso.
-    function avisoGemelos(nombre, umNueva) {
-        var porUm = {};
-        PRODUCTOS.forEach(function (p) {
-            if (mismoTexto(p.NOMBRE, nombre)) { var k = norm(p.UM); porUm[k] = (porUm[k] || 0) + 1; }
-        });
-        var conGemelos = Object.keys(porUm).filter(function (k) { return porUm[k] > 1; });
-        if (!conGemelos.length) return false;
-        var umGemelos = delCatalogo(nombre, conGemelos[0])[0].UM;
-        var m = 'Hay ' + porUm[conGemelos[0]] + ' productos «' + String(nombre).trim().toUpperCase() + '» en ' + umGemelos
-            + ' (se distinguen por el nº de parte): aquí no se puede registrar en ' + umNueva
-            + '. Elige el tuyo de la lista en ' + umGemelos + ' o crea la presentación desde Almacén.';
-        showErr(m); toast(m, 'error');
-        return true;
     }
 
     window.entAgregar = function () {
@@ -541,95 +574,22 @@ window.recepcionEntradaArrancar = function (RECE_CFG) {
             el('entCant').focus();
             return;
         }
-        // Caso 1: el usuario eligio una sugerencia del catalogo.
-        if (entSelected) {
-            // La UM puede haberse cambiado a una presentacion distinta (UND→CAJA, etc.).
-            // Comparamos la UM tipeada contra la del producto elegido:
-            var umInp1 = el('entUm');
-            var umNueva = resolverUm(umInp1 ? umInp1.value : '');
-            if (!umNueva) umNueva = entSelected.um;   // campo vacio → presentacion original
-            // Misma UM (o equivalente sin tildes/case) → es el mismo producto, fluye normal.
-            // Si el producto base no trae UM registrada (entSelected.um vacio) tampoco
-            // ramificamos: no hay una UM "original" contra la cual comparar.
-            if (!entSelected.um || mismoTexto(umNueva, entSelected.um)) {
-                entInsertarLinea(entSelected, cant);
-                return;
-            }
-            // UM distinta → es OTRA presentacion del mismo material. El producto original
-            // queda intacto con su UM; esta entra como un producto aparte (mismo nombre,
-            // nueva UM). Reusamos una presentacion ya existente en el catalogo si la hay
-            // (mismo nombre + misma UM) para no duplicar; si no, se crea al vuelo.
-            //
-            // El NOMBRE tiene que señalar a un solo producto: hay varios con el mismo nombre
-            // y la misma UM que solo se distinguen por su nº de parte (los filtros: 28
-            // «FILTRO DE ACEITE DE MOTOR»). De uno de ellos no se puede deducir la
-            // presentación: se reusaría la de OTRO filtro, o nacería una sin nº de parte.
-            if (avisoGemelos(entSelected.nombre, umNueva)) return;
-            var existenteVariante = delCatalogo(entSelected.nombre, umNueva)[0];
-            if (existenteVariante) {
-                entInsertarLinea({
-                    id_producto: existenteVariante.ID_PRODUCTO,
-                    codigo:      existenteVariante.CODIGO || '',
-                    nombre:      existenteVariante.NOMBRE || entSelected.nombre,
-                    um:          existenteVariante.UM || umNueva,
-                }, cant);
-                return;
-            }
-            // Categoria heredada: la del producto seleccionado SI la tiene; si no, la de
-            // CUALQUIER presentacion con el MISMO nombre que tenga categoria (el producto
-            // canonico/original). Asi la presentacion nueva no queda sin categoria por haber
-            // elegido una presentacion que estaba en NULL.
-            var catHeredada = (entSelected.categoria || '').trim();
-            if (!catHeredada) {
-                var conCat = PRODUCTOS.find(function (p) {
-                    return mismoTexto(p.NOMBRE, entSelected.nombre) && p.CATEGORIA && String(p.CATEGORIA).trim();
-                });
-                if (conCat) catHeredada = String(conCat.CATEGORIA).trim();
-            }
-            entDoCreateProducto(entSelected.nombre, cant, umNueva, catHeredada);
-            return;
-        }
-        // Caso 2: el usuario tipeo algo que no esta en el catalogo → registrar
-        // producto nuevo al vuelo. La UM se toma del input #entUm (autocompletado,
-        // permite tipear UM nueva). Reemplaza al mini-modal que antes pedia la UM
-        // en un dialogo aparte — ahora la UM esta in-line en el panel de captura.
-        var textoBuscador = String(el('entSearch').value || '').trim();
-        // Sin el catálogo cargado todo parece nuevo: se registraría un duplicado.
-        if (textoBuscador.length >= 2 && !PRODUCTOS_CARGADOS) {
-            cargarProductos();   // si falló la primera vez, se reintenta
-            var mc ='Todavía no llega la lista de productos. Espera unos segundos e inténtalo de nuevo.';
+        var texto = v('entSearch');
+        // Sin el catálogo todo lo escrito parece nuevo: se registraría un duplicado.
+        if (!entSelected && texto.length >= 2 && !PRODUCTOS_CARGADOS) {
+            cargarProductos();
+            var mc = avisoSinCatalogo();
             showErr(mc); toast(mc, 'error'); return;
         }
-        if (textoBuscador.length >= 2) {
-            var umInp = el('entUm');
-            var umTxt = resolverUm(umInp ? umInp.value : '') || 'UND';
-            // Lo escrito puede ser un producto que YA existe (se tecleó el nombre completo y se
-            // pasó a Cantidad sin elegir la sugerencia), o el mismo producto nuevo por segunda
-            // vez. Se usa el que hay: crearlo otra vez duplicaría el producto con otro código.
-            var iguales = delCatalogo(textoBuscador, umTxt);
-            if (iguales.length === 1) {
-                var q = iguales[0];
-                entInsertarLinea({ id_producto: q.ID_PRODUCTO, codigo: q.CODIGO || '', nombre: q.NOMBRE, um: q.UM }, cant);
-                return;
-            }
-            if (iguales.length > 1) {
-                var mI = 'Hay ' + iguales.length + ' productos «' + iguales[0].NOMBRE + '» en ' + umTxt
-                    + ' (se distinguen por el nº de parte): elige el tuyo de la lista.';
-                showErr(mI); toast(mI, 'error');
-                var s = el('entSearch'); if (s) s.focus();
-                return;
-            }
-            // Nombre que ya existe en OTRA UM: es una presentación nueva, con la misma regla que
-            // al cambiar la UM de uno elegido (caso 1): no de un nombre con gemelos.
-            if (avisoGemelos(textoBuscador, umTxt)) return;
-            // entDoCreateProducto normaliza nombre y UM a mayusculas (y UM vacia → UND).
-            entDoCreateProducto(textoBuscador, cant, umTxt);
-            return;
-        }
-        // Caso 3: ni hay seleccion ni texto util → pedir descripcion.
-        var m1 = 'Escribe la descripción del producto o elige uno de la lista.';
+        // La decisión (misma UM → la línea; otra UM → la presentación existente o una nueva;
+        // nombre ya registrado → ese producto; gemelos → aviso) es la de Captura.decidir.
+        var d = Captura.decidir(PRODUCTOS, entSelected, texto, v('entUm'));
+        if (d.linea) { entInsertarLinea(d.linea, cant); return; }
+        // entDoCreateProducto normaliza nombre y UM a mayusculas (y UM vacia → UND).
+        if (d.crear) { entDoCreateProducto(d.crear.nombre, cant, d.crear.um, d.crear.categoria); return; }
+        var m1 = d.error || 'Escribe la descripción del producto o elige uno de la lista.';
         showErr(m1); toast(m1, 'error');
-        var inp = el('entSearch'); if (inp) inp.focus();
+        if (!entSelected) { var inp = el('entSearch'); if (inp) inp.focus(); }
     };
     window.entRemoverLinea = function (idx) {
         if (idx < 0 || idx >= entLineas.length) return;
@@ -745,27 +705,50 @@ window.recepcionEntradaArrancar = function (RECE_CFG) {
             }),
         };
 
+        // Candado anti doble envío: Enter repetido en el modal (es un <form>) o un doble clic
+        // llamaban a esto dos veces antes de que el botón quedara deshabilitado → la misma
+        // entrada dos veces en el kardex. Se suelta al responder.
+        if (entGuardando) return;
+        entGuardando = true;
         if (window.showPreloader) window.showPreloader();
         var btn = el('entSubmit'); if (btn) btn.disabled = true;
-        window.apiFetch(ROUTE_ENTRADA, {
-            method: 'POST',
-            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest',  'Content-Type': 'application/json'},
-            body: JSON.stringify(payload)
+        var nLin = payload.lineas.length;
+        // Por la BANDEJA (bandeja.js), como las salidas y auditorías de /admin/almacen: con
+        // internet va al servidor de inmediato; sin él se guarda en el equipo (cifrada) y sube
+        // sola al volver, en orden y sin duplicarse (X-Clave-Operacion). Mientras espera, el
+        // Inventario ya la muestra encima de su copia (AlmacenLocal.stockConPendientes).
+        window.Bandeja.enviar(ROUTE_ENTRADA, { method: 'POST', body: payload }, {
+            titulo: 'Entrada por ODC · ' + nLin + ' producto' + (nLin === 1 ? '' : 's')
+                + (payload.referencia ? ' · Nota ' + payload.referencia : '')
+                + (payload.motivo ? ' · ' + payload.motivo : ''),
+            tipo:   'entrada',
+            datos:  {
+                id_almacen: payload.id_almacen,
+                // Bolsa a la que entra en un almacén que reparte por proyecto (ver stockConPendientes).
+                id_frente_saldo: SEPARA_PROYECTOS ? payload.id_frente : null,
+                lineas: payload.lineas,
+            },
         })
-        .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, status: r.status, b: b }; }); })
         .then(function (res) {
             // El boton NUNCA navega ni recarga la pagina: ocultamos el preloader,
             // reactivamos el boton y mostramos SOLO una notificacion.
             if (window.hidePreloader) window.hidePreloader();
             if (btn) btn.disabled = false;
+            // Se salió del módulo mientras tanto: el aviso sale igual, la pantalla ya no está.
+            if (!montajeVivo()) {
+                if (res.ok || res.enBandeja) toast(res.enBandeja ? 'Entrada guardada sin internet: se registra sola al volver la conexión.' : ((res.b && res.b.message) || 'Entrada registrada correctamente.'), 'success');
+                return;
+            }
 
-            if (res.ok) {
+            if (res.ok || res.enBandeja) {
                 // Exito: cerramos el modal, vaciamos el borrador y nos quedamos en el
                 // modulo, listos para la siguiente entrada (flujo tipo POS). Antes redirigia
                 // a la bandeja; el cliente pidio que el boton solo notifique, sin navegar.
                 window.entCerrarDocumento();
                 entLimpiarTodo();
-                toast((res.b && res.b.message) || 'Entrada registrada correctamente.', 'success');
+                toast(res.enBandeja
+                    ? 'Entrada guardada sin internet: se registra sola al volver la conexión.'
+                    : ((res.b && res.b.message) || 'Entrada registrada correctamente.'), 'success');
                 return;
             }
 
@@ -788,23 +771,46 @@ window.recepcionEntradaArrancar = function (RECE_CFG) {
         .catch(function () {
             if (window.hidePreloader) window.hidePreloader();
             if (btn) btn.disabled = false;
-            var m = 'Error de red al registrar la entrada.';
+            var m = 'No se pudo guardar la entrada en este equipo. Inténtalo de nuevo.';
             showErr(m); toast(m, 'error');
-        });
+        })
+        .finally(function () { entGuardando = false; });
     };
 
     // ── Registrar y despachar (recepcion_despacho.js) ─────────────────────
-    var despacho = window.RecepcionDespacho.montar({
+    // despachoCfg se guarda: 'pantalla-al-dia' (abajo) le cambia notaSalida y la próxima
+    // apertura de la nota usa los frentes/contratos nuevos (abrir() la lee cada vez).
+    var despachoCfg = {
         rutaDespacho: ROUTE_DESPACHO,
         rutaPreview:  ROUTE_DESPACHO_PREVIEW,
         notaSalida:   RECE_CFG.notaSalida,
         almacen:      function () { return v('entAlmacen'); },
         lineas:       function () { return entLineas.map(function (l) { return { id_producto: l.id_producto, cantidad: l.cantidad }; }); },
         alTerminar:   function () { entLimpiarTodo(); },
-    });
+    };
+    var despacho = window.RecepcionDespacho.montar(despachoCfg);
+
+    // La pantalla abre guardada (navegacion.js, PANTALLAS_LOCALES) y el servidor la pone al día
+    // por detrás: el <script data-al-dia> de la vista ya dejó el RECE_CFG nuevo; aquí se toma
+    // lo que el JS había leído una sola vez. Mismo reemplazo por montaje que los otros oyentes.
+    if (window.__entPantallaAlDia) window.removeEventListener('pantalla-al-dia', window.__entPantallaAlDia);
+    window.__entPantallaAlDia = function (e) {
+        if (!e.detail || e.detail.ruta !== '/admin/almacen/recepcion/nueva' || !montajeVivo()) return;
+        var nuevo = window.RECE_CFG || {};
+        despachoCfg.notaSalida = nuevo.notaSalida || despachoCfg.notaSalida;
+        if (!SEPARA_PROYECTOS) ID_FRENTE_DESTINO = nuevo.idFrenteDestino;
+    };
+    window.addEventListener('pantalla-al-dia', window.__entPantallaAlDia);
     window.entAbrirDespacho = function () {
         if (entCreandoProducto) return;
         showErr('');
+        // La Nota de Entrega sale del servidor (número, PDF): sin internet no hay despacho.
+        // Se dice antes de abrir la nota, no después de llenarla. La entrada sola sí se guarda.
+        if (window.Bandeja && window.Bandeja.sinConexion()) {
+            var mOff = 'Registrar y despachar necesita internet. Sin conexión usa «Registrar entrada»: se sube sola al volver.';
+            showErr(mOff); toast(mOff, 'error');
+            return;
+        }
         if (!v('entAlmacen')) { var mAlm = 'No se pudo determinar el almacén destino. Recarga la página o avisa al administrador.'; showErr(mAlm); toast(mAlm, 'error'); return; }
         if (entLineas.length === 0) {
             var mLin = 'Agrega al menos un producto antes de despachar.';

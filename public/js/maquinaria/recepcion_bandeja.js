@@ -65,7 +65,12 @@ window.recepcionBandejaArrancar = function (RECB_CFG) {
                 window.trProductosCargados = true;
             })
             .catch(function () { /* silencioso: queda la lista anterior y se reintenta al volver */ })
-            .finally(function () { window.trProductosCargando = false; });
+            .finally(function () {
+                window.trProductosCargando = false;
+                // La lista de la Compra directa que se abrió mientras tanto decía «Cargando…».
+                var box = el('cdirSuggest');
+                if (box && box.classList.contains('open') && window.cdirSuggest) window.cdirSuggest();
+            });
     })();
 
     // KPI activo del panel "Resumen de la bandeja": '' | 'por_revisar' | 'recientes' |
