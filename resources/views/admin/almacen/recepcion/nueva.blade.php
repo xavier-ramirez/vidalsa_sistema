@@ -239,8 +239,8 @@
         'idFrenteDestino' => $idFrenteDestino ?? null,
     ];
 @endphp
-{{-- data-al-dia: la pantalla abre guardada; si el servidor trae otros datos (un frente,
-     contrato o UM nuevos) navegacion.js vuelve a correr esto y recepcion_entrada.js los
+{{-- data-al-dia: la pantalla abre guardada; si el servidor trae otros datos (un frente o
+     contrato nuevos) navegacion.js vuelve a correr esto y recepcion_entrada.js los
      relee en 'pantalla-al-dia'. --}}
 <script data-al-dia>
     window.RECE_CFG = @json($rece_cfg);
