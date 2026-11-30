@@ -100,20 +100,20 @@
             };
         });
     }
-    async function envolverConEquipo(dek) {
+    async function cifrarConEquipo(dek) {
         const k = await llaveDeEquipo(true);
         if (!k) return null;
         const iv = crypto.getRandomValues(new Uint8Array(12));
         return { iv: b64(iv), ct: b64(await sub.encrypt({ name: 'AES-GCM', iv }, k, dek)) };
     }
-    async function desenvolverConEquipo(w) {
+    async function descifrarConEquipo(w) {
         const k = await llaveDeEquipo(false);
         if (!k) throw new Error('sin llave de equipo');
         return new Uint8Array(await sub.decrypt({ name: 'AES-GCM', iv: deB64(w.iv) }, k, deB64(w.ct)));
     }
     // La entrada de huella en modo 'equipo' (conserva la sal PRF, por si se vuelve a pedir).
     async function entradaDeEquipo(previa, u, rpId, spki, alg, dek) {
-        const w = await envolverConEquipo(dek);
+        const w = await cifrarConEquipo(dek);
         return w ? Object.assign({ u, rpId, salt: previa && previa.salt, modo: 'equipo', spki, alg }, w) : null;
     }
 
@@ -169,7 +169,7 @@
                         const e = (leer(localStorage, HUELLAS) || {})[pendHuella.cred];
                         if (e && e.ct && String(e.u) === String(u)) {
                             try {
-                                if (pendHuella.modo === 'equipo' && e.modo === 'equipo') dek = await desenvolverConEquipo(e);
+                                if (pendHuella.modo === 'equipo' && e.modo === 'equipo') dek = await descifrarConEquipo(e);
                                 else if (pendHuella.modo !== 'equipo' && e.modo !== 'equipo' && e.salt === pendHuella.salt) dek = await desenvolver(deB64(pendHuella.kek), e);
                             } catch (x) { dek = null; }
                         }
@@ -358,7 +358,7 @@
             const e = (leer(localStorage, HUELLAS) || {})[cred];
             if (!sub || !e || !e.ct || e.modo !== 'equipo' || !esTelefono()) return false;
             try {
-                const dek = await desenvolverConEquipo(e);
+                const dek = await descifrarConEquipo(e);
                 escribir(sessionStorage, SESION, { u: e.u, k: b64(dek), sinServidor: true });
                 return true;
             } catch (err) { return false; }

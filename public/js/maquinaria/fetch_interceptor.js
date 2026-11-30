@@ -105,7 +105,7 @@ window.avisoConPendientes = function (aviso) {
     return hay ? aviso + '_pendientes' : aviso;
 };
 
-/** La barra "volvió la conexión: entra con tu clave", una sola aunque fallen varias peticiones. */
+/** La barra "volvió la conexión: vuelve a entrar" (con la huella o la clave), una sola aunque fallen varias peticiones. */
 function avisoEntrar(destino) {
     var barra = document.getElementById('avisoEntrarConClave');
     if (!barra) {
@@ -116,7 +116,7 @@ function avisoEntrar(destino) {
             + 'justify-content:center;flex-wrap:wrap;padding:12px max(16px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));'
             + 'background:#0b3d91;color:#fff;font:600 14px/1.35 Inter,system-ui,sans-serif;box-shadow:0 -4px 16px rgba(0,0,0,.25)';
         var texto = document.createElement('span');
-        texto.textContent = 'Volvió la conexión. Entra con tu clave para subir tus cambios.';
+        texto.textContent = 'Volvió la conexión. Vuelve a entrar para subir tus cambios.';
         var boton = document.createElement('button');
         boton.type = 'button';
         boton.textContent = 'Entrar';
@@ -194,7 +194,7 @@ window.fetch = async function (...args) {
             if (await window.irAlInicioDeSesion(response)) return new Promise(() => { }); // se va: pendiente eterna
             // Se quedó (trabajó sin conexión, ver irAlInicioDeSesion): para quien pidió es como
             // sin internet, sin el aviso "Sin internet" (la red sí está).
-            throw Object.assign(new TypeError('Sin sesión: entra con tu clave'), { sinSesion: true });
+            throw Object.assign(new TypeError('Sin sesión: vuelve a entrar'), { sinSesion: true });
         }
         // AQUÍ NO SE ANUNCIA QUE VOLVIÓ LA RED, aunque la petición haya salido bien.
         //
