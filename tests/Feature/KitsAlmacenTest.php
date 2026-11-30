@@ -236,7 +236,7 @@ class KitsAlmacenTest extends MySqlTestCase
             $this->actingAs($this->usuario())->postJson(route('almacen.movimientos.lote'), [
                 'tipo' => 'SALIDA', 'id_almacen' => $alm->ID_ALMACEN, 'motivo' => $motivo,
                 'lineas' => array_map(fn ($i) => ['id_producto' => $i['id_producto'], 'cantidad' => $i['cantidad'] * $kits], $kit['items']),
-            ])->assertSuccessful();
+            ] + self::MOVILIZACION)->assertSuccessful();
 
             // Stock y kardex: 10 − 2×3 y 10 − 1×3, con la observación del kit.
             $saldo = fn ($p) => (float) AlmacenStock::where('ID_ALMACEN', $alm->ID_ALMACEN)->where('ID_PRODUCTO', $p->ID_PRODUCTO)->sum('CANTIDAD');

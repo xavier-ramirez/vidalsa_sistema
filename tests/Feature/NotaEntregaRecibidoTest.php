@@ -92,7 +92,7 @@ class NotaEntregaRecibidoTest extends MySqlTestCase
     {
         [$alm, $p] = $this->almacen();
         // Proyecto sin almacén propio y ajeno a este: es consumo, pero el material viaja.
-        $mov = $this->salida($alm, $p, $this->frente());
+        $mov = $this->salida($alm, $p, $this->frente(), self::MOVILIZACION);
 
         $this->assertFalse($mov->CONSUMO_INTERNO);
         $this->assertStringContainsString('DATOS DEL VEHICULO', $this->htmlDeLaNota($mov->NUMERO_NOTA));
@@ -105,7 +105,7 @@ class NotaEntregaRecibidoTest extends MySqlTestCase
         $frente  = $this->frente();
         DB::table('almacen_frentes')->insert(['ID_ALMACEN' => $destino->ID_ALMACEN, 'ID_FRENTE' => $frente]);
 
-        $mov = $this->salida($alm, $p, $frente, ['recibido_por' => 'Ana Ruiz', 'cargo_recibe' => 'Almacenista'], 'TRASPASO_SALIDA');
+        $mov = $this->salida($alm, $p, $frente, ['recibido_por' => 'Ana Ruiz', 'cargo_recibe' => 'Almacenista'] + self::MOVILIZACION, 'TRASPASO_SALIDA');
 
         $this->assertSame(['Ana Ruiz', 'Almacenista', false], [$mov->RECIBIDO_POR, $mov->CARGO_RECIBE, $mov->CONSUMO_INTERNO]);
         $html = $this->htmlDeLaNota($mov->NUMERO_NOTA);
@@ -138,5 +138,49 @@ class NotaEntregaRecibidoTest extends MySqlTestCase
         $html = $this->htmlDeLaNota($mov->NUMERO_NOTA, 'admin.almacen.nota_entrega_horizontal_pdf');
         $this->assertStringContainsString('Gabriel Lara', $html);
         $this->assertStringContainsString('Coord. Logístico', $html);
+    }
+
+    /**
+     * Lo que se MOVILIZA desde el almacén GENERAL lleva quién recibe y el transporte completos
+     * (AlmacenController::errorMovilizacionIncompleta): sin ellos no se registra nada.
+     */
+    public function test_del_general_a_otro_proyecto_exige_quien_recibe_y_el_transporte(): void
+    {
+        [$alm, $p] = $this->almacen();
+        $frente = $this->frente();
+        $pedir = fn (array $extra) => $this->actingAs($this->usuario())->postJson(route('almacen.movimientos.lote'), [
+            'tipo' => 'SALIDA', 'id_almacen' => $alm->ID_ALMACEN, 'id_frente_destino' => $frente,
+            'lineas' => [['id_producto' => $p->ID_PRODUCTO, 'cantidad' => 1]],
+        ] + $extra);
+
+        $pedir(['recibido_por' => 'Ana Ruiz', 'transporte_chofer' => 'EDUARDO ORTIZ', 'transporte_vehiculo' => '  '])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['cargo_recibe', 'transporte_cedula', 'transporte_vehiculo', 'transporte_placa'])
+            ->assertJsonMissingValidationErrors(['recibido_por', 'transporte_chofer']);
+        $this->assertSame(0, MovimientoInventario::where('ID_ALMACEN', $alm->ID_ALMACEN)->where('TIPO', 'SALIDA')->count(), 'No registra nada.');
+
+        $pedir(self::MOVILIZACION)->assertSuccessful();
+    }
+
+    public function test_sin_movilizacion_no_se_exige(): void
+    {
+        // Consumo del propio general: el material no viaja.
+        [$alm, $p, $frente] = $this->almacen();
+        $this->salida($alm, $p, $frente);
+
+        // Un almacén de PROYECTO, aunque mande a otro proyecto.
+        $alm->update(['TIPO' => Almacen::TIPO_PROYECTO]);
+        $this->salida($alm, $p, $this->frente());
+
+        // La que trae número apartado: su Nota se imprimió y firmó sin internet.
+        $alm->update(['TIPO' => Almacen::TIPO_GENERAL]);
+        $numero = $this->actingAs($this->usuario())->postJson(route('almacen.notas-reservadas'), ['dispositivo' => (string) Str::uuid()])->json('numeros')[0];
+        $this->assertSame($numero, $this->salida($alm, $p, $this->frente(), ['numero_nota_reservado' => $numero])->NUMERO_NOTA);
+
+        // Lo que sube la bandeja (hecho sin internet, quizá antes de que se pidieran estos datos).
+        $this->actingAs($this->usuario())->withHeader('X-Desde-Bandeja', '1')->postJson(route('almacen.movimientos.lote'), [
+            'tipo' => 'SALIDA', 'id_almacen' => $alm->ID_ALMACEN, 'id_frente_destino' => $this->frente(),
+            'lineas' => [['id_producto' => $p->ID_PRODUCTO, 'cantidad' => 1]],
+        ])->assertSuccessful();
     }
 }

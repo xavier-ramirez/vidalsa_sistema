@@ -71,7 +71,7 @@ class AlmacenOperacionesEncadenadasTest extends MySqlTestCase
         return $this->actingAs($this->u)->postJson(route('almacen.movimientos.lote'), [
             'tipo' => $tipo, 'id_almacen' => $almacen,
             'lineas' => [['id_producto' => $this->p, 'cantidad' => $cantidad]],
-        ] + $extra, [OperacionUnica::CABECERA => (string) Str::uuid()]);
+        ] + $extra + ($tipo === 'SALIDA' ? self::MOVILIZACION : []), [OperacionUnica::CABECERA => (string) Str::uuid()]);
     }
 
     private function entrada(float $n) { return $this->lote('ENTRADA', $this->a, $n); }

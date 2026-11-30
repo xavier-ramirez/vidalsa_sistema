@@ -55,7 +55,7 @@ class SalidaEquivalenciaTest extends MySqlTestCase
             'tipo'       => 'SALIDA',
             'id_almacen' => $alm->ID_ALMACEN,
             'lineas'     => [array_filter(['id_producto' => $p->ID_PRODUCTO, 'cantidad' => 2, 'numero_parte' => $parte])],
-        ]);
+        ] + self::MOVILIZACION);
     }
 
     public function test_con_varias_equivalencias_hay_que_elegir_una_de_las_suyas(): void

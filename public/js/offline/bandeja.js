@@ -162,8 +162,11 @@
         return !navigator.onLine || !conectado;
     }
 
-    function mandar(it) {
+    function mandar(it, desdeBandeja) {
         const cabeceras = { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', [CABECERA]: it.clave };
+        // Lo que se hizo sin internet sube SIEMPRE: el servidor no le exige lo que el formulario
+        // no pedía cuando se guardó (AlmacenController::errorMovilizacionIncompleta).
+        if (desdeBandeja) cabeceras['X-Desde-Bandeja'] = '1';
         // De quién es: si la cookie ya es de otro usuario (equipo compartido), el servidor
         // contesta 401 en vez de aplicarlo a nombre de ese otro (OperacionUnica).
         if (it.u) cabeceras['X-Usuario-Esperado'] = String(it.u);
@@ -254,7 +257,7 @@
         let subidos = 0, rechazados = 0, sinSesion = null;
         for (const it of (await todos()).filter((x) => x.estado === 'pendiente')) {
             let res;
-            try { res = await mandar(it); } catch (e) { conectado = false; break; }   // sin red: luego
+            try { res = await mandar(it, true); } catch (e) { conectado = false; break; }   // sin red: luego
             conectado = true;
             const { r, b } = res;
             if (r.ok) {

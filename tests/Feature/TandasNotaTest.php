@@ -71,7 +71,7 @@ class TandasNotaTest extends MySqlTestCase
         [$alm, $ids] = $this->almacenCon(23);
         $r = $this->actingAs($this->usuario())->postJson(route('almacen.movimientos.lote'), [
             'tipo' => 'SALIDA', 'id_almacen' => $alm->ID_ALMACEN, 'lineas' => $this->lineas($ids),
-        ])->assertCreated();
+        ] + self::MOVILIZACION)->assertCreated();
 
         $numeros = array_column($r->json('notas'), 'numero_nota');
         $this->assertCount(2, array_unique($numeros));
@@ -90,7 +90,7 @@ class TandasNotaTest extends MySqlTestCase
         [$alm, $ids] = $this->almacenCon(20);
         $r = $this->actingAs($this->usuario())->postJson(route('almacen.movimientos.lote'), [
             'tipo' => 'SALIDA', 'id_almacen' => $alm->ID_ALMACEN, 'lineas' => $this->lineas($ids),
-        ])->assertCreated();
+        ] + self::MOVILIZACION)->assertCreated();
         $this->assertCount(1, $r->json('notas'));
         $this->assertSame(20, MovimientoInventario::where('NUMERO_NOTA', $r->json('numero_nota'))->count());
     }
@@ -104,7 +104,7 @@ class TandasNotaTest extends MySqlTestCase
 
         $r = $this->actingAs($this->usuario())->postJson(route('almacen.movimientos.lote'), [
             'tipo' => 'SALIDA', 'id_almacen' => $alm->ID_ALMACEN, 'id_frente_destino' => $frente, 'lineas' => $this->lineas($ids),
-        ])->assertCreated();
+        ] + self::MOVILIZACION)->assertCreated();
 
         $notas = $r->json('notas');
         $this->assertCount(2, $notas);

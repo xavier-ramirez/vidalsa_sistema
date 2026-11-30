@@ -58,7 +58,7 @@ class BandejaServidorTest extends MySqlTestCase
         return $this->actingAs($u)->postJson(route('almacen.movimientos.lote'), [
             'tipo' => 'SALIDA', 'id_almacen' => $alm->ID_ALMACEN,
             'lineas' => [['id_producto' => $p->ID_PRODUCTO, 'cantidad' => $cant]],
-        ] + $extra, $cab);
+        ] + $extra + self::MOVILIZACION, $cab);
     }
 
     private function saldo(Almacen $alm, ProductoInventario $p): float

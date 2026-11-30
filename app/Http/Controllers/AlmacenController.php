@@ -2201,27 +2201,32 @@ class AlmacenController extends Controller
                 && \App\Models\FrenteTrabajo::whereKey($frentesPedidos)->where('ESTATUS_FRENTE', 'ACTIVO')->count() !== count($frentesPedidos)) {
                 return response()->json(['message' => __('validation.custom.id_frente_destino.exists')], 422);
             }
+            $idAlmDestino = null;
             if ($idFrenteDest) {
                 $idAlmDestino = $this->almacenDestinoDeSalida($data, (int) $idFrenteDest);
                 if ($idAlmDestino instanceof \Illuminate\Http\JsonResponse) {
                     return $idAlmDestino;
                 }
-                if ($idAlmDestino !== null) {
-                    // SALIDA hacia un almacén distinto → vía traspaso.
-                    if ($error = $this->errorRepartoEnTraspaso($bolsasPorProducto, $sinEleccion)) {
-                        return response()->json(['message' => $error, 'errors' => ['lineas' => [$error]]], 422);
-                    }
-                    // Sin reparto, cada producto tiene una sola bolsa: [ID_PRODUCTO => bolsa].
-                    return $this->registrarSalidaViaTraspaso(
-                        $request,
-                        $data,
-                        (int) $idFrenteDest,
-                        $idAlmDestino,
-                        array_map(fn ($b) => reset($b), $bolsasPorProducto),
-                    );
-                }
-                // 0 almacenes distintos → es consumo en el almacén actual (cae al flujo normal).
             }
+            $consumoInterno = $idAlmDestino === null && $this->esConsumoInterno($almacenLote, $idFrenteDest);
+            if ($error = $this->errorMovilizacionIncompleta($data, $almacenLote, $consumoInterno)) {
+                return $error;
+            }
+            if ($idAlmDestino !== null) {
+                // SALIDA hacia un almacén distinto → vía traspaso.
+                if ($error = $this->errorRepartoEnTraspaso($bolsasPorProducto, $sinEleccion)) {
+                    return response()->json(['message' => $error, 'errors' => ['lineas' => [$error]]], 422);
+                }
+                // Sin reparto, cada producto tiene una sola bolsa: [ID_PRODUCTO => bolsa].
+                return $this->registrarSalidaViaTraspaso(
+                    $request,
+                    $data,
+                    (int) $idFrenteDest,
+                    $idAlmDestino,
+                    array_map(fn ($b) => reset($b), $bolsasPorProducto),
+                );
+            }
+            // 0 almacenes distintos → es consumo en el almacén actual (cae al flujo normal).
         }
 
         // Resolución del frente del movimiento:
@@ -2635,6 +2640,11 @@ class AlmacenController extends Controller
         if ($idAlmDestino instanceof \Illuminate\Http\JsonResponse) {
             return $idAlmDestino;
         }
+        $origen = Almacen::with('frentes:ID_FRENTE')->find((int) $data['id_almacen']);
+        $consumoInterno = $idAlmDestino === null && $this->esConsumoInterno($origen, (int) $data['id_frente_destino']);
+        if ($error = $this->errorMovilizacionIncompleta($data, $origen, $consumoInterno)) {
+            return $error;
+        }
 
         $porClave = [];
         foreach ($data['lineas'] as $l) {
@@ -2889,6 +2899,49 @@ class AlmacenController extends Controller
         }
         return $almacenesDelFrente->isEmpty() ? null : (int) $almacenesDelFrente->first();
     }
+
+    /**
+     * Lo que se MOVILIZA desde un almacén GENERAL sale con quién lo recibe y con qué transporte:
+     * Recibido por, Cargo, Chofer, Cédula, Vehículo y Placa son obligatorios (pedido del
+     * cliente, 30-11-2026). No en consumo interno (el material no viaja; el formulario oculta
+     * el transporte) ni en la salida con número apartado: esa Nota se imprimió y firmó sin
+     * internet, y rechazarla al subir dejaría el papel sin registro. Tampoco en lo que sube la
+     * bandeja (cabecera X-Desde-Bandeja): todo lo hecho sin internet se registra al volver la
+     * conexión, aunque se haya guardado antes de que el formulario pidiera estos datos.
+     * El formulario aplica la misma regla (AlmSalidaNota.datos). Devuelve la respuesta 422 o null.
+     */
+    private function errorMovilizacionIncompleta(array $data, ?Almacen $origen, bool $consumoInterno): ?\Illuminate\Http\JsonResponse
+    {
+        if ($origen?->TIPO !== Almacen::TIPO_GENERAL || $consumoInterno || !empty($data['numero_nota_reservado'])
+            || request()->headers->get('X-Desde-Bandeja') === '1') {
+            return null;
+        }
+        $errores = [];
+        foreach (self::DATOS_MOVILIZACION as $campo => $nombre) {
+            if (trim((string) ($data[$campo] ?? '')) === '') {
+                $errores[$campo] = ["Falta {$nombre}: es obligatorio cuando el material sale del almacén general."];
+            }
+        }
+        if (!$errores) {
+            return null;
+        }
+
+        return response()->json([
+            'message' => 'Faltan datos de quién recibe y del transporte: '
+                . implode(', ', array_map(fn ($c) => self::DATOS_MOVILIZACION[$c], array_keys($errores))) . '.',
+            'errors'  => $errores,
+        ], 422);
+    }
+
+    /** Datos que exige errorMovilizacionIncompleta, [campo del payload => cómo se nombra]. */
+    private const DATOS_MOVILIZACION = [
+        'recibido_por'        => 'Recibido por',
+        'cargo_recibe'        => 'Cargo',
+        'transporte_chofer'   => 'Chofer',
+        'transporte_cedula'   => 'Cédula del chofer',
+        'transporte_vehiculo' => 'Vehículo',
+        'transporte_placa'    => 'Placa',
+    ];
 
     /**
      * Consumo INTERNO: la salida se queda en un proyecto del propio almacén que despacha (sin

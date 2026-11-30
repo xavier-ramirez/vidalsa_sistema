@@ -65,7 +65,7 @@ class RecepcionDespachoDirectoTest extends MySqlTestCase
                 ['id_producto' => $this->p2, 'cantidad' => 5],
                 ['id_producto' => $this->p1, 'cantidad' => 1],   // repetido: se suma
             ],
-        ] + $extra);
+        ] + $extra + self::MOVILIZACION);
     }
 
     private function saldo(int $almacen, int $producto, ?int $frente = null): float
@@ -173,7 +173,7 @@ class RecepcionDespachoDirectoTest extends MySqlTestCase
             'id_almacen'        => $this->general,
             'id_frente_destino' => $this->frenteConsumo,
             'lineas'            => [['id_producto' => $this->p1, 'cantidad' => 3]],
-        ])->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        ] + self::MOVILIZACION)->assertOk()->assertHeader('Content-Type', 'application/pdf');
 
         $this->assertSame(0, MovimientoInventario::where('ID_ALMACEN', $this->general)->count(), 'No escribe nada.');
 
@@ -201,7 +201,7 @@ class RecepcionDespachoDirectoTest extends MySqlTestCase
             'id_almacen'        => $this->general,
             'id_frente_destino' => $this->frenteConsumo,
             'lineas'            => $this->lineasConDestino(),
-        ])->assertCreated()->json('numero_nota');
+        ] + self::MOVILIZACION)->assertCreated()->json('numero_nota');
 
         $salidas = MovimientoInventario::where('NUMERO_NOTA', $nota)->get();
         $this->assertSame(
@@ -220,7 +220,7 @@ class RecepcionDespachoDirectoTest extends MySqlTestCase
             'id_almacen'        => $this->general,
             'id_frente_destino' => $this->frenteConsumo,
             'lineas'            => $this->lineasConDestino(),
-        ])->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        ] + self::MOVILIZACION)->assertOk()->assertHeader('Content-Type', 'application/pdf');
     }
 
     public function test_al_almacen_propio_del_proyecto_cada_producto_lleva_un_solo_destino(): void
@@ -230,7 +230,7 @@ class RecepcionDespachoDirectoTest extends MySqlTestCase
             'id_almacen'        => $this->general,
             'id_frente_destino' => $this->frenteConAlmacen,
             'lineas'            => $this->lineasConDestino(),
-        ])->assertStatus(422)->assertJsonValidationErrors('lineas');
+        ] + self::MOVILIZACION)->assertStatus(422)->assertJsonValidationErrors('lineas');
         $this->assertSame(0, MovimientoInventario::where('ID_ALMACEN', $this->general)->count(), 'Ni la entrada.');
 
         // Un destino por producto: viaja en la salida del traspaso.
@@ -238,7 +238,7 @@ class RecepcionDespachoDirectoTest extends MySqlTestCase
             'id_almacen'        => $this->general,
             'id_frente_destino' => $this->frenteConAlmacen,
             'lineas'            => [['id_producto' => $this->p1, 'cantidad' => 3, 'destino' => 'Chuto A60EO9P']],
-        ])->assertCreated()->json('numero_nota');
+        ] + self::MOVILIZACION)->assertCreated()->json('numero_nota');
         $this->assertSame('CHUTO A60EO9P', MovimientoInventario::where('NUMERO_NOTA', $nota)->where('TIPO', 'TRASPASO_SALIDA')->value('DESTINO_ITEM'));
     }
 
@@ -250,5 +250,16 @@ class RecepcionDespachoDirectoTest extends MySqlTestCase
         ])->assertStatus(422)->assertJsonValidationErrors('id_frente_destino');
 
         $this->assertSame(0, MovimientoInventario::where('ID_ALMACEN', $this->general)->count());
+    }
+
+    public function test_del_general_sin_quien_recibe_ni_transporte_no_entra_ni_sale(): void
+    {
+        $this->actingAs($this->superAdminGlobal())->postJson(route('almacen.recepcion.despacho'), [
+            'id_almacen'        => $this->general,
+            'id_frente_destino' => $this->frenteConsumo,
+            'lineas'            => [['id_producto' => $this->p1, 'cantidad' => 2]],
+        ])->assertStatus(422)->assertJsonValidationErrors(array_keys(self::MOVILIZACION));
+
+        $this->assertSame(0, MovimientoInventario::where('ID_ALMACEN', $this->general)->count(), 'Ni la entrada.');
     }
 }

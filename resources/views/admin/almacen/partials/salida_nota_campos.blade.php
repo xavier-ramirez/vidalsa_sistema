@@ -150,21 +150,24 @@
     </div>
 
     {{-- RECIBIDO POR | CARGO — quien se lleva el material. Sale impreso en la columna
-         RECIBIDO POR de la nota (antes se escribía a mano). Opcional: vacío = a mano. --}}
+         RECIBIDO POR de la nota (antes se escribía a mano). Vacío = a mano, salvo cuando
+         despacha el almacén GENERAL: ahí estos dos y el transporte son obligatorios y llevan
+         asterisco (almSalidaSyncObligatorios, almacen_salida_nota.js; el servidor lo vuelve a
+         mirar en AlmacenController::errorMovilizacionIncompleta). --}}
     <div class="alm-modal-grid alm-modal-grid-2" style="display:grid;grid-template-columns:1.6fr 1fr;gap:10px;">
         <div>
-            <label class="alm-nota-label" for="almSalidaRecibidoPor">Recibido por</label>
+            <label class="alm-nota-label" for="almSalidaRecibidoPor">Recibido por<span class="alm-req" hidden> *</span></label>
             <input type="text" id="almSalidaRecibidoPor" class="alm-nota-input" maxlength="150" placeholder="Nombre y apellido" autocomplete="off">
         </div>
         <div>
-            <label class="alm-nota-label" for="almSalidaCargoRecibe">Cargo</label>
+            <label class="alm-nota-label" for="almSalidaCargoRecibe">Cargo<span class="alm-req" hidden> *</span></label>
             <input type="text" id="almSalidaCargoRecibe" class="alm-nota-input" maxlength="100" placeholder="Ej: Supervisor de obra" autocomplete="off">
         </div>
     </div>
 
     {{-- TRANSPORTE (primero el chofer, luego el vehículo) — lo imprime el bloque "Datos del
          vehículo / Datos del chofer" de la nota, que antes salía en blanco. Opcional: lo que quede vacío sale en blanco
-         para llenarlo a mano. Sugiere la logística del almacén y la flota de sus frentes
+         para llenarlo a mano (del almacén GENERAL es obligatorio, ver arriba). Sugiere la logística del almacén y la flota de sus frentes
          (almLogCargar): el vehículo se busca ESCRIBIENDO su placa o su serial de chasis
          y elegir uno llena los dos campos de su fila. Los dos comparten la lista, que
          sale debajo del campo que se está escribiendo (almLogSugerir).
@@ -173,12 +176,12 @@
     <div id="almSalidaTransporteWrap" style="margin-top:10px;">
     <div class="alm-modal-grid alm-modal-grid-2" style="display:grid;grid-template-columns:1.6fr 1fr;gap:10px;margin-bottom:10px;">
         <div>
-            <label class="alm-nota-label" for="almSalidaChofer">Chofer</label>
+            <label class="alm-nota-label" for="almSalidaChofer">Chofer<span class="alm-req" hidden> *</span></label>
             <input type="text" id="almSalidaChofer" class="alm-nota-input" maxlength="150" placeholder="Nombre y apellido" autocomplete="off"
                    data-log="choferes" oninput="window.almLogSugerir(this)" onfocus="window.almLogSugerir(this, true)">
         </div>
         <div>
-            <label class="alm-nota-label" for="almSalidaCedula">Cédula del chofer</label>
+            <label class="alm-nota-label" for="almSalidaCedula">Cédula del chofer<span class="alm-req" hidden> *</span></label>
             <input type="text" id="almSalidaCedula" class="alm-nota-input" maxlength="30" placeholder="Ej: 17.902.185" autocomplete="off"
                    data-log="choferes" oninput="window.almLogSugerir(this)" onfocus="window.almLogSugerir(this, true)">
         </div>
@@ -186,12 +189,12 @@
     </div>
     <div class="alm-modal-grid alm-modal-grid-2" style="display:grid;grid-template-columns:1.6fr 1fr;gap:10px;">
         <div>
-            <label class="alm-nota-label" for="almSalidaVehiculo">Vehículo</label>
+            <label class="alm-nota-label" for="almSalidaVehiculo">Vehículo<span class="alm-req" hidden> *</span></label>
             <input type="text" id="almSalidaVehiculo" class="alm-nota-input" maxlength="150" placeholder="Ej: Camioneta Toyota Hilux" autocomplete="off"
                    data-log="vehiculos" oninput="window.almLogSugerir(this)" onfocus="window.almLogSugerir(this, true)">
         </div>
         <div>
-            <label class="alm-nota-label" for="almSalidaPlaca">Placa</label>
+            <label class="alm-nota-label" for="almSalidaPlaca">Placa<span class="alm-req" hidden> *</span></label>
             <input type="text" id="almSalidaPlaca" class="alm-nota-input" maxlength="30" placeholder="Placa o serial de chasis" autocomplete="off"
                    data-log="vehiculos" oninput="window.almLogSugerir(this)" onfocus="window.almLogSugerir(this, true)">
         </div>

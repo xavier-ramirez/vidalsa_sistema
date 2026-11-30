@@ -47,7 +47,7 @@ class MovimientoVariosProductosTest extends MySqlTestCase
             'tipo'       => $tipo,
             'id_almacen' => $alm->ID_ALMACEN,
             'lineas'     => array_map(fn ($l) => ['id_producto' => $l[0]->ID_PRODUCTO, 'cantidad' => $l[1]], $lineas),
-        ], [OperacionUnica::CABECERA => (string) Str::uuid()]);
+        ] + ($tipo === 'SALIDA' ? self::MOVILIZACION : []), [OperacionUnica::CABECERA => (string) Str::uuid()]);
     }
 
     private function saldo(Almacen $alm, ProductoInventario $p): float

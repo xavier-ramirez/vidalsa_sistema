@@ -28,11 +28,12 @@ class LogisticaAlmacenTest extends MySqlTestCase
         return $u;
     }
 
-    /** Almacén con un frente propio y un producto con 10 en stock. */
+    /** Almacén con un frente propio y un producto con 10 en stock. De PROYECTO: del GENERAL el
+        transporte es obligatorio (errorMovilizacionIncompleta) y aquí se prueba con datos a medias. */
     private function almacen(): array
     {
         $sufijo = strtoupper(Str::random(6));
-        $alm = Almacen::create(['NOMBRE' => "ALMACEN LOGISTICA {$sufijo}", 'TIPO' => Almacen::TIPO_GENERAL]);
+        $alm = Almacen::create(['NOMBRE' => "ALMACEN LOGISTICA {$sufijo}", 'TIPO' => Almacen::TIPO_PROYECTO]);
         $frente = DB::table('frentes_trabajo')->insertGetId(['NOMBRE_FRENTE' => "FRENTE LOGISTICA {$sufijo}"]);
         DB::table('almacen_frentes')->insert(['ID_ALMACEN' => $alm->ID_ALMACEN, 'ID_FRENTE' => $frente]);
         $p = ProductoInventario::create(['CODIGO' => 'L' . $sufijo, 'NOMBRE' => "PRODUCTO LOGISTICA {$sufijo}", 'UM' => 'UND']);

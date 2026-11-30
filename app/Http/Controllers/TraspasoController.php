@@ -360,7 +360,7 @@ class TraspasoController extends Controller
         // almacén de la bandeja (se cambia en caliente). Solo para quien puede mover stock: el
         // menú entero va dentro del @can.
         [$frentesLista, $notaSalida] = $user?->can('almacen.movimiento')
-            ? $this->datosNotaDespacho($request, $bandeja->mapWithKeys(fn ($a) => [$a->ID_ALMACEN => $a->formatoNota()])->all())
+            ? $this->datosNotaDespacho($request, $bandeja->mapWithKeys(fn ($a) => [$a->ID_ALMACEN => $a->formatoNota()])->all(), $bandeja->pluck('TIPO', 'ID_ALMACEN')->all())
             : [collect(), []];
 
         return view('admin.almacen.recepcion.index', [
@@ -425,8 +425,9 @@ class TraspasoController extends Controller
      * (partials/salida_nota_campos). Devuelve [$frentesLista, $notaSalida].
      *
      * @param array<int,string> $formatoPorAlmacen  [ID_ALMACEN => formato de su nota]
+     * @param array<int,string> $tipoPorAlmacen     [ID_ALMACEN => TIPO] (ya cargado por quien llama)
      */
-    private function datosNotaDespacho(Request $request, array $formatoPorAlmacen): array
+    private function datosNotaDespacho(Request $request, array $formatoPorAlmacen, array $tipoPorAlmacen): array
     {
         $frentesLista = \App\Support\DatosNotaSalida::frentes();
 
@@ -436,6 +437,9 @@ class TraspasoController extends Controller
             'frentesPorAlmacen'     => \App\Support\DatosNotaSalida::frentesPorAlmacen(),
             'formatoPorAlmacen'     => $formatoPorAlmacen,
             'formatoNotaHorizontal' => Almacen::FORMATO_NOTA_HORIZONTAL,
+            // Del GENERAL se exige quién recibe y el transporte (AlmSalidaNota, almacen_salida_nota.js).
+            'tipoPorAlmacen'        => $tipoPorAlmacen,
+            'tipoGeneral'           => Almacen::TIPO_GENERAL,
             'rutaLogistica'         => route('almacen.almacenes.logistica', ['id' => '__ID__']),
             'idUsuario'             => $request->user()?->ID_USUARIO ?? 0,
         ]];
@@ -504,7 +508,7 @@ class TraspasoController extends Controller
                 ->map(fn ($f) => ['id' => $f->ID_FRENTE, 'nombre' => $f->NOMBRE_FRENTE])->values()
             : collect();
 
-        [$frentesLista, $notaSalida] = $this->datosNotaDespacho($request, [$almacenDestino->ID_ALMACEN => $almForFrente?->formatoNota()]);
+        [$frentesLista, $notaSalida] = $this->datosNotaDespacho($request, [$almacenDestino->ID_ALMACEN => $almForFrente?->formatoNota()], [$almacenDestino->ID_ALMACEN => $almForFrente?->TIPO]);
 
         return view('admin.almacen.recepcion.nueva', [
             'almacenDestino'  => $almacenDestino,

@@ -4204,9 +4204,10 @@
     function almSalidaNotaConfigurar() {
         // Formato de la hoja y proyectos de cada almacén, de los datos del almacén (al día si se
         // editó en el modal "Editar almacén" sin recargar).
-        var formatos = {}, frentes = {};
+        var formatos = {}, frentes = {}, tipos = {};
         Object.keys(window.almAlmacenesData || {}).forEach(function (id) {
             formatos[id] = window.almAlmacenesData[id].FORMATO_NOTA;
+            tipos[id] = window.almAlmacenesData[id].TIPO;
             frentes[id] = window.almAlmacenesData[id].frentes || [];
         });
         window.AlmSalidaNota.configurar({
@@ -4215,6 +4216,7 @@
             frentesPorAlmacen:     frentes,
             formatoPorAlmacen:     formatos,
             formatoNotaHorizontal: ALM_FORMATO_NOTA_HORIZONTAL,
+            tipoPorAlmacen:        tipos,
             rutaLogistica:         ROUTE_ALM_LOGISTICA('__ID__'),
             idUsuario:             CFG.idUsuario,
             antesDeSugerir:        almCerrarAccionesMenu,

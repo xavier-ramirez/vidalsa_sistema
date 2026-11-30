@@ -58,7 +58,7 @@ class SalidaDestinoPorRenglonTest extends MySqlTestCase
     {
         return $this->actingAs($this->usuario())->postJson(route('almacen.movimientos.lote'), [
             'tipo' => 'SALIDA', 'id_almacen' => $alm->ID_ALMACEN, 'id_frente_destino' => $idFrente, 'lineas' => $lineas,
-        ] + $extra);
+        ] + $extra + self::MOVILIZACION);
     }
 
     private function destinoDe(int $idProducto): ?string

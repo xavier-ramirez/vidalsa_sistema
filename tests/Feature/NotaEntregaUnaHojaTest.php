@@ -47,7 +47,7 @@ class NotaEntregaUnaHojaTest extends MySqlTestCase
         $this->actingAs($this->usuario())->postJson(route('almacen.movimientos.lote'), [
             'tipo' => 'SALIDA', 'id_almacen' => $alm->ID_ALMACEN, 'lineas' => $lineas,
             'motivo' => 'Prueba de una sola hoja', 'transporte_vehiculo' => 'CAMIONETA', 'transporte_chofer' => 'CHOFER',
-        ])->assertSuccessful();
+        ] + self::MOVILIZACION)->assertSuccessful();
 
         $numero = MovimientoInventario::where('ID_ALMACEN', $alm->ID_ALMACEN)->where('TIPO', 'SALIDA')->value('NUMERO_NOTA');
         $pdf = $this->actingAs($this->usuario())->get(route('almacen.nota-entrega', ['numero' => $numero]))
