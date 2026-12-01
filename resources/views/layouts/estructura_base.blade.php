@@ -55,8 +55,6 @@
     <link rel="apple-touch-icon" sizes="152x152" href="{{ asset('img/app-iconos/icon-152.png') }}">
     <link rel="apple-touch-icon" sizes="192x192" href="{{ asset('img/app-iconos/icon-192.png') }}">
 
-    @include('layouts.partials.fuentes')
-
     <!-- CSS -->
     <link rel="stylesheet"
         href="{{ asset('css/maquinaria/estilos_globales.css') }}?v={{ @filemtime(public_path('css/maquinaria/estilos_globales.css')) }}">
@@ -64,6 +62,9 @@
         href="{{ asset('css/maquinaria/menu.css') }}?v={{ @filemtime(public_path('css/maquinaria/menu.css')) }}">
     <link rel="stylesheet"
         href="{{ asset('css/maquinaria/catalogo.css') }}?v={{ @filemtime(public_path('css/maquinaria/catalogo.css')) }}">
+    {{-- fonts.css va DESPUÉS de estos tres: su .material-icons les gana por orden a igual
+         especificidad (ver .search-icon en estilos_globales.css). --}}
+    @include('layouts.partials.fuentes')
 
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {{-- Versión de las vistas: navegacion.js recarga completo al navegar si cambió (ver

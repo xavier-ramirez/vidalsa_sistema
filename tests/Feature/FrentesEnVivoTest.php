@@ -81,7 +81,7 @@ class FrentesEnVivoTest extends MySqlTestCase
         foreach (['/admin/equipos' => self::LISTAS_EQUIPOS, '/admin/almacen' => self::LISTAS_ALMACEN] as $url => $listas) {
             $html = $this->pantalla($admin, $url);
             foreach ($listas as $lista) {
-                $this->assertStringNotContainsString($nuevo, $this->lista($html, $lista, $url), "{$url} #{$lista} sigue ofreciendo un frente cerrado.");
+                $this->assertStringNotContainsString(e($nuevo), $this->lista($html, $lista, $url), "{$url} #{$lista} sigue ofreciendo un frente cerrado.");
             }
         }
     }
@@ -105,13 +105,14 @@ class FrentesEnVivoTest extends MySqlTestCase
             ->get($url)->assertOk()->getContent();
     }
 
-    /** El HTML del elemento con ese id, hasta el siguiente elemento con id de la misma familia. */
+    /** El HTML del elemento con ese id, con todo lo que tiene dentro. */
     private function lista(string $html, string $id, string $url): string
     {
         $doc = new \DOMDocument();
-        libxml_use_internal_errors(true);
+        $previo = libxml_use_internal_errors(true);   // el HTML5 de la vista no es XML válido
         $doc->loadHTML('<?xml encoding="UTF-8">' . $html);
         libxml_clear_errors();
+        libxml_use_internal_errors($previo);
         $el = $doc->getElementById($id);
         $this->assertNotNull($el, "{$url} ya no tiene #{$id}: ponerAlDia no podría cambiar esa lista.");
 
