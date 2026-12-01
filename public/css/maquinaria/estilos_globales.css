@@ -956,10 +956,8 @@ body {
     padding: 12px 15px;
     border-radius: 12px;
     border: 1px solid #cbd5e0;
-    /* Sin transición: Chrome le quita el foco al campo al ir a otra ventana y se lo
-       devuelve al volver; con `transition` el borde y el halo azules se volvían a
-       encender poco a poco y se veía un brillo. El foco cambia al instante, igual
-       que las listas de los filtros. */
+    /* Sin transition: al volver de otra ventana el foco vuelve y el halo azul se
+       encendía poco a poco (un brillo). */
     box-sizing: border-box;
     font-family: inherit;
     background: #fbfcfd;
@@ -2897,8 +2895,6 @@ body:has(.mobile-menu.active) .selection-floating-bar {
 /* Formulario compacto: campos y desplegables con la MISMA altura (~36px) y letra. */
 #frenteForm .form-grid,
 #frenteForm .resp-grid { gap: 10px; }
-/* Mismo fondo que el resto de los módulos (#fbfcfd de .form-input-custom y .dropdown-trigger):
-   en blanco puro se veían más brillantes que en Equipos. */
 #frenteForm .form-input-custom { height: 36px; padding: 0 12px; font-size: 13.5px; }
 #frenteForm .form-label { margin-bottom: 3px; font-size: 12.5px; }
 #frenteForm .dropdown-trigger { height: 36px; padding: 0 12px; font-size: 13.5px; }

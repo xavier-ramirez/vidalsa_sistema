@@ -20,7 +20,7 @@
             <div class="frentes-buscar">
                 <div class="custom-dropdown" id="frenteSearchDropdown" style="width: 100%;">
                     <div class="dropdown-trigger"
-                        style="background: #fbfcfd; border: 1px solid #cbd5e0; border-radius: 12px; height: 38px; display: flex; align-items: center; justify-content: space-between; padding: 0; width: 100%; overflow: hidden;">
+                        style="background: #fbfcfd; border: 1px solid #cbd5e0; height: 38px; padding: 0; overflow: hidden;">
 
                         <div
                             style="padding: 0 10px; display: flex; align-items: center; color: var(--maquinaria-gray-text);">
