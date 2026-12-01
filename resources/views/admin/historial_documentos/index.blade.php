@@ -238,7 +238,6 @@
             width: max-content;
             min-width: 240px;
             max-width: 380px;
-            margin-top: 0 !important;
             opacity: 0;
             visibility: hidden;
             pointer-events: none;
@@ -356,6 +355,9 @@ if (!window._hdInlineClickRegistered) {
     // declarada aqui dentro del guard.
     window.hdCerrarCambios = hdCerrarTodo;
 
+    // Telefono y tablet (sin raton): la burbuja se abre con el toque, no al pasar por encima.
+    var hdSinHover = window.matchMedia('(hover: none)');
+
     // La burbuja se ve con .hd-detail-open en su fila (en PC, con fundido: ver el <style>).
     function hdCerrarTodo() {
         document.querySelectorAll('.hd-detail-open').forEach(function (r) { r.classList.remove('hd-detail-open'); });
@@ -382,8 +384,6 @@ if (!window._hdInlineClickRegistered) {
     // mismo toque—: atada a ella, tras tocar otra tarjeta o cerrar con la X habia
     // que tocar dos veces para volver a ver los cambios. La X cierra sin tocar la
     // seleccion (para la propagacion).
-    var hdSinHover = window.matchMedia('(hover: none)');
-
     document.addEventListener('click', function (e) {
         if (!hdSinHover.matches) return;
         var row = e.target.closest('.hd-has-cambios');
@@ -397,7 +397,7 @@ if (!window._hdInlineClickRegistered) {
     // Basta con pasar por encima de la fila para ver qué cambió; el clic queda
     // libre para SELECCIONAR (contador flotante / "ver solo seleccionados").
     // Al instante y con fundido, como el detalle de las filas de Usuarios (pedido del
-    // cliente, 01-12-2026): antes esperaba 180 ms y aparecía de golpe.
+    // cliente, 01-12-2026).
     //
     // Solo con raton: el navegador del telefono simula un mouseover en cada toque,
     // y reabriría la burbuja de una tarjeta que el toque acaba de cerrar.
