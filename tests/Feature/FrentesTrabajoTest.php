@@ -255,6 +255,41 @@ class FrentesTrabajoTest extends MySqlTestCase
             ->assertJsonValidationErrors('NOMBRE_FRENTE');
     }
 
+    /**
+     * «Quitar confirmación» del formulario: cuenta y luego deja «sin confirmar» los equipos y
+     * auxiliares de ESE frente, sin tocar los de otro frente. Solo super.admin (como el módulo).
+     */
+    public function test_quitar_confirmacion_en_sitio_solo_del_frente_elegido(): void
+    {
+        $f = $this->frente();
+        $otro = $this->frente();
+        $e1 = $this->equipoEn($f->ID_FRENTE);
+        $e2 = $this->equipoEn($f->ID_FRENTE);
+        $ajeno = $this->equipoEn($otro->ID_FRENTE);
+        DB::table('equipos')->whereIn('ID_EQUIPO', [$e1, $e2, $ajeno])->update(['CONFIRMADO_EN_SITIO' => 1]);
+        $aux = DB::table('equipos_auxiliares')->insertGetId([
+            'TIPO' => 'PLANTA', 'ID_FRENTE_ACTUAL' => $f->ID_FRENTE, 'CONFIRMADO_EN_SITIO' => 1,
+        ]);
+
+        $admin = $this->superAdmin();
+        $this->actingAs($admin)->getJson("/admin/frentes/{$f->ID_FRENTE}/confirmados")
+            ->assertOk()->assertJson(['success' => true, 'equipos' => 2, 'auxiliares' => 1]);
+
+        $this->actingAs($admin)->patchJson("/admin/frentes/{$f->ID_FRENTE}/quitar-confirmacion")
+            ->assertOk()->assertJson(['success' => true, 'equipos' => 2, 'auxiliares' => 1]);
+
+        $this->assertSame(0, DB::table('equipos')->whereIn('ID_EQUIPO', [$e1, $e2])->sum('CONFIRMADO_EN_SITIO'));
+        $this->assertSame(0, (int) DB::table('equipos_auxiliares')->where('ID_AUXILIAR', $aux)->value('CONFIRMADO_EN_SITIO'));
+        $this->assertSame(1, (int) DB::table('equipos')->where('ID_EQUIPO', $ajeno)->value('CONFIRMADO_EN_SITIO'),
+            'El equipo de otro frente no se toca.');
+
+        $sinPermiso = Usuario::where('REQUIERE_CAMBIO_CLAVE', 0)->where('ESTATUS', 'ACTIVO')->get()
+            ->first(fn ($u) => ! $u->can('super.admin'));
+        $this->assertNotNull($sinPermiso, 'Hace falta un usuario activo SIN super.admin.');
+        $this->actingAs($sinPermiso)->patchJson("/admin/frentes/{$otro->ID_FRENTE}/quitar-confirmacion")->assertForbidden();
+        $this->assertSame(1, (int) DB::table('equipos')->where('ID_EQUIPO', $ajeno)->value('CONFIRMADO_EN_SITIO'));
+    }
+
     public function test_la_raiz_del_modulo_lleva_al_formulario(): void
     {
         $this->actingAs($this->superAdmin())

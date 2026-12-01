@@ -236,6 +236,61 @@ class FrenteTrabajoController extends Controller
     }
 
     /**
+     * Cuántos equipos y auxiliares del frente están confirmados en sitio (CONFIRMADO_EN_SITIO=1).
+     * Lo pide el botón «Quitar confirmación» del formulario para decirlo en el aviso antes de quitarla.
+     */
+    public function confirmados(Request $request, string $id)
+    {
+        $frente = $this->buscar($request, $id);
+
+        return response()->json(['success' => true] + self::contarConfirmados((int) $frente->ID_FRENTE));
+    }
+
+    /**
+     * Quita la confirmación en sitio a TODOS los equipos y auxiliares del frente (los vuelve
+     * «sin confirmar»), para volver a verificarlos uno por uno en /admin/equipos. Un solo UPDATE
+     * por tabla; los triggers del registro de cambios (RegistroCambios) avisan a las copias locales.
+     */
+    public function quitarConfirmacion(Request $request, string $id)
+    {
+        $frente = $this->buscar($request, $id);
+        $idFrente = (int) $frente->ID_FRENTE;
+
+        [$equipos, $auxiliares] = \Illuminate\Support\Facades\DB::transaction(fn () => [
+            \App\Models\Equipo::where('ID_FRENTE_ACTUAL', $idFrente)->where('CONFIRMADO_EN_SITIO', 1)
+                ->update(['CONFIRMADO_EN_SITIO' => 0]),
+            \App\Models\EquipoAuxiliar::where('ID_FRENTE_ACTUAL', $idFrente)->where('CONFIRMADO_EN_SITIO', 1)
+                ->update(['CONFIRMADO_EN_SITIO' => 0]),
+        ]);
+
+        $partes = [];
+        if ($equipos) {
+            $partes[] = $equipos . ($equipos === 1 ? ' equipo' : ' equipos');
+        }
+        if ($auxiliares) {
+            $partes[] = $auxiliares . ($auxiliares === 1 ? ' auxiliar' : ' auxiliares');
+        }
+
+        return response()->json([
+            'success'    => true,
+            'equipos'    => $equipos,
+            'auxiliares' => $auxiliares,
+            'message'    => $partes
+                ? 'Se quitó la confirmación a ' . implode(' y ', $partes) . " de \"{$frente->NOMBRE_FRENTE}\"."
+                : "\"{$frente->NOMBRE_FRENTE}\" no tenía equipos confirmados.",
+        ]);
+    }
+
+    /** @return array{equipos:int, auxiliares:int} confirmados en sitio del frente */
+    private static function contarConfirmados(int $idFrente): array
+    {
+        return [
+            'equipos'    => \App\Models\Equipo::where('ID_FRENTE_ACTUAL', $idFrente)->where('CONFIRMADO_EN_SITIO', 1)->count(),
+            'auxiliares' => \App\Models\EquipoAuxiliar::where('ID_FRENTE_ACTUAL', $idFrente)->where('CONFIRMADO_EN_SITIO', 1)->count(),
+        ];
+    }
+
+    /**
      * Cambia SOLO el tipo de un frente (OPERACION, RESGUARDO, ESPECIAL, VENDIDO, TRÁMITE DE
      * VENTA) desde Equipos → Acciones → "Tipo de frente", sin pasar por el formulario completo.
      * Guardar el modelo invalida las cachés (FrenteTrabajo::booted), así que los totales de la

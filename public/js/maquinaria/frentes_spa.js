@@ -49,6 +49,13 @@ function ponerModoFormulario(form, frente) {
         papelera.dataset.frenteNombre = frente ? (frente.NOMBRE_FRENTE || "") : "";
         papelera.hidden = !frente;
     }
+    // Quitar confirmación en sitio: igual que la papelera, solo con un frente cargado.
+    const quitarConf = document.getElementById("btnQuitarConfirmacion");
+    if (quitarConf) {
+        quitarConf.dataset.frenteId = frente ? frente.ID_FRENTE : "";
+        quitarConf.dataset.frenteNombre = frente ? (frente.NOMBRE_FRENTE || "") : "";
+        quitarConf.hidden = !frente;
+    }
 }
 
 function populateFrenteForm(data) {
@@ -392,6 +399,65 @@ window.eliminarFrenteSPA = function (id, nombre) {
         onConfirm: function () { borrarFrente(id); },
     });
 };
+
+// --- QUITAR CONFIRMACIÓN EN SITIO DEL FRENTE ---
+// Primero cuenta los confirmados (GET) para decirlo en el aviso; si no hay, solo lo avisa.
+// Con «Sí, quitar», un PATCH los deja a todos «sin confirmar» (equipos y auxiliares).
+window.quitarConfirmacionFrenteSPA = function (id, nombre) {
+    if (!id) return;
+    const json = { headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } };
+    if (window.showPreloader) window.showPreloader();
+    window.apiFetch("/admin/frentes/" + id + "/confirmados", json)
+        .then((r) => r.json().catch(() => ({})).then((body) => ({ ok: r.ok, body })))
+        .then(({ ok, body }) => {
+            if (window.hidePreloader) window.hidePreloader();
+            if (!ok || !body.success) {
+                showNotification("error", body.message || "No se pudo consultar el frente.");
+                return;
+            }
+            const eq = body.equipos || 0, aux = body.auxiliares || 0;
+            if (!eq && !aux) {
+                showNotification("info", '"' + (nombre || "") + '" no tiene equipos confirmados en sitio.');
+                return;
+            }
+            const partes = [];
+            if (eq) partes.push(eq + (eq === 1 ? " equipo" : " equipos"));
+            if (aux) partes.push(aux + (aux === 1 ? " auxiliar" : " auxiliares"));
+            window.showModal({
+                type: "warning",
+                title: "Quitar confirmación",
+                message: "¿Quitar la confirmación en sitio a " + partes.join(" y ") + ' de "' + window.escapeHtml(nombre || "") +
+                    '"?\n\nQuedarán «sin confirmar» en Equipos hasta que se vuelvan a confirmar.',
+                confirmText: "Sí, quitar",
+                cancelText: "Cancelar",
+                onConfirm: function () { quitarConfirmacionFrente(id, json); },
+            });
+        })
+        .catch(() => {
+            if (window.hidePreloader) window.hidePreloader();
+            showNotification("error", "Error de red al consultar el frente.");
+        });
+};
+
+// Doble clic en «Sí, quitar»: un solo PATCH (en window: el archivo puede volver a cargarse).
+function quitarConfirmacionFrente(id, json) {
+    if (window.__quitandoConfirmacion) return;
+    window.__quitandoConfirmacion = true;
+    if (window.showPreloader) window.showPreloader();
+    window.apiFetch("/admin/frentes/" + id + "/quitar-confirmacion", Object.assign({ method: "PATCH" }, json))
+        .then((r) => r.json().catch(() => ({})).then((body) => ({ ok: r.ok, body })))
+        .then(({ ok, body }) => {
+            window.__quitandoConfirmacion = false;
+            if (window.hidePreloader) window.hidePreloader();
+            showNotification(ok && body.success ? "success" : "error",
+                body.message || (ok ? "Confirmación quitada." : "No se pudo quitar la confirmación."));
+        })
+        .catch(() => {
+            window.__quitandoConfirmacion = false;
+            if (window.hidePreloader) window.hidePreloader();
+            showNotification("error", "Error de red al quitar la confirmación.");
+        });
+}
 
 // Doble clic en «Sí, eliminar»: un solo DELETE (en window: el archivo puede volver a cargarse).
 function borrarFrente(id) {

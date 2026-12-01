@@ -184,6 +184,12 @@ Route::middleware(['auth'])->group(function () {
                 // Definida ANTES del resource para que el segmento literal /sin-equipos
                 // no lo tome como un {frente}.
                 Route::get('frentes/sin-equipos', [App\Http\Controllers\FrenteTrabajoController::class, 'sinEquipos'])->name('frentes.sinEquipos');
+                // Quitar la confirmación en sitio (CONFIRMADO_EN_SITIO) a TODOS los equipos y
+                // auxiliares del frente: GET cuenta los confirmados (para el aviso), PATCH los quita.
+                Route::get('frentes/{id}/confirmados', [App\Http\Controllers\FrenteTrabajoController::class, 'confirmados'])
+                    ->whereNumber('id')->name('frentes.confirmados');
+                Route::patch('frentes/{id}/quitar-confirmacion', [App\Http\Controllers\FrenteTrabajoController::class, 'quitarConfirmacion'])
+                    ->whereNumber('id')->name('frentes.quitarConfirmacion');
                 Route::resource('frentes', App\Http\Controllers\FrenteTrabajoController::class)->except(['show']);
             });
 

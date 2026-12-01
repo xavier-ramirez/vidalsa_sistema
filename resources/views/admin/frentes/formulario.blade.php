@@ -65,6 +65,17 @@
                 aria-label="Frentes sin equipos asignados" class="btn-primary-maquinaria btn-secondary">
                 <i class="material-icons">domain_disabled</i>
             </button>
+            {{-- Quitar la confirmación en sitio a todos los equipos y auxiliares del frente cargado
+                 (los vuelve "sin confirmar" en /admin/equipos). Solo con un frente cargado, como la
+                 papelera; frentes_spa.js lo muestra/oculta y pide los confirmados antes de quitarla. --}}
+            <button type="button" id="btnQuitarConfirmacion" class="btn-primary-maquinaria btn-quitar-confirmacion"
+                title="Quitar la confirmación en sitio a los equipos de este frente" aria-label="Quitar la confirmación en sitio a los equipos de este frente"
+                data-frente-id="{{ $frente->ID_FRENTE ?? '' }}"
+                data-frente-nombre="{{ $frente->NOMBRE_FRENTE ?? '' }}"
+                onclick="window.quitarConfirmacionFrenteSPA(this.dataset.frenteId, this.dataset.frenteNombre)"
+                @unless(isset($frente) && $frente->exists) hidden @endunless>
+                <i class="material-icons">remove_done</i>
+            </button>
             {{-- Eliminar el frente cargado: solo el ícono de papelera, junto al buscador donde se
                  eligió, y solo con un frente cargado (frentes_spa.js lo muestra/oculta). Borrado
                  LÓGICO: sale de listas y selectores, el historial conserva su nombre; el servidor
