@@ -12,7 +12,7 @@
     'margin'       => '0 auto 8px auto',
 ])
 
-    <div class="admin-card frentes-card" style="max-width: 800px; margin: 0 auto;">
+    <div class="admin-card frentes-card" style="max-width: 680px; margin: 0 auto;">
 
         {{-- Buscador de frentes (para editar uno) + botón "Sin equipos". Ocupa el ancho del
              formulario: sus bordes coinciden con los de los campos de abajo. --}}
@@ -244,7 +244,7 @@
                                 placeholder="Ej: V-12345678" value="{{ old("RESP_{$i}_CED", $frente->{"RESP_{$i}_CED"} ?? '') }}" maxlength="20" autocomplete="off">
                         </div>
                         <div>
-                            <span class="form-label">Filtro Firma <span class="form-label-hint">(Opcional)</span></span>
+                            <span class="form-label" title="Opcional">Filtro Firma</span>
                             <div class="custom-dropdown" id="resp{{ $i }}EquSelect">
                                 <input type="hidden" name="RESP_{{ $i }}_EQU" id="input_resp{{ $i }}_equ" value="{{ $equ }}">
                                 <div class="dropdown-trigger" onclick="toggleDropdown('resp{{ $i }}EquSelect', event)">

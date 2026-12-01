@@ -237,6 +237,8 @@ function submitFrenteForm(form) {
                     "success",
                     body.message || "Operación exitosa",
                 );
+                // La pantalla guardada lista los frentes del buscador: la próxima vez, la nueva.
+                if (window.olvidarPantalla) window.olvidarPantalla("/admin/frentes/create");
 
                 // Dynamic Update Logic
                 if (body.frente) {
@@ -458,9 +460,8 @@ window.quitarConfirmacionFrenteSPA = function (id, nombre) {
             window.showModal({
                 type: "warning",
                 title: "Quitar confirmación",
-                message: "¿Quitar la confirmación en sitio a " + partes.join(" y ") + ' de "' + window.escapeHtml(nombre || "") +
-                    '"?\n\nQuedarán «sin confirmar» en Equipos hasta que se vuelvan a confirmar.',
-                confirmText: "Sí, quitar",
+                message: "¿Quitar la confirmación a " + partes.join(" y ") + ' de "' + window.escapeHtml(nombre || "") + '"?',
+                confirmText: "Aceptar",
                 cancelText: "Cancelar",
                 onConfirm: function () { quitarConfirmacionFrente(id, json); },
             });
@@ -471,7 +472,7 @@ window.quitarConfirmacionFrenteSPA = function (id, nombre) {
         });
 };
 
-// Doble clic en «Sí, quitar»: un solo PATCH (en window: el archivo puede volver a cargarse).
+// Doble clic en «Aceptar»: un solo PATCH (en window: el archivo puede volver a cargarse).
 function quitarConfirmacionFrente(id, json) {
     if (window.__quitandoConfirmacion) return;
     window.__quitandoConfirmacion = true;
@@ -509,6 +510,7 @@ function borrarFrente(id) {
                 return;
             }
             showNotification("success", body.message || "Frente eliminado.");
+            if (window.olvidarPantalla) window.olvidarPantalla("/admin/frentes/create");
             window.removeFromSearchList(id);
             const actual = document.getElementById("ID_FRENTE");
             if (actual && String(actual.value) === String(id)) window.resetFrentesForm();

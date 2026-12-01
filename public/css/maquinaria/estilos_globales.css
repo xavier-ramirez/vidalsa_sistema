@@ -2898,6 +2898,12 @@ body:has(.mobile-menu.active) .selection-floating-bar {
 #frenteForm .form-label { margin-bottom: 3px; font-size: 12.5px; }
 #frenteForm .dropdown-trigger { height: 36px; padding: 0 12px; font-size: 13.5px; background: #fff; }
 #frenteForm .dropdown-trigger .material-icons { font-size: 18px; }
+/* Filtro Firma: un botón desplegable angosto, no una columna igual a las otras. */
+@media (min-width: 1101px) {
+    #frenteForm .resp-grid { grid-template-columns: 1.25fr 1fr 1fr 132px; }
+}
+#frenteForm .resp-grid .custom-dropdown[id$="EquSelect"] .dropdown-trigger { padding: 0 8px 0 10px; font-size: 12.5px; }
+#frenteForm .resp-grid .custom-dropdown[id$="EquSelect"] .dropdown-item { font-size: 12.5px; padding: 8px 10px; }
 #frenteForm input[id$="_CED"] { text-transform: uppercase; }
 
 /* Buscador + "Sin equipos": a todo el ancho, alineado con los bordes de los campos. */
@@ -3007,7 +3013,7 @@ body:has(.mobile-menu.active) .selection-floating-bar {
 
 @media (max-width: 600px) {
     /* Tarjeta casi a todo el ancho: el main-viewport mete 20px por lado y la tarjeta
-       trae max-width 800px; en esta pantalla se baja a 8px y se suelta el límite. */
+       trae max-width 680px; en esta pantalla se baja a 8px y se suelta el límite. */
     body:has(#frenteForm) .main-viewport {
         width: 100% !important;
         max-width: 100% !important;

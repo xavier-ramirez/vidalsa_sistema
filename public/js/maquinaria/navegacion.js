@@ -120,6 +120,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // Documentos, la bandeja de Recepción, Catálogo): su pantalla guardada mostraría datos
     // viejos. La Entrada por ODC (recepcion/nueva) sí: es un formulario vacío y su catálogo
     // sale de la copia local; el menú enlaza directo a ella (RecepcionDelUsuario::urlMenu).
+    // Frentes (frentes/create) también: es el formulario vacío y su única lista de la BD es la del
+    // buscador, que se pone al día como un filtro (los frentes van en el dominio equipos); al
+    // guardar o eliminar un frente, frentes_spa.js la olvida (window.olvidarPantalla).
     // En este orden se guardan tras un despliegue: primero las que más se abren.
     const PANTALLAS_LOCALES = {
         '/admin/equipos': 'equipos',
@@ -129,6 +132,7 @@ document.addEventListener('DOMContentLoaded', () => {
         '/admin/fallas': 'fallas',
         '/admin/almacen/movimientos': 'almacen',
         '/admin/almacen/recepcion/nueva': 'almacen',
+        '/admin/frentes/create': 'equipos',
         '/admin/consumibles/graficos': null,
         '/mapa': null,
     };
@@ -169,6 +173,18 @@ document.addEventListener('DOMContentLoaded', () => {
             .then((c) => c.put(clave, new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Guardada': String(Date.now()) } })))
             .catch(() => {});
     }
+
+    // Un módulo cambió lo que su propia pantalla guardada lista (Frentes: crear, renombrar o
+    // eliminar un frente): se borra la guardada y se pide otra en segundo plano. Si no llega,
+    // la próxima apertura va al servidor; nunca se abre la vieja.
+    window.olvidarPantalla = function (ruta) {
+        const clave = clavePantalla(ruta);
+        if (!clave || !window.caches) return;
+        caches.open(CACHE_PANTALLAS)
+            .then((c) => c.delete(clave))
+            .then(() => refrescarPantalla(ruta))
+            .catch(() => {});
+    };
 
     // La pide en segundo plano y la guarda: sin spinner ni avisos. Devuelve el HTML (o null).
     function refrescarPantalla(url) {
@@ -349,11 +365,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 'seguro', 'aseguradoraReal', 'subCount'].includes(k),
             auxiliares: (k) => ['estado', 'confirmado', 'fotoId', 'serial', 'codigo', 'capacidad', 'propiedad', 'certificado'].includes(k),
         },
+        // Frentes solo lista frentes: nada de los equipos ni de los auxiliares (true = la tabla entera).
+        '/admin/frentes/create': { equipos: true, auxiliares: true },
     };
     function tocaPantalla(ruta, campos) {
         const fuera = NO_PINTA[ruta];
         if (!fuera || !campos) return true;
-        return Object.keys(campos).some((t) => campos[t] === '*' || !fuera[t] || campos[t].some((k) => !fuera[t](k)));
+        return Object.keys(campos).some((t) => fuera[t] !== true
+            && (campos[t] === '*' || !fuera[t] || campos[t].some((k) => !fuera[t](k))));
     }
 
     // Cambiaron los datos de un dominio y tocan una pantalla: la que está a la vista se pone
