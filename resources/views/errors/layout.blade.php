@@ -13,8 +13,8 @@
     <title>{{ $__code !== '' ? $__code . ' · ' : '' }}Sistema Vidalsa</title>
     <link rel="icon" type="image/png" href="{{ asset('favicon.png') }}">
     {{-- Mismas fuentes que el login (Nunito) para que la tipografía coincida.
-         Es solo CSS estático con @font-face: si fallara, cae al fallback de abajo. --}}
-    <link href="{{ asset('css/fonts.css') }}?v={{ @filemtime(public_path('css/fonts.css')) }}" rel="stylesheet">
+         Si no cargaran, cae al fallback de abajo. --}}
+    @include('layouts.partials.fuentes', ['precargar' => ['Nunito-Regular', 'Nunito-Bold']])
     <style>
         /* Azul del botón del login (--maquinaria-blue en inicio_sesion.css). */
         :root { --login-blue: #00004d; }

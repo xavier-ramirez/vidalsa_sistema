@@ -55,9 +55,7 @@
     <link rel="apple-touch-icon" sizes="152x152" href="{{ asset('img/app-iconos/icon-152.png') }}">
     <link rel="apple-touch-icon" sizes="192x192" href="{{ asset('img/app-iconos/icon-192.png') }}">
 
-    <!-- Preload Fonts to prevent FOUT (text flashing before icons load) -->
-    <link rel="preload" as="font" href="{{ asset('fonts/MaterialIcons-Regular.woff2') }}" type="font/woff2"
-        crossorigin="anonymous">
+    @include('layouts.partials.fuentes')
 
     <!-- CSS -->
     <link rel="stylesheet"
@@ -66,8 +64,6 @@
         href="{{ asset('css/maquinaria/menu.css') }}?v={{ @filemtime(public_path('css/maquinaria/menu.css')) }}">
     <link rel="stylesheet"
         href="{{ asset('css/maquinaria/catalogo.css') }}?v={{ @filemtime(public_path('css/maquinaria/catalogo.css')) }}">
-    <!-- Local Fonts Optimization -->
-    <link rel="stylesheet" href="{{ asset('css/fonts.css') }}?v={{ @filemtime(public_path('css/fonts.css')) }}">
 
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {{-- Versión de las vistas: navegacion.js recarga completo al navegar si cambió (ver

@@ -7,8 +7,7 @@
          PROPIO <head> (no extiende estructura_base), por eso lo declara aparte. --}}
     <meta name="color-scheme" content="light">
     <title>Cambio de Contraseña</title>
-    <!-- Fonts -->
-    <link href="{{ asset('css/fonts.css') }}?v={{ @filemtime(public_path('css/fonts.css')) }}" rel="stylesheet">
+    @include('layouts.partials.fuentes', ['precargar' => ['Inter-Regular', 'Inter-SemiBold', 'Inter-Bold', 'MaterialIcons-Regular']])
     <link rel="stylesheet" href="{{ asset('css/vistas/auth_change_password.css') }}?v={{ @filemtime(public_path('css/vistas/auth_change_password.css')) }}">
 </head>
 <body>

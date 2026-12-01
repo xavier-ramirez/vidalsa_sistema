@@ -9,8 +9,7 @@
     {{-- Solo modo claro. El porqué, en :root de estilos_globales.css. Esta vista tiene su
          PROPIO <head> (no extiende estructura_base), por eso lo declara aparte. --}}
     <meta name="color-scheme" content="light">
-    <!-- Fonts (Local) -->
-    <link href="{{ asset('css/fonts.css') }}?v={{ @filemtime(public_path('css/fonts.css')) }}" rel="stylesheet">
+    @include('layouts.partials.fuentes')
     <link rel="stylesheet" href="{{ asset('css/maquinaria/inicio_sesion.css') }}?v={{ @filemtime(public_path('css/maquinaria/inicio_sesion.css')) }}">
     <style>
         /* Force hide browser default password reveal button - Inline Critical CSS */
