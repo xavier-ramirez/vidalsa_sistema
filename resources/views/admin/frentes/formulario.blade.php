@@ -65,7 +65,7 @@
                  hidden y les pone el id/nombre del frente). --}}
             <div class="frentes-acciones" id="frentesAcciones">
                 <button type="button" id="btnFrentesAcciones" class="btn-primary-maquinaria btn-secondary"
-                    title="Acciones" aria-label="Acciones" aria-haspopup="true" onclick="window.toggleFrentesAcciones(event)">
+                    title="Acciones" aria-label="Acciones" aria-haspopup="true" aria-expanded="false" onclick="window.toggleFrentesAcciones()">
                     <i class="material-icons">more_vert</i>
                 </button>
                 <div class="frentes-acciones-menu" role="menu">

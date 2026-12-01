@@ -248,19 +248,28 @@ class FrenteTrabajoController extends Controller
 
     /**
      * Quita la confirmación en sitio a TODOS los equipos y auxiliares del frente (los vuelve
-     * «sin confirmar»), para volver a verificarlos uno por uno en /admin/equipos. Un solo UPDATE
-     * por tabla; los triggers del registro de cambios (RegistroCambios) avisan a las copias locales.
+     * «sin confirmar»), para volver a verificarlos uno por uno en /admin/equipos. También a los que
+     * están en la papelera: si alguien los restaura no deben volver «confirmados» sin verificarlos.
+     * save() uno por uno, como el check de Equipos (confirmarSitio): un UPDATE masivo no pasa por
+     * los observers y el historial del equipo no anotaría quién se la quitó. Las otras PC se enteran
+     * por los triggers del registro de cambios (RegistroCambios), que saltan en cada fila.
      */
     public function quitarConfirmacion(Request $request, string $id)
     {
         $frente = $this->buscar($request, $id);
         $idFrente = (int) $frente->ID_FRENTE;
 
+        $quitar = function (string $modelo) use ($idFrente): int {
+            $filas = $modelo::withTrashed()->where('ID_FRENTE_ACTUAL', $idFrente)->where('CONFIRMADO_EN_SITIO', 1)->lockForUpdate()->get();
+            foreach ($filas as $fila) {
+                $fila->CONFIRMADO_EN_SITIO = 0;
+                $fila->save();
+            }
+            return $filas->count();
+        };
         [$equipos, $auxiliares] = \Illuminate\Support\Facades\DB::transaction(fn () => [
-            \App\Models\Equipo::where('ID_FRENTE_ACTUAL', $idFrente)->where('CONFIRMADO_EN_SITIO', 1)
-                ->update(['CONFIRMADO_EN_SITIO' => 0]),
-            \App\Models\EquipoAuxiliar::where('ID_FRENTE_ACTUAL', $idFrente)->where('CONFIRMADO_EN_SITIO', 1)
-                ->update(['CONFIRMADO_EN_SITIO' => 0]),
+            $quitar(\App\Models\Equipo::class),
+            $quitar(\App\Models\EquipoAuxiliar::class),
         ]);
 
         $partes = [];
@@ -285,8 +294,8 @@ class FrenteTrabajoController extends Controller
     private static function contarConfirmados(int $idFrente): array
     {
         return [
-            'equipos'    => \App\Models\Equipo::where('ID_FRENTE_ACTUAL', $idFrente)->where('CONFIRMADO_EN_SITIO', 1)->count(),
-            'auxiliares' => \App\Models\EquipoAuxiliar::where('ID_FRENTE_ACTUAL', $idFrente)->where('CONFIRMADO_EN_SITIO', 1)->count(),
+            'equipos'    => \App\Models\Equipo::withTrashed()->where('ID_FRENTE_ACTUAL', $idFrente)->where('CONFIRMADO_EN_SITIO', 1)->count(),
+            'auxiliares' => \App\Models\EquipoAuxiliar::withTrashed()->where('ID_FRENTE_ACTUAL', $idFrente)->where('CONFIRMADO_EN_SITIO', 1)->count(),
         ];
     }
 

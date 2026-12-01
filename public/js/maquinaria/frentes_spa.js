@@ -401,23 +401,36 @@ window.eliminarFrenteSPA = function (id, nombre) {
 };
 
 // --- MENÚ DE ACCIONES (⋮) junto al buscador ---
-// Se abre con su botón y se cierra al elegir una opción, al hacer clic fuera o con Escape.
-// Los listeners de document van una sola vez: este archivo corre una vez por pestaña.
-window.toggleFrentesAcciones = function (e) {
-    if (e) e.stopPropagation();
+// Se abre con su botón y se cierra al elegir una opción, al hacer clic o pasar el foco fuera
+// (p. ej. al buscador) o con Escape. Un desplegable a la vez: al abrirlo cierra la lista del
+// buscador, que con su z-index taparía el menú.
+function marcarFrentesAcciones(abierto) {
     const menu = document.getElementById("frentesAcciones");
-    if (menu) menu.classList.toggle("abierto");
-};
-window.cerrarFrentesAcciones = function () {
+    if (!menu) return;
+    menu.classList.toggle("abierto", abierto);
+    const btn = document.getElementById("btnFrentesAcciones");
+    if (btn) btn.setAttribute("aria-expanded", abierto ? "true" : "false");
+}
+window.toggleFrentesAcciones = function () {
     const menu = document.getElementById("frentesAcciones");
-    if (menu) menu.classList.remove("abierto");
+    if (!menu) return;
+    const abrir = !menu.classList.contains("abierto");
+    if (abrir && window.closeAllDropdowns) window.closeAllDropdowns(null);
+    marcarFrentesAcciones(abrir);
 };
-document.addEventListener("click", function (e) {
-    if (!e.target.closest("#frentesAcciones")) window.cerrarFrentesAcciones();
-});
-document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") window.cerrarFrentesAcciones();
-});
+window.cerrarFrentesAcciones = function () { marcarFrentesAcciones(false); };
+// Una sola vez por pestaña aunque el archivo vuelva a ejecutarse.
+if (!window.__frentesAccionesListeners) {
+    window.__frentesAccionesListeners = true;
+    const fuera = function (e) {
+        if (!(e.target.closest && e.target.closest("#frentesAcciones"))) window.cerrarFrentesAcciones();
+    };
+    document.addEventListener("click", fuera);
+    document.addEventListener("focusin", fuera);
+    document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") window.cerrarFrentesAcciones();
+    });
+}
 
 // --- QUITAR CONFIRMACIÓN EN SITIO DEL FRENTE ---
 // Primero cuenta los confirmados (GET) para decirlo en el aviso; si no hay, solo lo avisa.
@@ -583,10 +596,11 @@ function showNotification(type, message) {
     // window.toast (dom_helpers.js) devuelve false si aun no hay toasts: solo
     // entonces se cae al modal.
     if (window.toast(message, type)) return;
+    // El modal pinta con innerHTML y el mensaje puede traer el nombre del frente: escapado.
     window.showModal({
         type: type,
-        title: type === "success" ? "Éxito" : "Error",
-        message: message,
+        title: type === "success" ? "Éxito" : type === "info" ? "Aviso" : "Error",
+        message: window.escapeHtml ? window.escapeHtml(String(message)) : String(message),
         confirmText: "Aceptar",
         hideCancel: true,
     });

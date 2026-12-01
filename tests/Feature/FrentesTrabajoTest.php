@@ -266,22 +266,36 @@ class FrentesTrabajoTest extends MySqlTestCase
         $e1 = $this->equipoEn($f->ID_FRENTE);
         $e2 = $this->equipoEn($f->ID_FRENTE);
         $ajeno = $this->equipoEn($otro->ID_FRENTE);
-        DB::table('equipos')->whereIn('ID_EQUIPO', [$e1, $e2, $ajeno])->update(['CONFIRMADO_EN_SITIO' => 1]);
+        $papelera = $this->equipoEn($f->ID_FRENTE);   // en la papelera: también se le quita
+        DB::table('equipos')->whereIn('ID_EQUIPO', [$e1, $e2, $ajeno, $papelera])->update(['CONFIRMADO_EN_SITIO' => 1]);
+        DB::table('equipos')->where('ID_EQUIPO', $papelera)->update(['deleted_at' => now()]);
         $aux = DB::table('equipos_auxiliares')->insertGetId([
             'TIPO' => 'PLANTA', 'ID_FRENTE_ACTUAL' => $f->ID_FRENTE, 'CONFIRMADO_EN_SITIO' => 1,
         ]);
 
         $admin = $this->superAdmin();
         $this->actingAs($admin)->getJson("/admin/frentes/{$f->ID_FRENTE}/confirmados")
-            ->assertOk()->assertJson(['success' => true, 'equipos' => 2, 'auxiliares' => 1]);
+            ->assertOk()->assertJson(['success' => true, 'equipos' => 3, 'auxiliares' => 1]);
 
         $this->actingAs($admin)->patchJson("/admin/frentes/{$f->ID_FRENTE}/quitar-confirmacion")
-            ->assertOk()->assertJson(['success' => true, 'equipos' => 2, 'auxiliares' => 1]);
+            ->assertOk()->assertJson(['success' => true, 'equipos' => 3, 'auxiliares' => 1]);
 
-        $this->assertSame(0, DB::table('equipos')->whereIn('ID_EQUIPO', [$e1, $e2])->sum('CONFIRMADO_EN_SITIO'));
+        $this->assertSame(0, DB::table('equipos')->whereIn('ID_EQUIPO', [$e1, $e2, $papelera])->sum('CONFIRMADO_EN_SITIO'));
         $this->assertSame(0, (int) DB::table('equipos_auxiliares')->where('ID_AUXILIAR', $aux)->value('CONFIRMADO_EN_SITIO'));
         $this->assertSame(1, (int) DB::table('equipos')->where('ID_EQUIPO', $ajeno)->value('CONFIRMADO_EN_SITIO'),
             'El equipo de otro frente no se toca.');
+
+        // Como el check de Equipos: queda en el historial del equipo (quién se la quitó)…
+        $log = \App\Models\EquipoAuditLog::where('ID_EQUIPO', $e1)->where('ACCION', 'edit')->latest('ID_LOG')->first();
+        $this->assertNotNull($log, 'El historial del equipo debe anotar que se quitó la confirmación.');
+        $this->assertSame(0, (int) $log->CAMBIOS['CONFIRMADO_EN_SITIO']['despues']);
+        $this->assertSame($admin->getKey(), (int) $log->ID_USUARIO);
+        // …y en el registro de cambios que avisa a las otras PC (lo llenan los triggers de MySQL).
+        if (DB::table('information_schema.TRIGGERS')->where('TRIGGER_SCHEMA', DB::getDatabaseName())
+            ->where('TRIGGER_NAME', 'cambios_equipos_au')->exists()) {
+            $this->assertTrue(DB::table('cambios')->where('TABLA', 'equipos')->where('ID_FILA', $e2)->exists(),
+                'Las otras PC no se enterarían del cambio.');
+        }
 
         $sinPermiso = Usuario::where('REQUIERE_CAMBIO_CLAVE', 0)->where('ESTATUS', 'ACTIVO')->get()
             ->first(fn ($u) => ! $u->can('super.admin'));
