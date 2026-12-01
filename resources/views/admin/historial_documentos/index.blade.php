@@ -206,9 +206,9 @@
        cambios) va en azul claro con una barra a la izquierda: una sombra interior y no un
        borde de 4 px, que corría el contenido de la fila. */
     @media (min-width: 769px) {
-        /* .hd-selectable-row va en el selector para igualar la especificidad del hover de
-           arriba y, por estar después, ganarle: la fila se abre justo al pasar el ratón. */
-        #historialDocumentosTable .hd-selectable-row.hd-has-cambios.hd-detail-open:not(.selected-row-maquinaria) td {
+        /* Misma especificidad que el hover de arriba: le gana por ir después (la fila se
+           abre justo al pasar el ratón). */
+        #historialDocumentosTable .hd-has-cambios.hd-detail-open:not(.selected-row-maquinaria) td {
             background: #eff6ff !important;
             border-color: #93c5fd !important;
         }
