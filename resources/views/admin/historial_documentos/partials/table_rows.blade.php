@@ -126,8 +126,8 @@
             @if($hdCambios)
                 {{-- Sin rótulo: la burbuja sale al pasar el ratón por la fila (en el
                      teléfono, al tocar la tarjeta). Ver hdAbrir en index.blade.php; el estilo
-                     (.hd-cambios-*) vive allí. --}}
-                <div class="hd-cambios-detail" style="display:none;">
+                     (.hd-cambios-*) vive allí y en admin_historial_documentos_index.css. --}}
+                <div class="hd-cambios-detail">
                     <div class="hd-cambios-caja">
                         <div class="hd-cambios-cab">
                             <i class="material-icons">history</i>

@@ -227,7 +227,10 @@
            cabe sin scroll horizontal, asi que liberamos el overflow para que flote. */
         .custom-scrollbar-container { overflow: visible; }
         #historialDocumentosTable .hd-has-cambios td:nth-child(4) { position: relative; }
+        /* Siempre en su sitio pero invisible: se abre y se cierra con un fundido de 0,2 s
+           (como .tooltip-bubble de Usuarios), y hdAbrir puede medirla para elegir encima o debajo. */
         #historialDocumentosTable .hd-cambios-detail {
+            display: block;
             position: absolute;
             bottom: calc(100% - 2px);
             left: 0;
@@ -236,6 +239,17 @@
             min-width: 240px;
             max-width: 380px;
             margin-top: 0 !important;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transform: translateY(4px);
+            transition: opacity .2s ease-in-out, transform .2s ease-in-out, visibility .2s;
+        }
+        #historialDocumentosTable tr.hd-detail-open .hd-cambios-detail {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            transform: none;
         }
         #historialDocumentosTable .hd-cambios-detail.hd-abajo { bottom: auto; top: calc(100% - 2px); }
         #historialDocumentosTable .hd-cambios-detail > div {
@@ -342,18 +356,17 @@ if (!window._hdInlineClickRegistered) {
     // declarada aqui dentro del guard.
     window.hdCerrarCambios = hdCerrarTodo;
 
+    // La burbuja se ve con .hd-detail-open en su fila (en PC, con fundido: ver el <style>).
     function hdCerrarTodo() {
-        document.querySelectorAll('.hd-cambios-detail').forEach(function (d) { d.style.display = 'none'; });
         document.querySelectorAll('.hd-detail-open').forEach(function (r) { r.classList.remove('hd-detail-open'); });
     }
 
     function hdAbrir(row) {
         var detail = row.querySelector('.hd-cambios-detail');
         if (!detail) return;
-        detail.classList.remove('hd-abajo');
-        detail.style.display = 'block';
         // En PC va encima de la fila; si ahí la tapa el menú de arriba (fijo, .dashboard-header)
-        // o se sale de la pantalla, debajo.
+        // o se sale de la pantalla, debajo. Se puede medir cerrada: en PC está invisible, no oculta.
+        detail.classList.remove('hd-abajo');
         if (!hdSinHover.matches) {
             var menu = document.querySelector('.dashboard-header');
             var tope = menu ? menu.getBoundingClientRect().bottom : 0;
@@ -383,24 +396,17 @@ if (!window._hdInlineClickRegistered) {
     // ── Vista previa al pasar el raton ──────────────────────────────────────
     // Basta con pasar por encima de la fila para ver qué cambió; el clic queda
     // libre para SELECCIONAR (contador flotante / "ver solo seleccionados").
-    //
-    // Con un retardo corto: sin el, al recorrer la tabla se abrian y cerraban
-    // todas las burbujas de golpe y era imposible leer nada.
+    // Al instante y con fundido, como el detalle de las filas de Usuarios (pedido del
+    // cliente, 01-12-2026): antes esperaba 180 ms y aparecía de golpe.
     //
     // Solo con raton: el navegador del telefono simula un mouseover en cada toque,
-    // y ese timer reabriría la burbuja de una tarjeta que el toque acaba de cerrar.
-    var hdPreviaTimer = null;
-
+    // y reabriría la burbuja de una tarjeta que el toque acaba de cerrar.
     document.addEventListener('mouseover', function (e) {
         if (hdSinHover.matches) return;
         var row = e.target.closest('.hd-has-cambios');
-        if (!row) return;
-        if (row.classList.contains('hd-detail-open')) return;
-        clearTimeout(hdPreviaTimer);
-        hdPreviaTimer = setTimeout(function () {
-            hdCerrarTodo();
-            hdAbrir(row);
-        }, 180);
+        if (!row || row.classList.contains('hd-detail-open')) return;
+        hdCerrarTodo();
+        hdAbrir(row);
     });
 
     document.addEventListener('mouseout', function (e) {
@@ -410,10 +416,7 @@ if (!window._hdInlineClickRegistered) {
         // Moverse DENTRO de la misma fila (o hacia la propia burbuja) no cuenta
         // como salir: si no, leerla era imposible porque se cerraba sola.
         if (e.relatedTarget && row.contains(e.relatedTarget)) return;
-        clearTimeout(hdPreviaTimer);
-        hdPreviaTimer = setTimeout(function () {
-            if (!row.matches(':hover')) hdCerrarTodo();
-        }, 180);
+        row.classList.remove('hd-detail-open');
     });
 }
 </script>

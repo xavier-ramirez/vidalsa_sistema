@@ -37,6 +37,10 @@
        del equipo; teléfono: encima de la tarjeta) va más abajo.
        Gris OSCURO con texto claro (lo pidió el cliente, 21-09-2026): flota sobre la tabla, que
        es blanca, y así se distingue de un vistazo. */
+    /* Cerrada salvo con .hd-detail-open en su fila (hdAbrir, index.blade.php). En PC la regla de
+       allí la deja siempre puesta e invisible, para el fundido. */
+    .hd-cambios-detail { display: none; }
+    tr.hd-detail-open .hd-cambios-detail { display: block; }
     .hd-cambios-caja { background: #1f2937; border: 1px solid #374151; border-radius: 10px; overflow: hidden;
                        box-shadow: 0 12px 28px -6px rgba(15, 23, 42, .45); font-size: 12.5px; color: #f1f5f9; }
     /* Cabecera y pie del MISMO gris que el cuerpo y sin rayas: una sola pieza (lo pidió el cliente). */
