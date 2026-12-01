@@ -357,6 +357,10 @@ if (!window._hdInlineClickRegistered) {
 
     // Telefono y tablet (sin raton): la burbuja se abre con el toque, no al pasar por encima.
     var hdSinHover = window.matchMedia('(hover: none)');
+    var hdDisenoPc = window.matchMedia('(min-width: 769px)');
+    // Al pasar de un diseño al otro (girar la tableta, achicar la ventana) se cierra la abierta:
+    // su encima/debajo se calculó para el otro diseño.
+    hdDisenoPc.addEventListener('change', function () { hdCerrarTodo(); });
 
     // La burbuja se ve con .hd-detail-open en su fila (en PC, con fundido: ver el <style>).
     function hdCerrarTodo() {
@@ -366,10 +370,11 @@ if (!window._hdInlineClickRegistered) {
     function hdAbrir(row) {
         var detail = row.querySelector('.hd-cambios-detail');
         if (!detail) return;
-        // En PC va encima de la fila; si ahí la tapa el menú de arriba (fijo, .dashboard-header)
-        // o se sale de la pantalla, debajo. Se puede medir cerrada: en PC está invisible, no oculta.
+        // Con el diseño de PC (el mismo corte de 769 px del <style>; también una tableta sin
+        // ratón) va encima de la fila; si ahí la tapa el menú de arriba (fijo, .dashboard-header),
+        // debajo. Se puede medir cerrada: en ese diseño está invisible, no oculta.
         detail.classList.remove('hd-abajo');
-        if (!hdSinHover.matches) {
+        if (hdDisenoPc.matches) {
             var menu = document.querySelector('.dashboard-header');
             var tope = menu ? menu.getBoundingClientRect().bottom : 0;
             if (detail.getBoundingClientRect().top < tope) detail.classList.add('hd-abajo');
