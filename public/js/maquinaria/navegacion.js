@@ -164,11 +164,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Solo la respuesta corta de la SPA y de la MISMA versión que esta pestaña: si el servidor
-    // ya sirve otra, la que decide es loadPage (recarga completa).
-    function guardarPantalla(url, html) {
+    // ya sirve otra, la que decide es loadPage (recarga completa). `inicio` = cuándo se pidió: lo
+    // pedido ANTES de olvidarla (una precarga o una carga en vuelo) ya no se guarda.
+    const olvidadaEn = {};
+    function guardarPantalla(url, html, inicio) {
         const clave = clavePantalla(url);
         if (!clave || !window.caches || !html || !html.includes('respuesta-spa') || !html.includes('main-viewport')) return;
         if (versionDe(html) !== leerMeta('version-vistas')) return;
+        const olvido = olvidadaEn[rutaDe(url)];
+        if (olvido && !(inicio >= olvido)) return;
         caches.open(CACHE_PANTALLAS)
             .then((c) => c.put(clave, new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Guardada': String(Date.now()) } })))
             .catch(() => {});
@@ -176,10 +180,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Un módulo cambió lo que su propia pantalla guardada lista (Frentes: crear, renombrar o
     // eliminar un frente): se borra la guardada y se pide otra en segundo plano. Si no llega,
-    // la próxima apertura va al servidor; nunca se abre la vieja.
+    // la próxima apertura va al servidor; nunca se abre la vieja (ni la precarga en memoria).
     window.olvidarPantalla = function (ruta) {
         const clave = clavePantalla(ruta);
         if (!clave || !window.caches) return;
+        olvidadaEn[rutaDe(ruta)] = Date.now();
+        Array.from(prefetchStore.keys()).forEach((u) => { if (rutaDe(u) === rutaDe(ruta)) prefetchStore.delete(u); });
         caches.open(CACHE_PANTALLAS)
             .then((c) => c.delete(clave))
             .then(() => refrescarPantalla(ruta))
@@ -189,9 +195,10 @@ document.addEventListener('DOMContentLoaded', () => {
     // La pide en segundo plano y la guarda: sin spinner ni avisos. Devuelve el HTML (o null).
     function refrescarPantalla(url) {
         if (navigator.onLine === false) return Promise.resolve(null);
+        const inicio = Date.now();
         return window.apiFetch(url, { headers: CABECERAS_SPA, cache: 'no-store' })
             .then((r) => (r.ok && !r.redirected && r.headers.get('X-Vidalsa-Desde-Cache') !== '1' ? r.text() : null))
-            .then((html) => { guardarPantalla(url, html); return html; })
+            .then((html) => { guardarPantalla(url, html, inicio); return html; })
             .catch(() => null);
     }
 
@@ -444,6 +451,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function precargarEnTactil(url) {
         if (prefetchEnVuelo === url || prefetchStore.has(url)) return;
         prefetchEnVuelo = url;
+        const inicio = Date.now();
         window.apiFetch(url, { headers: CABECERAS_SPA, cache: 'no-store' })
             .then((r) => {
                 // Solo se guarda una página completa, sana y DE ESTA MISMA URL. Un 403 o un
@@ -465,8 +473,10 @@ document.addEventListener('DOMContentLoaded', () => {
             })
             .then((html) => {
                 if (!html) return;
+                const olvido = olvidadaEn[rutaDe(url)];
+                if (olvido && inicio < olvido) return;   // pedida antes de olvidarla: vieja
                 prefetchStore.set(url, { html: html, ts: Date.now() });
-                guardarPantalla(url, html);
+                guardarPantalla(url, html, inicio);
             })
             .catch(() => { /* silencioso: si falla, el clic hará la petición normal */ })
             .finally(() => { if (prefetchEnVuelo === url) prefetchEnVuelo = null; });
@@ -764,6 +774,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // es de la caché, así que no se compara su versión (ver más abajo).
     async function loadPage(url, pushHistory = true, opciones = {}) {
         const _miNav = ++_navSeq;
+        const _inicio = Date.now();   // para guardarPantalla (ver olvidarPantalla)
         // ── Timeout de 12s: si el servidor no responde, no dejamos el spinner eternamente ──
         const controller = new AbortController();
         const timeoutId  = setTimeout(() => controller.abort(), ESPERA_PANTALLA_MS);
@@ -902,7 +913,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 // medias (teléfono), 12 s sin datos cuentan como el mismo tiempo agotado.
                 html = await window.textoConTope(response, ESPERA_PANTALLA_MS, controller);
                 if (_yaNoEsLaActual()) { handledCleanup = true; return; }
-                if (!desdeCache && !response.redirected) guardarPantalla(url, html);
+                if (!desdeCache && !response.redirected) guardarPantalla(url, html, _inicio);
             }
 
             // Extraer contenido del viewport

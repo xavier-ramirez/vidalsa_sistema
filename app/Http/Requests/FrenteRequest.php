@@ -55,7 +55,12 @@ class FrenteRequest extends FormRequest
         // En mayúsculas; lo vacío queda NULL. Antes mb_strtoupper(null) guardaba '' en los
         // responsables sin llenar, y el acta (MovilizacionController::extractFirmasActa) no
         // ponía su cargo por defecto porque '' no es null.
-        $campos = ['NOMBRE_FRENTE', 'UBICACION', 'ZONA', 'SUBDIVISIONES'];
+        // SUBDIVISIONES no está en el formulario: como CONTRATOS, sin la clave no se toca (antes
+        // cada «Guardar» la dejaba en NULL).
+        $campos = ['NOMBRE_FRENTE', 'UBICACION', 'ZONA'];
+        if ($this->has('SUBDIVISIONES')) {
+            $campos[] = 'SUBDIVISIONES';
+        }
         for ($i = 1; $i <= 5; $i++) {
             array_push($campos, "RESP_{$i}_NOM", "RESP_{$i}_CAR", "RESP_{$i}_CED", "RESP_{$i}_EQU");
         }

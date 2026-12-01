@@ -275,10 +275,10 @@ class FrentesTrabajoTest extends MySqlTestCase
 
         $admin = $this->superAdmin();
         $this->actingAs($admin)->getJson("/admin/frentes/{$f->ID_FRENTE}/confirmados")
-            ->assertOk()->assertJson(['success' => true, 'equipos' => 3, 'auxiliares' => 1]);
+            ->assertOk()->assertJson(['success' => true, 'equipos' => 2, 'auxiliares' => 1]);
 
         $this->actingAs($admin)->patchJson("/admin/frentes/{$f->ID_FRENTE}/quitar-confirmacion")
-            ->assertOk()->assertJson(['success' => true, 'equipos' => 3, 'auxiliares' => 1]);
+            ->assertOk()->assertJson(['success' => true, 'equipos' => 2, 'auxiliares' => 1]);
 
         $this->assertSame(0, DB::table('equipos')->whereIn('ID_EQUIPO', [$e1, $e2, $papelera])->sum('CONFIRMADO_EN_SITIO'));
         $this->assertSame(0, (int) DB::table('equipos_auxiliares')->where('ID_AUXILIAR', $aux)->value('CONFIRMADO_EN_SITIO'));

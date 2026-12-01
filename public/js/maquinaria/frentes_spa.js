@@ -1,11 +1,7 @@
 /**
- * frentes_spa.js
- * SPA Logic for Frentes de Trabajo Module
- * Architecture: Global Event Delegation (Optimal & Robust)
- *
- * This approach eliminates the need for manual initialization,
- * MutationObservers, or ModuleManagers. It works natively
- * with the DOM regardless of when elements are injected.
+ * frentes_spa.js: la pantalla de Frentes de Trabajo (/admin/frentes/create), que es el
+ * formulario y su buscador. Los eventos van delegados en document, así que sirve sin
+ * importar cuándo se pinta la pantalla.
  */
 
 // --- 1. FORM SUBMISSION DELEGATION ---
@@ -21,8 +17,8 @@ document.addEventListener("submit", function (e) {
 // ==========================================
 
 // Modo del formulario, en UN solo sitio: con un frente → "Edición" (PUT a /admin/frentes/{id},
-// "Guardar" y la papelera de ese frente); con null → "Registro" (POST, "Registrar",
-// sin papelera). Lo usan populateFrenteForm (al elegir un frente) y resetFrentesForm.
+// "Guardar" y las opciones del menú ⋮ para ese frente); con null → "Registro" (POST,
+// "Registrar", sin esas opciones). Lo usan populateFrenteForm (al elegir un frente) y resetFrentesForm.
 function ponerModoFormulario(form, frente) {
     form.action = frente ? `/admin/frentes/${frente.ID_FRENTE}` : "/admin/frentes";
     let methodField = form.querySelector('input[name="_method"]');
@@ -42,20 +38,14 @@ function ponerModoFormulario(form, frente) {
     const btnIcon = document.getElementById("submitBtnIcon");
     if (btnIcon) btnIcon.innerText = frente ? "save" : "add_circle";
 
-    // Papelera (junto al buscador): solo con un frente cargado, y apuntando a ESE frente.
-    const papelera = document.getElementById("btnEliminarFrente");
-    if (papelera) {
-        papelera.dataset.frenteId = frente ? frente.ID_FRENTE : "";
-        papelera.dataset.frenteNombre = frente ? (frente.NOMBRE_FRENTE || "") : "";
-        papelera.hidden = !frente;
-    }
-    // Quitar confirmación en sitio: igual que la papelera, solo con un frente cargado.
-    const quitarConf = document.getElementById("btnQuitarConfirmacion");
-    if (quitarConf) {
-        quitarConf.dataset.frenteId = frente ? frente.ID_FRENTE : "";
-        quitarConf.dataset.frenteNombre = frente ? (frente.NOMBRE_FRENTE || "") : "";
-        quitarConf.hidden = !frente;
-    }
+    // Opciones del menú ⋮ que actúan sobre el frente cargado: solo con uno, y apuntando a ESE.
+    ["btnEliminarFrente", "btnQuitarConfirmacion"].forEach(function (idBoton) {
+        const boton = document.getElementById(idBoton);
+        if (!boton) return;
+        boton.dataset.frenteId = frente ? frente.ID_FRENTE : "";
+        boton.dataset.frenteNombre = frente ? (frente.NOMBRE_FRENTE || "") : "";
+        boton.hidden = !frente;
+    });
 }
 
 function populateFrenteForm(data) {
@@ -223,9 +213,12 @@ function submitFrenteForm(form) {
         method: "POST",
         body: formData
     })
+        // Sin JSON (página de error 500, 413, proxy): body vacío y abajo sale el error del
+        // servidor, no «Error de conexión».
         .then((response) =>
             response
                 .json()
+                .catch(() => ({ message: "El servidor respondió con un error (" + response.status + "). Intente de nuevo." }))
                 .then((data) => ({ status: response.status, body: data })),
         )
         .then(({ status, body }) => {
@@ -385,11 +378,11 @@ window.cancelarFrente = function () {
     else window.location.href = "/menu";
 };
 
-// Eliminar (papelera junto al buscador y modal "Sin equipos"): UN solo flujo. Pide
-// confirmación, borra por AJAX (borrado lógico) y, si sale bien, quita el frente del
-// buscador, vuelve el formulario a "Registrar" si era el que se editaba y refresca el
-// modal si está abierto. El servidor lo rechaza (422) si tiene equipos, auxiliares o
-// stock de almacén, y ese mensaje es el que se muestra.
+// Eliminar («Eliminar frente» del menú ⋮ y papelera de cada fila del modal "Sin equipos"):
+// UN solo flujo. Pide confirmación, borra por AJAX (borrado lógico) y, si sale bien, quita
+// el frente del buscador, vuelve el formulario a "Registrar" si era el que se editaba y
+// refresca el modal si está abierto. El servidor lo rechaza (422) si tiene equipos,
+// auxiliares, stock de almacén, envíos sin recibir o usuarios, y ese mensaje se muestra.
 window.eliminarFrenteSPA = function (id, nombre) {
     if (!id) return;
     window.showModal({
@@ -436,7 +429,7 @@ if (!window.__frentesAccionesListeners) {
 
 // --- QUITAR CONFIRMACIÓN EN SITIO DEL FRENTE ---
 // Primero cuenta los confirmados (GET) para decirlo en el aviso; si no hay, solo lo avisa.
-// Con «Sí, quitar», un PATCH los deja a todos «sin confirmar» (equipos y auxiliares).
+// Con «Aceptar», un PATCH los deja a todos «sin confirmar» (equipos y auxiliares).
 window.quitarConfirmacionFrenteSPA = function (id, nombre) {
     if (!id) return;
     const json = { headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } };
@@ -562,9 +555,11 @@ window.cargarFrentesSinEquipos = function () {
     const list = document.getElementById("sinEquiposList");
     if (!list) return;
     window.apiFetch("/admin/frentes/sin-equipos", { headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } })
-        .then((r) => r.json())
+        // Una respuesta de error (sesión vencida, 403, 500) NO es «todos tienen equipos»: va al catch.
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status))))
         .then((data) => {
-            if (!data.frentes || data.frentes.length === 0) {
+            if (!Array.isArray(data.frentes)) throw new Error("respuesta sin frentes");
+            if (data.frentes.length === 0) {
                 list.innerHTML = '<div class="sin-equipos-vacio"><i class="material-icons">check_circle</i>Todos los frentes tienen equipos asignados</div>';
                 return;
             }

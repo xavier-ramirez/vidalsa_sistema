@@ -14,7 +14,7 @@
 
     <div class="admin-card frentes-card" style="max-width: 680px; margin: 0 auto;">
 
-        {{-- Buscador de frentes (para editar uno) + botón "Sin equipos". Ocupa el ancho del
+        {{-- Buscador de frentes (para editar uno) + menú ⋮ de acciones. Ocupa el ancho del
              formulario: sus bordes coinciden con los de los campos de abajo. --}}
         <div class="frentes-buscar-fila">
             <div class="frentes-buscar">
@@ -81,7 +81,8 @@
                         <span class="frentes-accion-ico ambar"><i class="material-icons">remove_done</i></span><span>Quitar confirmación en sitio</span>
                     </button>
                     {{-- Borrado LÓGICO: sale de listas y selectores, el historial conserva su nombre; el
-                         servidor lo rechaza si tiene equipos, auxiliares o stock de almacén. --}}
+                         servidor lo rechaza si tiene equipos, auxiliares, stock de almacén, envíos sin
+                         recibir o usuarios (FrenteTrabajoController::BLOQUEOS). --}}
                     <button type="button" role="menuitem" id="btnEliminarFrente" class="dropdown-item-custom frentes-accion"
                         data-frente-id="{{ $frente->ID_FRENTE ?? '' }}"
                         data-frente-nombre="{{ $frente->NOMBRE_FRENTE ?? '' }}"

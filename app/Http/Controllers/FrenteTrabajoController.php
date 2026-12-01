@@ -59,7 +59,8 @@ class FrenteTrabajoController extends Controller
         $activos = $request->boolean('activos');
 
         $q = FrenteTrabajo::select('ID_FRENTE', 'NOMBRE_FRENTE', 'UBICACION')
-            ->when($query !== '', fn ($qq) => $qq->where('NOMBRE_FRENTE', 'like', "%{$query}%"))
+            // % _ \ escapados: un «_» escrito no es «cualquier letra».
+            ->when($query !== '', fn ($qq) => $qq->where('NOMBRE_FRENTE', 'like', '%' . addcslashes($query, '%_\\') . '%'))
             ->orderBy('NOMBRE_FRENTE');
 
         if ($activos) {
@@ -133,14 +134,14 @@ class FrenteTrabajoController extends Controller
         $vaAFinalizar = ($validated['ESTATUS_FRENTE'] ?? null) === 'FINALIZADO'
                      && $frente->ESTATUS_FRENTE !== 'FINALIZADO';
         if ($vaAFinalizar) {
-            $equiposAsignados    = \App\Models\Equipo::where('ID_FRENTE_ACTUAL', $id)->count();
-            $auxiliaresAsignados = \App\Models\EquipoAuxiliar::where('ID_FRENTE_ACTUAL', $id)->count();
+            // La misma cuenta que bloquea eliminarlo (bloqueosParaEliminar), solo equipos y auxiliares.
+            $bloqueos = self::bloqueosParaEliminar([(int) $frente->ID_FRENTE])[(int) $frente->ID_FRENTE] ?? [];
+            $equiposAsignados    = (int) ($bloqueos['equipos_asignados'] ?? 0);
+            $auxiliaresAsignados = (int) ($bloqueos['auxiliares_asignados'] ?? 0);
             if ($equiposAsignados > 0 || $auxiliaresAsignados > 0) {
-                $partes = [];
-                if ($equiposAsignados > 0)    $partes[] = "{$equiposAsignados} equipo(s)";
-                if ($auxiliaresAsignados > 0) $partes[] = "{$auxiliaresAsignados} auxiliar(es)";
-                $msg = 'No se puede marcar el frente como FINALIZADO: tiene ' .
-                       implode(' y ', $partes) . ' asignados. Reasignelos primero a otro frente.';
+                $msg = 'No se puede marcar el frente como FINALIZADO: tiene ' . self::textoBloqueos([
+                    'equipos_asignados' => $equiposAsignados, 'auxiliares_asignados' => $auxiliaresAsignados,
+                ]) . '. Reasígnelos primero a otro frente.';
 
                 if ($request->wantsJson() || $request->has('json')) {
                     return response()->json([
@@ -178,7 +179,7 @@ class FrenteTrabajoController extends Controller
      * selectores, pero la fila se queda para que el historial (movilizaciones,
      * movimientos de inventario, consumibles, traspasos) conserve el frente y su
      * nombre. Antes se borraba la fila y el historial lo perdía. Bloquea si tiene
-     * equipos o auxiliares asignados.
+     * algo de BLOQUEOS: equipos, auxiliares, stock de almacén, envíos sin recibir o usuarios.
      *
      * Para "archivar" un frente sin borrarlo el usuario tiene el campo
      * "Estatus del Proyecto" en el formulario, que permite marcarlo como
@@ -190,14 +191,8 @@ class FrenteTrabajoController extends Controller
 
         $bloqueos = self::bloqueosParaEliminar([(int) $frente->ID_FRENTE])[(int) $frente->ID_FRENTE] ?? [];
         if ($bloqueos) {
-            $partes = [];
-            foreach (self::BLOQUEOS as $clave => $etiqueta) {
-                if (!empty($bloqueos[$clave])) {
-                    $partes[] = $bloqueos[$clave] . ' ' . $etiqueta;
-                }
-            }
-            $msg = 'No se puede eliminar el frente: tiene ' . implode(' y ', $partes) .
-                   ' asignados. Reasignelos primero a otro frente.';
+            $msg = 'No se puede eliminar el frente: tiene ' . self::textoBloqueos($bloqueos) .
+                   '. Reasígnelos o resuélvalos primero.';
 
             if ($request->wantsJson() || $request->has('json')) {
                 return response()->json(array_merge(
@@ -265,7 +260,8 @@ class FrenteTrabajoController extends Controller
                 $fila->CONFIRMADO_EN_SITIO = 0;
                 $fila->save();
             }
-            return $filas->count();
+            // Se cuentan los que se ven en Equipos (los de la papelera se quitan sin contarlos).
+            return $filas->filter(fn ($f) => ! $f->trashed())->count();
         };
         [$equipos, $auxiliares] = \Illuminate\Support\Facades\DB::transaction(fn () => [
             $quitar(\App\Models\Equipo::class),
@@ -290,12 +286,12 @@ class FrenteTrabajoController extends Controller
         ]);
     }
 
-    /** @return array{equipos:int, auxiliares:int} confirmados en sitio del frente */
+    /** @return array{equipos:int, auxiliares:int} confirmados en sitio del frente (los que se ven, sin la papelera) */
     private static function contarConfirmados(int $idFrente): array
     {
         return [
-            'equipos'    => \App\Models\Equipo::withTrashed()->where('ID_FRENTE_ACTUAL', $idFrente)->where('CONFIRMADO_EN_SITIO', 1)->count(),
-            'auxiliares' => \App\Models\EquipoAuxiliar::withTrashed()->where('ID_FRENTE_ACTUAL', $idFrente)->where('CONFIRMADO_EN_SITIO', 1)->count(),
+            'equipos'    => \App\Models\Equipo::where('ID_FRENTE_ACTUAL', $idFrente)->where('CONFIRMADO_EN_SITIO', 1)->count(),
+            'auxiliares' => \App\Models\EquipoAuxiliar::where('ID_FRENTE_ACTUAL', $idFrente)->where('CONFIRMADO_EN_SITIO', 1)->count(),
         ];
     }
 
@@ -359,12 +355,24 @@ class FrenteTrabajoController extends Controller
      * sus propias consultas y podían dejar de coincidir.
      */
     private const BLOQUEOS = [
-        'equipos_asignados'    => 'equipo(s)',
-        'auxiliares_asignados' => 'auxiliar(es)',
+        'equipos_asignados'    => 'equipo(s) asignado(s)',
+        'auxiliares_asignados' => 'auxiliar(es) asignado(s)',
         'productos_con_stock'  => 'producto(s) con stock en almacén',
         'envios_pendientes'    => 'envío(s) de almacén sin recibir',
-        'usuarios_asignados'   => 'usuario(s)',
+        'usuarios_asignados'   => 'usuario(s) asignado(s)',
     ];
+
+    /** «2 equipo(s) asignado(s) y 1 envío(s) de almacén sin recibir»: solo lo que no es cero. */
+    private static function textoBloqueos(array $bloqueos): string
+    {
+        $partes = [];
+        foreach (self::BLOQUEOS as $clave => $etiqueta) {
+            if (!empty($bloqueos[$clave])) {
+                $partes[] = $bloqueos[$clave] . ' ' . $etiqueta;
+            }
+        }
+        return implode(' y ', $partes);
+    }
 
     /**
      * [ID_FRENTE => [clave de BLOQUEOS => cuántos]] de los frentes que NO se pueden eliminar

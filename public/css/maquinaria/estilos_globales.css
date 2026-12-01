@@ -2906,7 +2906,7 @@ body:has(.mobile-menu.active) .selection-floating-bar {
 #frenteForm .resp-grid .custom-dropdown[id$="EquSelect"] .dropdown-item { font-size: 12.5px; padding: 8px 10px; }
 #frenteForm input[id$="_CED"] { text-transform: uppercase; }
 
-/* Buscador + "Sin equipos": a todo el ancho, alineado con los bordes de los campos. */
+/* Buscador + menú ⋮: a todo el ancho, alineado con los bordes de los campos. */
 .frentes-buscar-fila { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
 .frentes-buscar { flex: 1 1 auto; min-width: 0; position: relative; }
 /* Acciones del módulo (⋮): un botón cuadrado del alto del buscador y su menú, como el
@@ -2951,7 +2951,7 @@ body:has(.mobile-menu.active) .selection-floating-bar {
 
 /* Cancelar y Registrar/Guardar, centrados debajo del formulario. */
 .frentes-btn-row { margin-top: 18px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; align-items: center; }
-/* Papelera (la del buscador y la de cada fila del modal "Sin equipos"): fondo blanco, ícono
+/* Papelera de cada fila del modal "Sin equipos": fondo blanco, ícono
    y borde rojos, como las de Historial de documentos, Almacén y Catálogo. */
 .btn-eliminar-frente { background: #fff; color: #dc2626; border: 1px solid #fca5a5; }
 .btn-eliminar-frente:hover { background: #fee2e2; border-color: #dc2626; }
@@ -2978,7 +2978,7 @@ body:has(.mobile-menu.active) .selection-floating-bar {
 .sin-equipos-nombre span { font-size: 12px; font-weight: 600; color: #64748b; }
 .sin-equipos-ubic { display: flex; align-items: center; gap: 3px; font-size: 11px; color: #64748b; }
 .sin-equipos-ubic .material-icons { font-size: 11px; }
-/* Eliminar de cada fila: solo la papelera, cuadrada como la del buscador. */
+/* Eliminar de cada fila: solo la papelera, cuadrada. */
 .sin-equipos-fila .btn-eliminar-frente { flex: 0 0 auto; width: 34px; height: 34px; padding: 0; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; }
 .sin-equipos-fila .btn-eliminar-frente .material-icons { font-size: 18px; }
 .sin-equipos-vacio { padding: 36px 20px; text-align: center; color: #94a3b8; }
