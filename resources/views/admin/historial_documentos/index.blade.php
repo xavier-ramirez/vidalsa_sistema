@@ -201,24 +201,18 @@
         transition: background 0.15s;
     }
 
-    /* Desktop: fila abierta (burbuja de cambios) o seleccionada = fondo azul claro, borde
-       azul y una barra a la izquierda. La barra es una sombra interior y no un borde de 4 px,
-       que corría el contenido de la fila. */
+    /* Desktop: la fila SELECCIONADA (clic) lleva el resaltado general de .admin-table
+       (estilos_globales.css), el mismo de Documentos y Equipos. La fila ABIERTA (burbuja de
+       cambios) va en azul claro con una barra a la izquierda: una sombra interior y no un
+       borde de 4 px, que corría el contenido de la fila. */
     @media (min-width: 769px) {
         /* .hd-selectable-row va en el selector para igualar la especificidad del hover de
            arriba y, por estar después, ganarle: la fila se abre justo al pasar el ratón. */
-        #historialDocumentosTable .hd-selectable-row.hd-has-cambios.hd-detail-open td {
+        #historialDocumentosTable .hd-selectable-row.hd-has-cambios.hd-detail-open:not(.selected-row-maquinaria) td {
             background: #eff6ff !important;
             border-color: #93c5fd !important;
         }
-        #historialDocumentosTable tr.selected-row-maquinaria td {
-            background: #e1effa !important;
-            color: #0067b1;
-            border-color: #93c5fd !important;
-            transition: background 0.2s ease;
-        }
-        #historialDocumentosTable .hd-has-cambios.hd-detail-open td:first-child,
-        #historialDocumentosTable tr.selected-row-maquinaria td:first-child {
+        #historialDocumentosTable .hd-has-cambios.hd-detail-open:not(.selected-row-maquinaria) td:first-child {
             box-shadow: inset 7px 0 0 #0067b1;
         }
 
@@ -250,7 +244,7 @@
     @media (max-width: 768px) {
         #historialDocumentosTable tr.selected-row-maquinaria {
             border: 2px solid var(--maquinaria-blue, #0067b1) !important;
-            background-color: #e1effa !important;
+            background-color: #bae6fd !important;
             /* La franja de la izquierda, bien marcada: es lo que se ve de un vistazo. */
             box-shadow: inset 7px 0 0 var(--maquinaria-blue, #0067b1), 0 4px 12px rgba(0, 103, 177, 0.15) !important;
         }
