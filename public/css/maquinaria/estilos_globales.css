@@ -2908,20 +2908,24 @@ body:has(.mobile-menu.active) .selection-floating-bar {
 .frentes-acciones { position: relative; flex: 0 0 auto; }
 #btnFrentesAcciones { width: 38px; height: 38px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 #btnFrentesAcciones .material-icons { font-size: 20px; }
+/* Mismos colores que el menú «Acciones» de Equipos: fondo gris, ícono en cuadrito de color. */
 .frentes-acciones-menu {
-    display: none; position: absolute; top: 100%; right: 0; z-index: 50; margin-top: 6px;
-    min-width: 240px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px;
-    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.12); overflow: hidden;
+    display: none; position: absolute; top: 100%; right: 0; z-index: 50; margin-top: 5px;
+    min-width: 240px; background: #e2e8f0; border: 1px solid #e2e8f0; border-radius: 8px;
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); overflow: hidden;
 }
 .frentes-acciones.abierto .frentes-acciones-menu { display: block; animation: slideDown 0.2s ease-out; }
 .frentes-accion {
-    width: 100%; gap: 10px; padding: 11px 15px; border: none; background: transparent;
-    border-bottom: 1px solid #f1f5f9; color: #475569; font-size: 13.5px; text-align: left; cursor: pointer;
+    width: 100%; gap: 10px; padding: 12px 15px; border: none; background: transparent;
+    border-bottom: 1px solid #f1f5f9; color: #475569; font-size: 14px; font-weight: 500; text-align: left; cursor: pointer;
 }
 .frentes-accion:last-child { border-bottom: none; }
 .frentes-accion[hidden] { display: none; }
-.frentes-accion .material-icons { font-size: 18px; color: #64748b; }
-.frentes-accion-peligro, .frentes-accion-peligro .material-icons { color: #dc2626; }
+.frentes-accion-ico { display: flex; padding: 6px; border-radius: 6px; }
+.frentes-accion-ico .material-icons { font-size: 18px; }
+.frentes-accion-ico.gris { background: #f1f5f9; color: #64748b; }
+.frentes-accion-ico.ambar { background: #fef3c7; color: #d97706; }
+.frentes-accion-ico.rojo { background: #fee2e2; color: #dc2626; }
 
 /* Acordeón de responsables: clic en el encabezado abre/cierra el bloque. Arrancan
    abiertos solo los que traen datos (.cerrado gira el chevron). */
