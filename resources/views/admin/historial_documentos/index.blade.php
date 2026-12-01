@@ -219,7 +219,9 @@
         /* ── Cambios editados: BURBUJA FLOTANTE en PC ──
            Antes el detalle se expandía inline y empujaba/agrandaba el registro.
            Ahora flota como popover anclado a la celda del equipo (4ª col): no
-           altera la estructura de la fila — flota sobre el contenido. */
+           altera la estructura de la fila — flota sobre el contenido. Va ENCIMA de la
+           fila (pedido del cliente, 01-12-2026); si ahí la tapa el menú fijo de arriba, hdAbrir
+           le pone .hd-abajo y sale debajo. */
         /* El contenedor usa overflow-x:auto (que segun el spec recorta tambien en
            vertical) y cliparia la burbuja en las ultimas filas. En desktop la tabla
            cabe sin scroll horizontal, asi que liberamos el overflow para que flote. */
@@ -227,7 +229,7 @@
         #historialDocumentosTable .hd-has-cambios td:nth-child(4) { position: relative; }
         #historialDocumentosTable .hd-cambios-detail {
             position: absolute;
-            top: calc(100% - 2px);
+            bottom: calc(100% - 2px);
             left: 0;
             z-index: 200;
             width: max-content;
@@ -235,6 +237,7 @@
             max-width: 380px;
             margin-top: 0 !important;
         }
+        #historialDocumentosTable .hd-cambios-detail.hd-abajo { bottom: auto; top: calc(100% - 2px); }
         #historialDocumentosTable .hd-cambios-detail > div {
             max-height: 320px;
             overflow-y: auto;
@@ -347,7 +350,15 @@ if (!window._hdInlineClickRegistered) {
     function hdAbrir(row) {
         var detail = row.querySelector('.hd-cambios-detail');
         if (!detail) return;
+        detail.classList.remove('hd-abajo');
         detail.style.display = 'block';
+        // En PC va encima de la fila; si ahí la tapa el menú de arriba (fijo, .dashboard-header)
+        // o se sale de la pantalla, debajo.
+        if (!hdSinHover.matches) {
+            var menu = document.querySelector('.dashboard-header');
+            var tope = menu ? menu.getBoundingClientRect().bottom : 0;
+            if (detail.getBoundingClientRect().top < tope) detail.classList.add('hd-abajo');
+        }
         row.classList.add('hd-detail-open');
     }
 
