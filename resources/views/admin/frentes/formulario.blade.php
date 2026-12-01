@@ -59,35 +59,38 @@
                     </div>
                 </div>
             </div>
-            {{-- Botón "Sin equipos" (solo el ícono): abre un modal con los frentes que no tienen
-                 ningún equipo ni auxiliar asignado —de cualquier estatus— para borrarlos. --}}
-            <button type="button" id="btnSinEquipos" onclick="window.abrirModalSinEquipos()" title="Frentes sin equipos asignados"
-                aria-label="Frentes sin equipos asignados" class="btn-primary-maquinaria btn-secondary">
-                <i class="material-icons">domain_disabled</i>
-            </button>
-            {{-- Quitar la confirmación en sitio a todos los equipos y auxiliares del frente cargado
-                 (los vuelve "sin confirmar" en /admin/equipos). Solo con un frente cargado, como la
-                 papelera; frentes_spa.js lo muestra/oculta y pide los confirmados antes de quitarla. --}}
-            <button type="button" id="btnQuitarConfirmacion" class="btn-primary-maquinaria btn-quitar-confirmacion"
-                title="Quitar la confirmación en sitio a los equipos de este frente" aria-label="Quitar la confirmación en sitio a los equipos de este frente"
-                data-frente-id="{{ $frente->ID_FRENTE ?? '' }}"
-                data-frente-nombre="{{ $frente->NOMBRE_FRENTE ?? '' }}"
-                onclick="window.quitarConfirmacionFrenteSPA(this.dataset.frenteId, this.dataset.frenteNombre)"
-                @unless(isset($frente) && $frente->exists) hidden @endunless>
-                <i class="material-icons">remove_done</i>
-            </button>
-            {{-- Eliminar el frente cargado: solo el ícono de papelera, junto al buscador donde se
-                 eligió, y solo con un frente cargado (frentes_spa.js lo muestra/oculta). Borrado
-                 LÓGICO: sale de listas y selectores, el historial conserva su nombre; el servidor
-                 lo rechaza si tiene equipos, auxiliares o stock de almacén. --}}
-            <button type="button" id="btnEliminarFrente" class="btn-primary-maquinaria btn-eliminar-frente"
-                title="Eliminar este frente" aria-label="Eliminar este frente"
-                data-frente-id="{{ $frente->ID_FRENTE ?? '' }}"
-                data-frente-nombre="{{ $frente->NOMBRE_FRENTE ?? '' }}"
-                onclick="window.eliminarFrenteSPA(this.dataset.frenteId, this.dataset.frenteNombre)"
-                @unless(isset($frente) && $frente->exists) hidden @endunless>
-                <i class="material-icons">delete_outline</i>
-            </button>
+            {{-- Un solo botón (⋮) con las acciones del módulo, en vez de tres íconos sueltos junto
+                 al buscador (pedido 01-12: recargaban el formulario). «Quitar confirmación» y
+                 «Eliminar frente» solo salen con un frente cargado (frentes_spa.js les quita el
+                 hidden y les pone el id/nombre del frente). --}}
+            <div class="frentes-acciones" id="frentesAcciones">
+                <button type="button" id="btnFrentesAcciones" class="btn-primary-maquinaria btn-secondary"
+                    title="Acciones" aria-label="Acciones" aria-haspopup="true" onclick="window.toggleFrentesAcciones(event)">
+                    <i class="material-icons">more_vert</i>
+                </button>
+                <div class="frentes-acciones-menu" role="menu">
+                    <button type="button" role="menuitem" class="dropdown-item-custom frentes-accion" onclick="window.cerrarFrentesAcciones(); window.abrirModalSinEquipos()">
+                        <i class="material-icons">domain_disabled</i><span>Frentes sin equipos</span>
+                    </button>
+                    {{-- Quita la confirmación en sitio a todos los equipos y auxiliares del frente cargado. --}}
+                    <button type="button" role="menuitem" id="btnQuitarConfirmacion" class="dropdown-item-custom frentes-accion"
+                        data-frente-id="{{ $frente->ID_FRENTE ?? '' }}"
+                        data-frente-nombre="{{ $frente->NOMBRE_FRENTE ?? '' }}"
+                        onclick="window.cerrarFrentesAcciones(); window.quitarConfirmacionFrenteSPA(this.dataset.frenteId, this.dataset.frenteNombre)"
+                        @unless(isset($frente) && $frente->exists) hidden @endunless>
+                        <i class="material-icons">remove_done</i><span>Quitar confirmación en sitio</span>
+                    </button>
+                    {{-- Borrado LÓGICO: sale de listas y selectores, el historial conserva su nombre; el
+                         servidor lo rechaza si tiene equipos, auxiliares o stock de almacén. --}}
+                    <button type="button" role="menuitem" id="btnEliminarFrente" class="dropdown-item-custom frentes-accion frentes-accion-peligro"
+                        data-frente-id="{{ $frente->ID_FRENTE ?? '' }}"
+                        data-frente-nombre="{{ $frente->NOMBRE_FRENTE ?? '' }}"
+                        onclick="window.cerrarFrentesAcciones(); window.eliminarFrenteSPA(this.dataset.frenteId, this.dataset.frenteNombre)"
+                        @unless(isset($frente) && $frente->exists) hidden @endunless>
+                        <i class="material-icons">delete_outline</i><span>Eliminar frente</span>
+                    </button>
+                </div>
+            </div>
         </div>
 
         <form

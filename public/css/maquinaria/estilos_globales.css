@@ -2903,16 +2903,25 @@ body:has(.mobile-menu.active) .selection-floating-bar {
 /* Buscador + "Sin equipos": a todo el ancho, alineado con los bordes de los campos. */
 .frentes-buscar-fila { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
 .frentes-buscar { flex: 1 1 auto; min-width: 0; position: relative; }
-/* "Sin equipos" y la papelera del frente cargado: solo el ícono, cuadrados y del alto del
-   buscador. [hidden] explícito porque el display de .btn-primary-maquinaria le ganaba al atributo. */
-#btnSinEquipos,
-#btnQuitarConfirmacion,
-#btnEliminarFrente { flex: 0 0 auto; width: 38px; height: 38px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
-#btnEliminarFrente[hidden],
-#btnQuitarConfirmacion[hidden] { display: none; }
-#btnSinEquipos .material-icons,
-#btnQuitarConfirmacion .material-icons,
-#btnEliminarFrente .material-icons { font-size: 20px; }
+/* Acciones del módulo (⋮): un botón cuadrado del alto del buscador y su menú, como el
+   «Acciones» de Equipos. [hidden] explícito: el display:flex de la opción le ganaba al atributo. */
+.frentes-acciones { position: relative; flex: 0 0 auto; }
+#btnFrentesAcciones { width: 38px; height: 38px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+#btnFrentesAcciones .material-icons { font-size: 20px; }
+.frentes-acciones-menu {
+    display: none; position: absolute; top: 100%; right: 0; z-index: 50; margin-top: 6px;
+    min-width: 240px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px;
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.12); overflow: hidden;
+}
+.frentes-acciones.abierto .frentes-acciones-menu { display: block; animation: slideDown 0.2s ease-out; }
+.frentes-accion {
+    width: 100%; gap: 10px; padding: 11px 15px; border: none; background: transparent;
+    border-bottom: 1px solid #f1f5f9; color: #475569; font-size: 13.5px; text-align: left; cursor: pointer;
+}
+.frentes-accion:last-child { border-bottom: none; }
+.frentes-accion[hidden] { display: none; }
+.frentes-accion .material-icons { font-size: 18px; color: #64748b; }
+.frentes-accion-peligro, .frentes-accion-peligro .material-icons { color: #dc2626; }
 
 /* Acordeón de responsables: clic en el encabezado abre/cierra el bloque. Arrancan
    abiertos solo los que traen datos (.cerrado gira el chevron). */
@@ -2936,9 +2945,6 @@ body:has(.mobile-menu.active) .selection-floating-bar {
    y borde rojos, como las de Historial de documentos, Almacén y Catálogo. */
 .btn-eliminar-frente { background: #fff; color: #dc2626; border: 1px solid #fca5a5; }
 .btn-eliminar-frente:hover { background: #fee2e2; border-color: #dc2626; }
-/* Quitar la confirmación en sitio del frente: ámbar (cambia datos, pero no borra nada). */
-.btn-quitar-confirmacion { background: #fff; color: #d97706; border: 1px solid #fcd34d; }
-.btn-quitar-confirmacion:hover { background: #fef3c7; border-color: #d97706; }
 
 /* Modal "Frentes sin equipos". */
 .sin-equipos-overlay {

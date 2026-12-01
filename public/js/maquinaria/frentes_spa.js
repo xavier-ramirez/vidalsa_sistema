@@ -400,6 +400,25 @@ window.eliminarFrenteSPA = function (id, nombre) {
     });
 };
 
+// --- MENÚ DE ACCIONES (⋮) junto al buscador ---
+// Se abre con su botón y se cierra al elegir una opción, al hacer clic fuera o con Escape.
+// Los listeners de document van una sola vez: este archivo corre una vez por pestaña.
+window.toggleFrentesAcciones = function (e) {
+    if (e) e.stopPropagation();
+    const menu = document.getElementById("frentesAcciones");
+    if (menu) menu.classList.toggle("abierto");
+};
+window.cerrarFrentesAcciones = function () {
+    const menu = document.getElementById("frentesAcciones");
+    if (menu) menu.classList.remove("abierto");
+};
+document.addEventListener("click", function (e) {
+    if (!e.target.closest("#frentesAcciones")) window.cerrarFrentesAcciones();
+});
+document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") window.cerrarFrentesAcciones();
+});
+
 // --- QUITAR CONFIRMACIÓN EN SITIO DEL FRENTE ---
 // Primero cuenta los confirmados (GET) para decirlo en el aviso; si no hay, solo lo avisa.
 // Con «Sí, quitar», un PATCH los deja a todos «sin confirmar» (equipos y auxiliares).
