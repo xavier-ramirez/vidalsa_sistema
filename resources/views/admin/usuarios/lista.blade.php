@@ -189,6 +189,7 @@
              y Limpiar roles inactivos. flex:0 0 auto → ocupa solo su ancho y los 3 filtros
              (flex:1 1 0) se quedan con el resto. Abrir/cerrar y "un desplegable a la vez":
              usuarios_index.js. --}}
+        @php $bipsCount = isset($blockedIps) ? $blockedIps->count() : 0; @endphp
         <div class="filter-item aligned-filter responsive-btn-item usuarios-action-btns" style="position: relative; flex: 0 0 auto;">
             <button type="button" id="usrBtnAcciones" class="btn-primary-maquinaria"
                 onclick="window.usrToggleAcciones();"
@@ -206,6 +207,24 @@
                     </div>
                     <span style="font-size: 14px; font-weight: 500;">Nuevo usuario</span>
                 </a>
+                {{-- Solo teléfono (.usr-solo-telefono): el panel lateral no se ve ahí y cada tarjeta
+                     se abre como ventana (usrAbrirPanel, usuarios_index.js). --}}
+                <button type="button" class="dropdown-item-custom usr-solo-telefono"
+                    onclick="window.usrCerrarAcciones(); window.usrAbrirPanel('blocked-ips-container');"
+                    style="align-items: center; gap: 10px; padding: 12px 15px; color: #475569; background: transparent; border: none; border-bottom: 1px solid #f1f5f9; width: 100%; text-align: left; cursor: pointer;">
+                    <div style="background: {{ $bipsCount ? '#fee2e2' : '#dcfce7' }}; padding: 6px; border-radius: 6px; display: flex;">
+                        <i class="material-icons" style="font-size: 18px; color: {{ $bipsCount ? '#ef4444' : '#16a34a' }};">{{ $bipsCount ? 'gpp_bad' : 'verified_user' }}</i>
+                    </div>
+                    <span style="font-size: 14px; font-weight: 500;">Equipos e IPs bloqueados</span>
+                </button>
+                <button type="button" class="dropdown-item-custom usr-solo-telefono"
+                    onclick="window.usrCerrarAcciones(); window.usrAbrirPanel('usrActivosPanel');"
+                    style="align-items: center; gap: 10px; padding: 12px 15px; color: #475569; background: transparent; border: none; border-bottom: 1px solid #f1f5f9; width: 100%; text-align: left; cursor: pointer;">
+                    <div style="background: #dcfce7; padding: 6px; border-radius: 6px; display: flex;">
+                        <i class="material-icons" style="font-size: 18px; color: #10b981;">radio_button_checked</i>
+                    </div>
+                    <span style="font-size: 14px; font-weight: 500;">Usuarios activos</span>
+                </button>
                 <button type="button" class="dropdown-item-custom"
                     onclick="window.usrCerrarAcciones(); window.checkUnusedRoles();"
                     style="display: flex; align-items: center; gap: 10px; padding: 12px 15px; color: #475569; background: transparent; border: none; width: 100%; text-align: left; cursor: pointer;">
@@ -327,14 +346,14 @@
              eso los IDs/clases/atributos deben ser idénticos a la tarjeta de Auditoría.
              Una sola envoltura + header (igual que la tarjeta "Usuarios Activos" de abajo);
              solo el contenido interno cambia entre vacío y con datos. --}}
-        @php $bipsCount = isset($blockedIps) ? $blockedIps->count() : 0; @endphp
-        <div id="blocked-ips-container" style="background: white; border-radius: 12px; padding: 20px; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.06); margin-bottom: 16px; position: relative; z-index: 20;">
+        <div id="blocked-ips-container" class="usr-panel" style="background: white; border-radius: 12px; padding: 20px; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.06); margin-bottom: 16px; position: relative; z-index: 20;">
             <div style="display: flex; align-items: center; justify-content: space-between;{{ $bipsCount ? ' margin-bottom: 10px;' : '' }}">
                 <div style="display: flex; align-items: center; gap: 8px;">
                     <i class="material-icons" style="color: {{ $bipsCount ? '#ef4444' : '#16a34a' }}; font-size: {{ $bipsCount ? '20' : '18' }}px;">{{ $bipsCount ? 'gpp_bad' : 'verified_user' }}</i>
                     <h3 style="margin: 0; font-size: 12px; font-weight: 800; color: #1e293b; text-transform: uppercase; letter-spacing: 0.5px;">Equipos e IPs bloqueados</h3>
                 </div>
                 <span class="badge" style="background: {{ $bipsCount ? '#fee2e2' : '#dcfce7' }}; color: {{ $bipsCount ? '#ef4444' : '#15803d' }}; font-size: 12px; padding: 3px 10px; border-radius: 10px; font-weight: 700;" id="blocked-ip-count">{{ $bipsCount }}</span>
+                <button type="button" class="usr-panel-cerrar" aria-label="Cerrar" onclick="window.usrCerrarPanel();"><i class="material-icons">close</i></button>
             </div>
             @if($bipsCount === 0)
             <p style="margin: 8px 0 0; font-size: 11px; color: #94a3b8; text-align: center; padding: 8px 0 0;">Nada bloqueado.</p>
@@ -376,13 +395,14 @@
             @endif
         </div>
 
-        <div style="background: white; border-radius: 12px; padding: 20px; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.06);">
+        <div id="usrActivosPanel" class="usr-panel" style="background: white; border-radius: 12px; padding: 20px; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.06);">
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
                 <div style="display: flex; align-items: center; gap: 8px;">
                     <i class="material-icons" style="color: #10b981; font-size: 18px;">radio_button_checked</i>
                     <h3 style="margin: 0; font-size: 12px; font-weight: 800; color: #1e293b; text-transform: uppercase; letter-spacing: 0.5px;">Usuarios Activos</h3>
                 </div>
                 <span style="background: #dcfce7; color: #15803d; font-size: 12px; padding: 3px 10px; border-radius: 10px; font-weight: 700;">{{ $activeUsers->count() }}</span>
+                <button type="button" class="usr-panel-cerrar" aria-label="Cerrar" onclick="window.usrCerrarPanel();"><i class="material-icons">close</i></button>
             </div>
             @if($activeUsers->count() === 0)
                 <p style="margin: 4px 0 0; font-size: 12px; color: #94a3b8; text-align: center; padding: 20px 0;">Nadie conectado en los últimos 30 min.</p>
@@ -412,6 +432,9 @@
             @endif
         </div>
     </aside>
+    {{-- Fondo de la tarjeta abierta como ventana (solo teléfono). Fuera del aside: las reglas
+         de teléfono de .usuarios-side > div no lo tocan. --}}
+    <div id="usrPanelFondo" class="usr-panel-fondo" onclick="window.usrCerrarPanel();"></div>
     </div>{{-- /usuarios-layout --}}
 
     <!-- Modal Limpiar Roles (Estilo Papelera) -->
@@ -437,7 +460,35 @@
     </div>
 
 <style>
+    /* Las tarjetas del panel lateral como ventana: solo en el teléfono (abajo). En la PC
+       no se ven ni las opciones de Acciones que las abren, ni la X, ni el fondo. */
+    .usr-solo-telefono, .usr-panel-cerrar, .usr-panel-fondo { display: none; }
     @media (max-width: 768px) {
+        /* Sin el panel lateral: sus tarjetas se abren desde Acciones. display:contents deja
+           al aside sin caja (no suma el hueco del layout) y la tarjeta abierta flota sola. */
+        .usuarios-side { display: contents; }
+        .usuarios-side > .usr-panel { display: none !important; }
+        .usr-solo-telefono { display: flex; }
+        .usuarios-side > .usr-panel.abierto {
+            display: block !important;
+            position: fixed !important;
+            top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 90%; max-width: 440px; max-height: 80vh; overflow-y: auto;
+            box-sizing: border-box; margin: 0 !important;
+            z-index: 99999 !important;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25) !important;
+        }
+        .usr-panel.abierto > div:first-child { justify-content: flex-start !important; gap: 8px; }
+        .usr-panel.abierto > div:first-child > div:first-child { margin-right: auto; }
+        .usr-panel.abierto .usr-panel-cerrar {
+            display: flex; align-items: center; justify-content: center;
+            background: transparent; border: none; padding: 2px; color: #64748b; cursor: pointer;
+        }
+        .usr-panel.abierto .usr-panel-cerrar .material-icons { font-size: 20px; }
+        .usr-panel-fondo.abierto {
+            display: block; position: fixed; inset: 0; z-index: 99998;
+            background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(4px);
+        }
         body:has(.table-usuarios-mobile) .page-title-card {
             margin-bottom: 10px !important;
             padding: 0 !important;

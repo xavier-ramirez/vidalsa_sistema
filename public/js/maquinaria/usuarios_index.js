@@ -24,8 +24,9 @@ window.filtrarUsuarioActivo = function (correo) {
     const clearBtn = document.getElementById('btn_clear_search');
     if (clearBtn) clearBtn.style.display = correo ? 'block' : 'none';
     if (typeof hideSearchSuggest === 'function') hideSearchSuggest();
+    window.usrCerrarPanel();   // teléfono: el panel de activos estaba abierto como ventana
     window.loadUsuarios();
-    // En móvil el panel de activos queda arriba/aparte: llevar la vista a la tabla.
+    // Llevar la vista a la tabla (en pantallas medianas el panel queda debajo de ella).
     const table = document.getElementById('usuariosTableBody');
     if (table && table.scrollIntoView) table.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 };
@@ -288,6 +289,23 @@ window.usrToggleAcciones = function () {
     m.style.display = (m.style.display === 'none' || !m.style.display) ? 'block' : 'none';
 };
 
+// ── Teléfono: las tarjetas del panel lateral (bloqueos, usuarios activos) como ventana ──
+// Ahí el panel no se ve; se abren desde Acciones. La MISMA tarjeta flota (CSS .abierto en
+// lista.blade.php), así desbloquear, filtrar y tocar un activo siguen funcionando igual.
+window.usrAbrirPanel = function (id) {
+    const panel = document.getElementById(id);
+    const fondo = document.getElementById('usrPanelFondo');
+    if (!panel || !fondo) return;
+    // Desbloquear el último equipo oculta la tarjeta (historial_documentos_index.js).
+    if (panel.style.display === 'none') { window.toast('Nada bloqueado.', 'info'); return; }
+    window.usrCerrarPanel();
+    panel.classList.add('abierto');
+    fondo.classList.add('abierto');
+};
+window.usrCerrarPanel = function () {
+    document.querySelectorAll('.usr-panel.abierto, #usrPanelFondo.abierto').forEach((el) => el.classList.remove('abierto'));
+};
+
 // ── Limpiar roles inactivos (roles sin ningún usuario) ───────────────────────
 // Los desplegables de la pantalla solo listan roles CON usuarios, así que borrar los
 // huérfanos no cambia nada de lo que se ve: no hace falta recargar.
@@ -379,6 +397,13 @@ window.usrLimpiarAvanzado = function () {
 // ellos al enfocarse (focusin de uicomponents.js). Listeners una sola vez (SPA-safe).
 if (!window.__usuariosDesplegablesBound) {
     window.__usuariosDesplegablesBound = true;
+
+    // Ventana de una tarjeta del panel (teléfono): Escape la cierra, y también pasar al
+    // diseño de PC (girar la tableta, agrandar la ventana), donde el panel se ve en su sitio.
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') window.usrCerrarPanel();
+    });
+    window.matchMedia('(max-width: 768px)').addEventListener('change', function () { window.usrCerrarPanel(); });
 
     document.addEventListener('click', function (e) {
         if (!e.target.closest) return;
