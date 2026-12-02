@@ -1,6 +1,6 @@
 /*
  * Formulario de la NOTA DE ENTREGA de una salida: Proyecto, Almacén destino, Fecha, RQ N°,
- * Solicitante, Departamento, Observaciones, Recibido por/Cargo y Vehículo/Chofer.
+ * Departamento, Solicitante (quien recibe)/Cargo, Observaciones y Vehículo/Chofer.
  *
  * Lo comparten las dos pantallas que despachan con nota, para que pidan EXACTAMENTE lo mismo:
  *   · /admin/almacen → modal "Registrar salida" (almacen_index.js)
@@ -366,7 +366,7 @@
         if (msg && dd) { try { dd.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (x) { dd.scrollIntoView(false); } }
     }
 
-    // Aviso de un CAMPO DE TEXTO (Recibido por, Chofer…): el campo en rojo y el aviso justo
+    // Aviso de un CAMPO DE TEXTO (Solicitante, Chofer…): el campo en rojo y el aviso justo
     // debajo, como almSalidaCampoError con los desplegables. El aviso se crea la primera vez.
     function almSalidaInputError(id, msg) {
         var inp = el(id); if (!inp) return;

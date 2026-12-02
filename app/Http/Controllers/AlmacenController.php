@@ -2903,7 +2903,7 @@ class AlmacenController extends Controller
 
     /**
      * Lo que se MOVILIZA desde un almacén GENERAL sale con quién lo recibe y con qué transporte:
-     * Recibido por, Cargo, Chofer, Cédula, Vehículo y Placa son obligatorios (pedido del
+     * Solicitante (quien recibe), Cargo, Chofer, Cédula, Vehículo y Placa son obligatorios (pedido del
      * cliente, 30-11-2026). No en consumo interno (el material no viaja; el formulario oculta
      * el transporte) ni en la salida con número apartado: esa Nota se imprimió y firmó sin
      * internet, y rechazarla al subir dejaría el papel sin registro. Tampoco en lo que sube la
