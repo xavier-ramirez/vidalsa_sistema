@@ -2902,7 +2902,7 @@ class AlmacenController extends Controller
     }
 
     /**
-     * Lo que se MOVILIZA desde un almacén GENERAL sale con quién lo recibe y con qué transporte:
+     * Lo que se MOVILIZA desde un almacén GENERAL sale con su solicitante y con qué transporte:
      * Solicitante, Cargo, Chofer, Cédula, Vehículo y Placa son obligatorios (pedido del
      * cliente, 30-11-2026). No en consumo interno (el material no viaja; el formulario oculta
      * el transporte) ni en la salida con número apartado: esa Nota se imprimió y firmó sin
@@ -2928,7 +2928,7 @@ class AlmacenController extends Controller
         }
 
         return response()->json([
-            'message' => 'Faltan datos de quién recibe y del transporte: '
+            'message' => 'Faltan datos del solicitante y del transporte: '
                 . implode(', ', array_map(fn ($c) => self::DATOS_MOVILIZACION[$c], array_keys($errores))) . '.',
             'errors'  => $errores,
         ], 422);

@@ -382,7 +382,7 @@
         m.classList.toggle('visible', !!msg);
     }
 
-    // ── Del almacén GENERAL: quién recibe y el transporte, obligatorios ──
+    // ── Del almacén GENERAL: el solicitante y el transporte, obligatorios ──
     // Lo que se moviliza desde el almacén general sale con Solicitante, Cargo,
     // Chofer, Cédula, Vehículo y Placa (pedido del cliente, 30-11-2026). No en consumo interno: ahí el material
     // no viaja y el transporte ni se ve. Misma regla que el servidor
@@ -571,7 +571,7 @@
          * (id_frente_destino, id_almacen_destino, fecha, numero_contrato, numero_rq,
          * solicitante, departamento, motivo, recibido_por, cargo_recibe, transporte_*). Devuelve { error } si falta el
          * proyecto o, cuando hay que elegirlo, el almacén destino, o —si despacha el almacén
-         * GENERAL— quién recibe y el transporte; si no, { datos }. El aviso
+         * GENERAL— el solicitante y el transporte; si no, { datos }. El aviso
          * ya queda pintado debajo de ese campo: quien llama no lo repite al pie del modal.
          */
         datos: function () {
@@ -591,7 +591,7 @@
                 if (!idDest) return falta('destino', 'Este proyecto se maneja en varios almacenes: elige el almacén destino.');
                 d.id_almacen_destino = parseInt(idDest, 10);
             }
-            // Del almacén general: quién recibe y el transporte (almSalidaExigeMovilizacion).
+            // Del almacén general: el solicitante y el transporte (almSalidaExigeMovilizacion).
             // Se marcan TODOS los que faltan y la vista sube al primero.
             if (almSalidaExigeMovilizacion()) {
                 var faltan = ALM_MOVILIZACION.filter(function (c) { return !v(c.id); });
