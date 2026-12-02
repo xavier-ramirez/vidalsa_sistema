@@ -64,10 +64,10 @@
     // El rótulo arriba y, en UN renglón debajo, el valor con su detalle al lado ("hace 1 min
     // 6/10/2026 20:15"): pedido del cliente, 06-10-2026; antes el detalle iba en otro renglón y la
     // celda llegaba a cuatro. `detalle` es un texto o una lista (un trozo por tanque); el que no
-    // cabe al lado baja entero (ver .mapa-eq-val). `ancha`: ocupa toda la fila de la rejilla.
-    function celda(rotulo, valor, detalle, ancha) {
+    // cabe al lado baja entero (ver .mapa-eq-val). `media`: ocupa media fila de la rejilla (si no, un tercio).
+    function celda(rotulo, valor, detalle, media) {
         var trozos = [].concat(detalle || []).filter(Boolean);
-        return '<div class="mapa-eq-cel' + (ancha ? ' ancha' : '') + '"><span>' + esc(rotulo) + '</span><div class="mapa-eq-val">' +
+        return '<div class="mapa-eq-cel' + (media ? ' media' : '') + '"><span>' + esc(rotulo) + '</span><div class="mapa-eq-val">' +
                '<b title="' + esc(valor) + '">' + esc(valor) + '</b>' +
                trozos.map(function (t) { return '<small title="' + esc(t) + '">' + esc(t) + '</small>'; }).join('') +
                '</div></div>';
@@ -223,10 +223,9 @@
                 (op.dudosa ? '<div class="mapa-eq-dudosa"><i class="material-icons">location_off</i>' +
                     '<span>El GPS la reporta FUERA de Venezuela: no es donde está el equipo. Hay que revisar ese GPS.</span></div>' : '') +
                 '<div class="mapa-eq-grid">' +
-                    // Arriba, los tres datos cortos en una fila; debajo, a TODO el ancho, los que
-                    // llevan detalle (Velocidad promedio, Motor, Combustible, Última señal): así el valor y su detalle
-                    // caben en un renglón y cada celda queda en dos, rótulo y dato (pedido del
-                    // cliente, 06-10-2026; en media fila llegaban a tres o cuatro).
+                    // Arriba, los tres datos cortos en una fila; debajo, los que llevan detalle de
+                    // dos en dos: Velocidad promedio con Motor, y Combustible con Última señal
+                    // (pedido del cliente, 02-12-2026; antes cada uno ocupaba toda la fila).
                     celda('Velocidad', num(g.velocidad) + ' km/h') +
                     celda('Voltaje', hay(g.voltaje) ? num(g.voltaje, 1) + ' V' : '—') +
                     celda('Kilometraje', num(g.km_total) + ' km') +
