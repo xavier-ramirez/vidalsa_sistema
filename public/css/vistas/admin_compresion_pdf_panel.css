@@ -310,6 +310,16 @@
        del PDF. Una línea por equipo: el que se ve, con el borde azul; los enlazados con su borde
        verde, los que tienen otro en gris; sin PDF no se pulsa; lo que falta, en ámbar con su botón. */
     .cpdf-uni-caja { width: 270px; border-left: 0; border-right: 1px solid #3a3a3a; }
+    /* El PDF va ajustado al ancho (data-pdf-ajuste, layout_ui.js), y en una pantalla ancha eso lo
+       agrandaba de más (pedido del 02-12-2026). Su hueco no pasa del ancho de una hoja vertical al
+       100 %, centrado: sale del tamaño del visor de Equipos y con la ventana más chica se sigue
+       ajustando solo. Una hoja horizontal se ve entera pero algo más chica (~75 %). La corrección,
+       si se compara, lleva el mismo tope: los dos lados quedan iguales. Solo fuera del teléfono:
+       ahí el visor va en columna y el margen automático lo dejaba sin ancho (el PDF no se veía). */
+    @media (min-width: 641px) {
+        .cpdf-uni-visor #pdfVisorIzq, .cpdf-uni-visor #pdfComparaPanel { max-width: 840px; }
+        .cpdf-uni-visor #pdfVisorIzq { margin: 0 auto; }
+    }
     .cpdf-uni-caja > .cpdf-atar-buscar { flex-shrink: 0; height: 36px; margin: 12px 12px 0; }
     /* Con la lista se mira la ficha del equipo, no se gestiona su documento. */
     .cpdf-uni-abierto #pdfUpdateLabel, .cpdf-uni-abierto #pdfDeleteBtn, .cpdf-uni-abierto #pdfAnexarZona { display: none !important; }
