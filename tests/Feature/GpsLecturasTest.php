@@ -20,6 +20,14 @@ class GpsLecturasTest extends MySqlTestCase
 {
     private const EQ = 990000001;   // id inventado: no choca con equipos reales
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        if (!\Illuminate\Support\Facades\Schema::hasTable('gps_lecturas')) {
+            $this->markTestSkipped('Falta la migración 2026_12_02_090000_crear_gps_lecturas en esta base.');
+        }
+    }
+
     private function lectura(string $cuando, float $km, ?string $senal = null, int $id = self::EQ): void
     {
         DB::table('gps_lecturas')->insert([

@@ -38,8 +38,8 @@ class GpsLecturas
     /** Días hacia atrás en que se busca el último día con promedio. */
     private const DIAS_BUSQUEDA = 7;
 
-    /** ¿Existe ya la tabla? Si el código llega al servidor antes que la migración, sin promedio (no un error). */
-    private static ?bool $hayTabla = null;
+    /** Marca (para siempre) de que la tabla ya existe: ver hayTabla(). */
+    private const CLAVE_HAY_TABLA = 'gps_lecturas_hay_tabla';
 
     /** Guarda una lectura por equipo: [ID_EQUIPO => posición normalizada de Gps51Service]. */
     public static function guardar(array $posiciones, ?Carbon $ahora = null): int
@@ -59,6 +59,9 @@ class GpsLecturas
         }
         if ($filas) {
             DB::table('gps_lecturas')->insert($filas);
+            // Lecturas nuevas: el promedio guardado ya no vale. Tras CADA tanda, no solo al final,
+            // por si el mapa lo rehízo a medio camino o el comando se corta antes de terminar.
+            Cache::forget(self::claveCache());
         }
 
         return count($filas);
@@ -84,7 +87,7 @@ class GpsLecturas
     public static function promedios(array $ids, ?Carbon $ahora = null): array
     {
         $ids = array_values(array_unique(array_map('intval', array_filter($ids))));
-        if (!$ids || !(self::$hayTabla ??= Schema::hasTable('gps_lecturas'))) {
+        if (!$ids || !self::hayTabla()) {
             return [];
         }
         $todos = $ahora
@@ -92,6 +95,24 @@ class GpsLecturas
             : Cache::remember(self::claveCache(), 3 * 3600, fn () => self::calcular(now()));
 
         return array_intersect_key($todos, array_flip($ids));
+    }
+
+    /**
+     * ¿Existe ya la tabla? Si el código llega al servidor antes que la migración, sin promedio (no un
+     * error). Solo se guarda el SÍ: un "no" se vuelve a mirar, así que al crear la tabla aparece sin
+     * reiniciar nada.
+     */
+    private static function hayTabla(): bool
+    {
+        if (Cache::get(self::CLAVE_HAY_TABLA)) {
+            return true;
+        }
+        if (!Schema::hasTable('gps_lecturas')) {
+            return false;
+        }
+        Cache::forever(self::CLAVE_HAY_TABLA, true);
+
+        return true;
     }
 
     /** La del día: "hoy"/"ayer" cambian al pasar la medianoche. */

@@ -4986,6 +4986,8 @@ body:has(.mapa-page) { --mapa-col: 380px; }
 /* La ubicación (y su aviso, si lo hay) va entre el encabezado y los datos (pedido del cliente,
    02-12-2026): una raya fina la separa de la rejilla de abajo. */
 .mapa-eq-ubic, .mapa-eq-dudosa { border-bottom: 1px solid #e2e8f0; }
+/* Con el aviso debajo, la raya entre los dos es la rosada del aviso: sin esto salían dos juntas. */
+.mapa-eq-ubic:has(+ .mapa-eq-dudosa) { border-bottom: 0; }
 .mapa-eq-ubic > .material-icons { flex: none; font-size: 16px; color: #64748b; margin-top: 1px; }
 .mapa-eq-ubic > div { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; }
 /* Como MÁXIMO dos renglones (pedido del cliente, 06-10-2026): la dirección no se parte; si no cabe
