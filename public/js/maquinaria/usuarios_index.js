@@ -305,6 +305,15 @@ window.usrAbrirPanel = function (id) {
 window.usrCerrarPanel = function () {
     document.querySelectorAll('.usr-panel.abierto, #usrPanelFondo.abierto').forEach((el) => el.classList.remove('abierto'));
 };
+// Se desbloqueó el último equipo (unlockIp, historial_documentos_index.js): la opción de
+// Acciones pasa al ícono verde que tendría al cargar la página sin bloqueos.
+window.usrSinBloqueos = function () {
+    window.usrCerrarPanel();
+    const fondo = document.getElementById('usrBloqueosIconoFondo');
+    const icono = document.getElementById('usrBloqueosIcono');
+    if (fondo) fondo.style.background = '#dcfce7';
+    if (icono) { icono.style.color = '#16a34a'; icono.textContent = 'verified_user'; }
+};
 
 // ── Limpiar roles inactivos (roles sin ningún usuario) ───────────────────────
 // Los desplegables de la pantalla solo listan roles CON usuarios, así que borrar los

@@ -402,8 +402,8 @@ window.unlockIp = function(id, ipAddress) {
                                 } else {
                                     var container = document.getElementById('blocked-ips-container');
                                     if (container) container.style.display = 'none';
-                                    // Teléfono (Usuarios): la tarjeta estaba abierta como ventana.
-                                    if (window.usrCerrarPanel) window.usrCerrarPanel();
+                                    // Usuarios (teléfono): cierra la ventana y pone en verde su opción de Acciones.
+                                    if (window.usrSinBloqueos) window.usrSinBloqueos();
                                 }
                             }
                         }, 300);

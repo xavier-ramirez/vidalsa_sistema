@@ -212,8 +212,8 @@
                 <button type="button" class="dropdown-item-custom usr-solo-telefono"
                     onclick="window.usrCerrarAcciones(); window.usrAbrirPanel('blocked-ips-container');"
                     style="align-items: center; gap: 10px; padding: 12px 15px; color: #475569; background: transparent; border: none; border-bottom: 1px solid #f1f5f9; width: 100%; text-align: left; cursor: pointer;">
-                    <div style="background: {{ $bipsCount ? '#fee2e2' : '#dcfce7' }}; padding: 6px; border-radius: 6px; display: flex;">
-                        <i class="material-icons" style="font-size: 18px; color: {{ $bipsCount ? '#ef4444' : '#16a34a' }};">{{ $bipsCount ? 'gpp_bad' : 'verified_user' }}</i>
+                    <div id="usrBloqueosIconoFondo" style="background: {{ $bipsCount ? '#fee2e2' : '#dcfce7' }}; padding: 6px; border-radius: 6px; display: flex;">
+                        <i id="usrBloqueosIcono" class="material-icons" style="font-size: 18px; color: {{ $bipsCount ? '#ef4444' : '#16a34a' }};">{{ $bipsCount ? 'gpp_bad' : 'verified_user' }}</i>
                     </div>
                     <span style="font-size: 14px; font-weight: 500;">Equipos e IPs bloqueados</span>
                 </button>
