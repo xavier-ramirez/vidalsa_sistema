@@ -9,6 +9,7 @@ use Carbon\Carbon;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Tests\MySqlTestCase;
 
 /**
@@ -23,7 +24,7 @@ class GpsLecturasTest extends MySqlTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        if (!\Illuminate\Support\Facades\Schema::hasTable('gps_lecturas')) {
+        if (!Schema::hasTable('gps_lecturas')) {
             $this->markTestSkipped('Falta la migración 2026_12_02_090000_crear_gps_lecturas en esta base.');
         }
     }
