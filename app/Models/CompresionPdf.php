@@ -22,4 +22,10 @@ class CompresionPdf extends Model
         'DRIVE_ID_VIEJO', 'DRIVE_ID_NUEVO', 'BYTES_ANTES', 'BYTES_DESPUES',
         'ESTADO', 'MOTIVO', 'ORIGEN',
     ];
+
+    /** El PDF que usa ahora el documento: el nuevo si se comprimió, si no el de siempre. */
+    public function vigente(): ?string
+    {
+        return $this->ESTADO === self::COMPRIMIDO ? $this->DRIVE_ID_NUEVO : $this->DRIVE_ID_VIEJO;
+    }
 }

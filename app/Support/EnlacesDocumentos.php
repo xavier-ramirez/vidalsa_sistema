@@ -63,6 +63,31 @@ class EnlacesDocumentos
         return [true, 'la base de datos es la del servidor'];
     }
 
+    /**
+     * De estos archivos, cuáles sigue enlazando alguna fila (lo mismo que sigueEnUso, para
+     * muchos a la vez: una consulta por columna). Devuelve [id => true].
+     *
+     * @param  string[]  $ids
+     */
+    public static function enUso(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter($ids)));
+        if (!$ids) {
+            return [];
+        }
+        $hay = [];
+        foreach (self::DOCUMENTOS as [$tabla, $col]) {
+            $donde = self::idEn($col) . ' IN (' . implode(',', array_fill(0, count($ids), '?')) . ')';
+            foreach (DB::table($tabla)->selectRaw(self::idEn($col) . ' AS id')->whereRaw($donde, $ids)->pluck('id') as $id) {
+                $hay[$id] = true;
+            }
+        }
+        foreach (DB::table('documento_anexos')->whereIn('DRIVE_FILE_ID', $ids)->pluck('DRIVE_FILE_ID') as $id) {
+            $hay[$id] = true;
+        }
+        return $hay;
+    }
+
     /** ¿Alguna fila (de cualquier documento, borrada o no) sigue enlazando este archivo? */
     public static function sigueEnUso(string $id): bool
     {

@@ -141,6 +141,11 @@ class PanelDocumentos
             'resumen'     => $resumen,
             'ultimaNoche' => CompresionPdf::where('ORIGEN', 'noche')->max('created_at'),
             'filas'       => $filas,
+            // Cada fila anota el PDF de SU momento; si después se subió otro para ese documento,
+            // el viejo fue a la papelera de Drive (o se borró) y su botón abría un archivo muerto.
+            // La vista solo pone el botón si el PDF sigue en alguna ficha; si no, "Reemplazado"
+            // (pedido del cliente, 02-12-2026). Una consulta por columna para toda la página.
+            'enUso'       => EnlacesDocumentos::enUso($filas->getCollection()->map(fn ($f) => $f->vigente())->all()),
             'estado'      => $estado,
             'documentos'  => $documentos,
             'documento'   => $documento,
@@ -246,6 +251,10 @@ class PanelDocumentos
 
         return [
             'docs'           => $filas,
+            // Igual que en Compresión ('enUso' de datosCompresion), solo con las de la noche: lo
+            // soltado en la carga masiva todavía no es de ninguna ficha y se tiene que poder ver.
+            'enUso'          => EnlacesDocumentos::enUso($filas->getCollection()
+                ->filter(fn ($d) => $d->ORIGEN !== VerificacionDocumento::DE_CARGA_MASIVA)->pluck('DRIVE_ID')->all()),
             // Los VIN de cada BL de la carga que no casaron con ninguna ficha, de toda la pagina
             // de una vez (la vista los pinta con su boton de enlazar a un equipo).
             'vinesFaltan'    => $carga->vinesSinAtarDeVarias(array_map(fn ($d) => $d?->PROPUESTA, $deLaCarga)),

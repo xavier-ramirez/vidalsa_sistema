@@ -330,4 +330,37 @@ class CompresionPdfTest extends MySqlTestCase
             foreach ([$viejo, $activo, $lento] as $c) $disco->deleteDirectory($c);
         }
     }
+
+    /**
+     * Cada fila del panel anota el PDF de SU momento. Si luego se subió otro para ese documento,
+     * el viejo ya no está en la ficha (fue a la papelera de Drive): la fila dice "Reemplazado"
+     * en vez de un botón que abriría un archivo muerto. El que sigue en una ficha, con botón.
+     */
+    public function test_el_panel_no_ofrece_abrir_un_pdf_que_ya_no_esta_en_la_ficha(): void
+    {
+        $aux = DB::table('equipos_auxiliares')->orderBy('ID_AUXILIAR')->value('ID_AUXILIAR');
+        $this->assertNotNull($aux, 'Hace falta un auxiliar para probar.');
+        DB::table('equipos_auxiliares')->where('ID_AUXILIAR', $aux)
+            ->update(['LINK_DOC_PROPIEDAD' => '/storage/google/VIGENTE_PRUEBA_CPDF?v=1']);
+        $this->assertSame(['VIGENTE_PRUEBA_CPDF' => true],
+            EnlacesDocumentos::enUso(['VIGENTE_PRUEBA_CPDF', 'REEMPLAZADO_PRUEBA_CPDF', '']));
+
+        foreach (['VIGENTE_PRUEBA_CPDF', 'REEMPLAZADO_PRUEBA_CPDF'] as $nuevo) {
+            DB::table('compresion_pdf_registro')->insert([
+                'TABLA' => 'equipos_auxiliares', 'COLUMNA' => 'LINK_DOC_PROPIEDAD', 'FILA_ID' => $aux,
+                'DOCUMENTO' => 'Doc. propiedad (auxiliar)', 'SERIAL' => 'SERIAL_PRUEBA_CPDF',
+                'DRIVE_ID_VIEJO' => 'ORIGINAL_' . $nuevo, 'DRIVE_ID_NUEVO' => $nuevo,
+                'ESTADO' => 'comprimido', 'ORIGEN' => 'noche', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        $admin = Usuario::all()->first(fn ($u) => $u->can('super.admin'));
+        $this->assertNotNull($admin, 'No hay ningun super.admin para probar.');
+        $html = $this->actingAs($admin)
+            ->getJson(route('historial-documentos.index', ['pestana' => 'compresion', 'buscar' => 'SERIAL_PRUEBA_CPDF']))
+            ->assertOk()->json('html');
+
+        $this->assertStringContainsString("/storage/google/VIGENTE_PRUEBA_CPDF'", $html);
+        $this->assertStringNotContainsString('REEMPLAZADO_PRUEBA_CPDF', $html);
+        $this->assertSame(1, substr_count($html, 'class="cpdf-reemplazado"'));
+    }
 }

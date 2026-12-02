@@ -311,6 +311,9 @@
                                         @endif>
                                         <i class="material-icons">description</i>
                                     </button>
+                                @elseif ($d->DRIVE_ID && !isset($enUso[$d->DRIVE_ID]))
+                                    {{-- Ese PDF ya no esta en la ficha (ver 'enUso' en PanelDocumentos). --}}
+                                    <span class="cpdf-reemplazado" title="Después se subió otro PDF para este documento: este ya no está en la ficha.">Reemplazado</span>
                                 @elseif ($d->DRIVE_ID)
                                     {{-- Abre el PDF con los campos de la ficha para revisarla (ver cpdfRevisar). --}}
                                     <button type="button" class="pdf-doc-btn" title="Ver el documento y revisar la ficha"
@@ -350,7 +353,7 @@
                     @forelse ($filas as $f)
                         @php
                             // El que se abre es el que usa ahora el documento: el nuevo si se comprimio.
-                            $vigente = $f->ESTADO === 'comprimido' ? $f->DRIVE_ID_NUEVO : $f->DRIVE_ID_VIEJO;
+                            $vigente = $f->vigente();
                             $ahorro  = ($f->BYTES_ANTES && $f->BYTES_DESPUES && $f->ESTADO === 'comprimido')
                                 ? round(100 * (1 - $f->BYTES_DESPUES / $f->BYTES_ANTES)) . ' %' : '—';
                         @endphp
@@ -366,7 +369,10 @@
                             {{-- Por qué se saltó o falló: al pasar el ratón por el estado. --}}
                             <td><span class="cpdf-estado {{ $f->ESTADO }}" @if ($f->ESTADO !== 'comprimido' && $f->MOTIVO) title="{{ $f->MOTIVO }}" @endif>{{ ucfirst($f->ESTADO) }}</span></td>
                             <td>
-                                @if ($vigente)
+                                {{-- Solo si ese PDF sigue en alguna ficha (ver 'enUso' en PanelDocumentos). --}}
+                                @if ($vigente && !isset($enUso[$vigente]))
+                                    <span class="cpdf-reemplazado" title="Después se subió otro PDF para este documento: este ya no está en la ficha.">Reemplazado</span>
+                                @elseif ($vigente)
                                     <button type="button" class="pdf-doc-btn" title="Ver PDF"
                                         onclick="window.openPdfPreview('/storage/google/{{ $vigente }}', 'compresion', @js($f->DOCUMENTO . ' ' . ($f->SERIAL ?? '')), 0, '', true)">
                                         <i class="material-icons">description</i>

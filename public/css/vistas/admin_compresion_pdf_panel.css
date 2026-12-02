@@ -171,6 +171,8 @@
     .cpdf-estado.saltado { color: #d97706; cursor: help; }
     .cpdf-estado.saltado, .cpdf-estado.ilegible, .cpdf-estado.sin_archivo, .cpdf-estado.sin_ficha { font-weight: 400; }
     .cpdf-estado.error { color: #dc2626; cursor: help; }
+    /* En lugar del botón del PDF, cuando ese PDF ya no está en la ficha (ver 'enUso' en PanelDocumentos). */
+    .cpdf-reemplazado { font-size: 12px; color: #94a3b8; white-space: nowrap; cursor: help; }
     .cpdf-vacio { text-align: center; color: #94a3b8; padding: 30px; }
 
     .cpdf-estado.coincide { color: #16a34a; }
