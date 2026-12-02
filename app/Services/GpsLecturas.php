@@ -38,8 +38,11 @@ class GpsLecturas
     /** Días hacia atrás en que se busca el último día con promedio. */
     private const DIAS_BUSQUEDA = 7;
 
-    /** Versión del promedio guardado: sube con cada tanda de lecturas nuevas (ver claveCache()). */
-    private const CLAVE_VERSION = 'gps_promedios_version';
+    /** El promedio de todos los equipos, guardado (ver promedios()). */
+    private const CLAVE_CACHE = 'gps_promedios';
+
+    /** Cuánto vale lo guardado: las lecturas nuevas tardan esto como mucho en verse. */
+    private const CACHE_SEG = 300;
 
     /** Guarda una lectura por equipo: [ID_EQUIPO => posición normalizada de Gps51Service]. */
     public static function guardar(array $posiciones, ?Carbon $ahora = null): int
@@ -59,7 +62,6 @@ class GpsLecturas
         }
         if ($filas) {
             DB::table('gps_lecturas')->insert($filas);
-            self::nuevaVersion();
         }
 
         return count($filas);
@@ -73,10 +75,9 @@ class GpsLecturas
 
     /**
      * El promedio del último día que lo tenga (hoy, si ya hay dos lecturas con MIN_HORAS entre
-     * ellas), por equipo. Los equipos sin promedio no salen. Sin $ahora sale de la caché (ver
-     * claveCache()): el mapa lo pide en cada refresco y solo cambia 4 veces al día. Sin la tabla
-     * (el código llegó antes que la migración, o la base se cambió por una copia sin ella) no hay
-     * promedio, pero tampoco un error: el mapa y la ficha siguen funcionando.
+     * ellas), por equipo. Los equipos sin promedio no salen. Sin $ahora sale de la caché (CACHE_SEG):
+     * el mapa lo pide en cada refresco y solo cambia 4 veces al día. Sin la tabla no hay promedio,
+     * pero tampoco un error (ver calcularSinTabla()): el mapa y la ficha siguen funcionando.
      *
      * @param  int[]  $ids
      * @return array<int, array{kmh: float, km: float, dia: string, desde: string, hasta: string, sin_senal_desde: ?string}>
@@ -87,35 +88,54 @@ class GpsLecturas
         if (!$ids) {
             return [];
         }
-        try {
-            $todos = $ahora
-                ? self::calcular($ahora)
-                : Cache::remember(self::claveCache(), 3 * 3600, fn () => self::calcular(now()));
-        } catch (QueryException $e) {
-            if (($e->errorInfo[0] ?? null) === '42S02' || ($e->errorInfo[1] ?? null) === 1146) {   // la tabla no existe
-                return [];
+        if ($ahora) {
+            $todos = self::calcularSinTabla($ahora);
+        } else {
+            // UNA sola entrada que se reescribe, con el día dentro ("hoy"/"ayer" cambian a
+            // medianoche). Dura CACHE_SEG: una lectura nueva tarda eso como mucho en verse, sin
+            // versiones ni borrados que puedan pisarse si el mapa calcula mientras llegan lecturas.
+            $hoy = now()->toDateString();
+            $guardado = Cache::get(self::CLAVE_CACHE);
+            if (is_array($guardado) && ($guardado['dia'] ?? null) === $hoy) {
+                $todos = $guardado['datos'];
+            } else {
+                $todos = self::calcularSinTabla(now());
+                Cache::put(self::CLAVE_CACHE, ['dia' => $hoy, 'datos' => $todos], self::CACHE_SEG);
             }
-            throw $e;
         }
 
         return array_intersect_key($todos, array_flip($ids));
     }
 
     /**
-     * Con la fecha ("hoy"/"ayer" cambian a medianoche) y la VERSIÓN, que sube con cada tanda de
-     * lecturas. No se borra la clave: si el mapa estaba calculando mientras llegaban lecturas, su
-     * resultado viejo se guardaría DESPUÉS del borrado y quedaría horas. Con la versión, ese
-     * resultado cae en la clave de antes, que ya nadie lee.
+     * calcular() que, si gps_lecturas no existe (el código llegó antes que la migración, o la base
+     * se cambió por una copia sin ella), da "sin promedio" en vez de un error. Cualquier otro error
+     * de la base sale como siempre.
      */
-    private static function claveCache(): string
+    private static function calcularSinTabla(Carbon $ahora): array
     {
-        return 'gps_promedios_' . now()->toDateString() . '_v' . (int) Cache::get(self::CLAVE_VERSION, 0);
+        try {
+            return self::calcular($ahora);
+        } catch (QueryException $e) {
+            if (self::faltaLaTabla($e)) {
+                return [];
+            }
+            throw $e;
+        }
     }
 
-    /** Lecturas nuevas: el promedio guardado deja de valer. Solo escribe gps:lecturas (una a la vez). */
-    private static function nuevaVersion(): void
+    /**
+     * ¿El error es que gps_lecturas no existe? Mira el mensaje de la BASE (no el de Laravel, que
+     * lleva la consulta y por eso siempre nombra la tabla): que diga que falta una tabla y que esa
+     * tabla sea gps_lecturas. Así otra tabla que falte, o un "no existe" de otra cosa, no se esconde.
+     */
+    public static function faltaLaTabla(QueryException $e): bool
     {
-        Cache::forever(self::CLAVE_VERSION, (int) Cache::get(self::CLAVE_VERSION, 0) + 1);
+        $motor = (string) ($e->errorInfo[2] ?? ($e->getPrevious() ? $e->getPrevious()->getMessage() : ''));
+        $codigoDeTabla = ($e->errorInfo[0] ?? null) === '42S02' || (string) ($e->errorInfo[1] ?? '') === '1146'
+            || stripos($motor, 'no such table') !== false;
+
+        return $codigoDeTabla && str_contains($motor, 'gps_lecturas');
     }
 
     /** El promedio de TODOS los equipos con lecturas (ver promedios()). */

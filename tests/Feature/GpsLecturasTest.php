@@ -23,16 +23,20 @@ class GpsLecturasTest extends MySqlTestCase
 {
     private const EQ = 990000001;   // id inventado: no choca con equipos reales
 
-    protected function setUp(): void
+    /**
+     * Solo las pruebas que USAN la tabla se saltan si falta (la base del PC suele ir atrasada en
+     * migraciones y eso no es un fallo del código). La del caso sin tabla y la del horario corren siempre.
+     */
+    private function necesitaTabla(): void
     {
-        parent::setUp();
         if (!Schema::hasTable('gps_lecturas')) {
-            $this->fail('Falta la tabla gps_lecturas en esta base: corre `php artisan migrate`.');
+            $this->markTestSkipped('Falta la tabla gps_lecturas en esta base: corre `php artisan migrate`.');
         }
     }
 
     private function lectura(string $cuando, float $km, ?string $senal = null, int $id = self::EQ): void
     {
+        $this->necesitaTabla();
         DB::table('gps_lecturas')->insert([
             'ID_EQUIPO' => $id, 'KM' => $km,
             'SENAL' => $senal ?? $cuando, 'LEIDO_EN' => $cuando,
@@ -93,6 +97,7 @@ class GpsLecturasTest extends MySqlTestCase
 
     public function test_el_comando_guarda_una_lectura_por_gps_y_borra_las_viejas(): void
     {
+        $this->necesitaTabla();
         Http::fake(['gps51.com/*' => Http::response([
             'status' => 0, 'isvalid' => 1, 'expire' => 1789827460851,
             'records' => [['callat' => 8.68, 'callon' => -64.86, 'speed' => 0, 'totaldistance' => 55302799,
@@ -114,6 +119,7 @@ class GpsLecturasTest extends MySqlTestCase
 
     public function test_un_gps_que_no_responde_se_reintenta_y_no_frena_a_los_demas(): void
     {
+        $this->necesitaTabla();
         $this->assertTrue(Equipo::where('LINK_GPS', 'like', '%gps51%')->exists());
         // GPS51 caído de verdad: ninguna respuesta útil. El comando termina, avisa y no guarda nada.
         Http::fake(['gps51.com/*' => Http::response('', 500)]);
@@ -122,25 +128,42 @@ class GpsLecturasTest extends MySqlTestCase
         $this->assertSame($antes, DB::table('gps_lecturas')->count());
     }
 
-    public function test_sin_la_tabla_no_hay_promedio_pero_tampoco_error(): void
+    /** Un QueryException como el que arma Laravel: su mensaje lleva la consulta (que nombra gps_lecturas). */
+    private function errorDeBase(string $estado, $codigo, string $motor): QueryException
     {
-        // Como si la base no tuviera gps_lecturas (código desplegado antes que la migración, o la
-        // base cambiada por una copia sin ella): el mapa y la ficha siguen, sin promedio.
-        $pdo = new \PDOException("Table 'cd.gps_lecturas' doesn't exist");
-        $pdo->errorInfo = ['42S02', 1146, "Table 'cd.gps_lecturas' doesn't exist"];
-        Cache::shouldReceive('get')->andReturn(0);
-        Cache::shouldReceive('remember')->andThrow(new QueryException('mysql', 'select * from gps_lecturas', [], $pdo));
-        $this->assertSame([], GpsLecturas::promedios([self::EQ]));
+        $pdo = new \PDOException($motor);
+        $pdo->errorInfo = [$estado, $codigo, $motor];
+
+        return new QueryException('mysql', 'select * from `gps_lecturas` where `LEIDO_EN` >= ?', [], $pdo);
     }
 
-    public function test_un_promedio_calculado_mientras_llegan_lecturas_no_se_queda(): void
+    public function test_sin_la_tabla_no_hay_promedio_pero_tampoco_error(): void
     {
-        // El mapa guardó el promedio con solo la lectura de las 7:00; llega la de las 16:00
-        // (guardar sube la versión) y el siguiente pedido ya lo calcula con las dos.
+        // gps_lecturas no existe (código desplegado antes que la migración, o la base cambiada por
+        // una copia sin ella): MySQL/MariaDB con el código como número o como texto, u otro motor
+        // que solo lo dice en su mensaje.
+        $this->assertTrue(GpsLecturas::faltaLaTabla($this->errorDeBase('42S02', 1146, "Table 'cd.gps_lecturas' doesn't exist")));
+        $this->assertTrue(GpsLecturas::faltaLaTabla($this->errorDeBase('42S02', '1146', "Table 'cd.gps_lecturas' doesn't exist")));
+        $this->assertTrue(GpsLecturas::faltaLaTabla($this->errorDeBase('HY000', 1, 'no such table: gps_lecturas')));
+
+        // Lo demás NO se esconde, aunque la consulta nombre gps_lecturas: otra tabla que falta (la
+        // de la caché, por ejemplo), un "no existe" de otra cosa o un error cualquiera.
+        $this->assertFalse(GpsLecturas::faltaLaTabla($this->errorDeBase('42S02', 1146, "Table 'cd.cache' doesn't exist")));
+        $this->assertFalse(GpsLecturas::faltaLaTabla($this->errorDeBase('42000', 1305, 'SAVEPOINT trans2 does not exist')));
+        $this->assertFalse(GpsLecturas::faltaLaTabla($this->errorDeBase('42S22', 1054, "Unknown column 'KM' in 'field list'")));
+        $this->assertFalse(GpsLecturas::faltaLaTabla($this->errorDeBase('40001', 1213, 'Deadlock found')));
+    }
+
+    public function test_el_promedio_guardado_se_rehace_a_los_5_minutos_con_las_lecturas_nuevas(): void
+    {
+        // El mapa guardó el promedio con solo la lectura de las 7:00; llega la de las 16:00 y, pasado
+        // el tiempo de la caché, el siguiente pedido ya lo calcula con las dos.
         $this->travelTo(Carbon::parse(now()->toDateString() . ' 16:05:00'));
         $this->lectura(now()->setTime(7, 0)->toDateTimeString(), 100);
+        Cache::forget('gps_promedios');
         $this->assertArrayNotHasKey(self::EQ, GpsLecturas::promedios([self::EQ]));
         GpsLecturas::guardar([self::EQ => ['ok' => true, 'km_total' => 190.0, 'ultima_senal' => now()->getTimestampMs()]], now()->setTime(16, 0));
+        $this->travel(301)->seconds();
         $this->assertSame(10.0, GpsLecturas::promedios([self::EQ])[self::EQ]['kmh']);
     }
 
