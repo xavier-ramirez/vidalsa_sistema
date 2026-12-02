@@ -7,6 +7,8 @@ use App\Services\Gps51Service;
 use App\Services\GpsLecturas;
 use Carbon\Carbon;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -25,7 +27,7 @@ class GpsLecturasTest extends MySqlTestCase
     {
         parent::setUp();
         if (!Schema::hasTable('gps_lecturas')) {
-            $this->markTestSkipped('Falta la migración 2026_12_02_090000_crear_gps_lecturas en esta base.');
+            $this->fail('Falta la tabla gps_lecturas en esta base: corre `php artisan migrate`.');
         }
     }
 
@@ -118,6 +120,28 @@ class GpsLecturasTest extends MySqlTestCase
         $antes = DB::table('gps_lecturas')->count();
         $this->artisan('gps:lecturas', ['--espera' => 0])->expectsOutputToContain('no respondieron')->assertSuccessful();
         $this->assertSame($antes, DB::table('gps_lecturas')->count());
+    }
+
+    public function test_sin_la_tabla_no_hay_promedio_pero_tampoco_error(): void
+    {
+        // Como si la base no tuviera gps_lecturas (código desplegado antes que la migración, o la
+        // base cambiada por una copia sin ella): el mapa y la ficha siguen, sin promedio.
+        $pdo = new \PDOException("Table 'cd.gps_lecturas' doesn't exist");
+        $pdo->errorInfo = ['42S02', 1146, "Table 'cd.gps_lecturas' doesn't exist"];
+        Cache::shouldReceive('get')->andReturn(0);
+        Cache::shouldReceive('remember')->andThrow(new QueryException('mysql', 'select * from gps_lecturas', [], $pdo));
+        $this->assertSame([], GpsLecturas::promedios([self::EQ]));
+    }
+
+    public function test_un_promedio_calculado_mientras_llegan_lecturas_no_se_queda(): void
+    {
+        // El mapa guardó el promedio con solo la lectura de las 7:00; llega la de las 16:00
+        // (guardar sube la versión) y el siguiente pedido ya lo calcula con las dos.
+        $this->travelTo(Carbon::parse(now()->toDateString() . ' 16:05:00'));
+        $this->lectura(now()->setTime(7, 0)->toDateTimeString(), 100);
+        $this->assertArrayNotHasKey(self::EQ, GpsLecturas::promedios([self::EQ]));
+        GpsLecturas::guardar([self::EQ => ['ok' => true, 'km_total' => 190.0, 'ultima_senal' => now()->getTimestampMs()]], now()->setTime(16, 0));
+        $this->assertSame(10.0, GpsLecturas::promedios([self::EQ])[self::EQ]['kmh']);
     }
 
     public function test_el_programador_lo_lanza_4_veces_de_7_a_16(): void

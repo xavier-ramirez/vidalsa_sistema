@@ -3,9 +3,9 @@
 namespace App\Services;
 
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Velocidad promedio de los equipos con GPS (pedido del cliente, 02-12-2026).
@@ -38,8 +38,8 @@ class GpsLecturas
     /** Días hacia atrás en que se busca el último día con promedio. */
     private const DIAS_BUSQUEDA = 7;
 
-    /** Marca (para siempre) de que la tabla ya existe: ver hayTabla(). */
-    private const CLAVE_HAY_TABLA = 'gps_lecturas_hay_tabla';
+    /** Versión del promedio guardado: sube con cada tanda de lecturas nuevas (ver claveCache()). */
+    private const CLAVE_VERSION = 'gps_promedios_version';
 
     /** Guarda una lectura por equipo: [ID_EQUIPO => posición normalizada de Gps51Service]. */
     public static function guardar(array $posiciones, ?Carbon $ahora = null): int
@@ -59,27 +59,24 @@ class GpsLecturas
         }
         if ($filas) {
             DB::table('gps_lecturas')->insert($filas);
-            // Lecturas nuevas: el promedio guardado ya no vale. Tras CADA tanda, no solo al final,
-            // por si el mapa lo rehízo a medio camino o el comando se corta antes de terminar.
-            Cache::forget(self::claveCache());
+            self::nuevaVersion();
         }
 
         return count($filas);
     }
 
-    /** Borra las lecturas de más de DIAS días y el promedio guardado (hay lecturas nuevas). */
+    /** Borra las lecturas de más de DIAS días. */
     public static function limpiar(?Carbon $ahora = null): int
     {
-        Cache::forget(self::claveCache());
-
         return DB::table('gps_lecturas')->where('LEIDO_EN', '<', ($ahora ?: now())->copy()->subDays(self::DIAS))->delete();
     }
 
     /**
      * El promedio del último día que lo tenga (hoy, si ya hay dos lecturas con MIN_HORAS entre
-     * ellas), por equipo. Los equipos sin promedio no salen. Sin $ahora sale de la caché, que dura
-     * hasta la siguiente lectura (gps:lecturas la borra): el mapa lo pide en cada refresco y solo
-     * cambia 4 veces al día.
+     * ellas), por equipo. Los equipos sin promedio no salen. Sin $ahora sale de la caché (ver
+     * claveCache()): el mapa lo pide en cada refresco y solo cambia 4 veces al día. Sin la tabla
+     * (el código llegó antes que la migración, o la base se cambió por una copia sin ella) no hay
+     * promedio, pero tampoco un error: el mapa y la ficha siguen funcionando.
      *
      * @param  int[]  $ids
      * @return array<int, array{kmh: float, km: float, dia: string, desde: string, hasta: string, sin_senal_desde: ?string}>
@@ -87,38 +84,38 @@ class GpsLecturas
     public static function promedios(array $ids, ?Carbon $ahora = null): array
     {
         $ids = array_values(array_unique(array_map('intval', array_filter($ids))));
-        if (!$ids || !self::hayTabla()) {
+        if (!$ids) {
             return [];
         }
-        $todos = $ahora
-            ? self::calcular($ahora)
-            : Cache::remember(self::claveCache(), 3 * 3600, fn () => self::calcular(now()));
+        try {
+            $todos = $ahora
+                ? self::calcular($ahora)
+                : Cache::remember(self::claveCache(), 3 * 3600, fn () => self::calcular(now()));
+        } catch (QueryException $e) {
+            if (($e->errorInfo[0] ?? null) === '42S02' || ($e->errorInfo[1] ?? null) === 1146) {   // la tabla no existe
+                return [];
+            }
+            throw $e;
+        }
 
         return array_intersect_key($todos, array_flip($ids));
     }
 
     /**
-     * ¿Existe ya la tabla? Si el código llega al servidor antes que la migración, sin promedio (no un
-     * error). Solo se guarda el SÍ: un "no" se vuelve a mirar, así que al crear la tabla aparece sin
-     * reiniciar nada.
+     * Con la fecha ("hoy"/"ayer" cambian a medianoche) y la VERSIÓN, que sube con cada tanda de
+     * lecturas. No se borra la clave: si el mapa estaba calculando mientras llegaban lecturas, su
+     * resultado viejo se guardaría DESPUÉS del borrado y quedaría horas. Con la versión, ese
+     * resultado cae en la clave de antes, que ya nadie lee.
      */
-    private static function hayTabla(): bool
-    {
-        if (Cache::get(self::CLAVE_HAY_TABLA)) {
-            return true;
-        }
-        if (!Schema::hasTable('gps_lecturas')) {
-            return false;
-        }
-        Cache::forever(self::CLAVE_HAY_TABLA, true);
-
-        return true;
-    }
-
-    /** La del día: "hoy"/"ayer" cambian al pasar la medianoche. */
     private static function claveCache(): string
     {
-        return 'gps_promedios_' . now()->toDateString();
+        return 'gps_promedios_' . now()->toDateString() . '_v' . (int) Cache::get(self::CLAVE_VERSION, 0);
+    }
+
+    /** Lecturas nuevas: el promedio guardado deja de valer. Solo escribe gps:lecturas (una a la vez). */
+    private static function nuevaVersion(): void
+    {
+        Cache::forever(self::CLAVE_VERSION, (int) Cache::get(self::CLAVE_VERSION, 0) + 1);
     }
 
     /** El promedio de TODOS los equipos con lecturas (ver promedios()). */
