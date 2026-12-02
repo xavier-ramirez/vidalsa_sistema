@@ -35,8 +35,6 @@ function ponerModoFormulario(form, frente) {
     if (title) title.innerText = frente ? "Edición de Frente de Trabajo" : "Registro de Frente de Trabajo";
     const btnText = document.getElementById("submitBtnText");
     if (btnText) btnText.innerText = frente ? "Guardar" : "Registrar";
-    const btnIcon = document.getElementById("submitBtnIcon");
-    if (btnIcon) btnIcon.innerText = frente ? "save" : "add_circle";
 
     // Opciones del menú ⋮ que actúan sobre el frente cargado: solo con uno, y apuntando a ESE.
     ["btnEliminarFrente", "btnQuitarConfirmacion"].forEach(function (idBoton) {

@@ -272,7 +272,6 @@
                 </button>
 
                 <button type="submit" class="btn-primary-maquinaria btn-compacto">
-                    <i class="material-icons" id="submitBtnIcon">{{ (isset($frente) && $frente->exists) ? 'save' : 'add_circle' }}</i>
                     <span id="submitBtnText">{{ (isset($frente) && $frente->exists) ? 'Guardar' : 'Registrar' }}</span>
                 </button>
             </div>
