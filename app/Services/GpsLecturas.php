@@ -1,0 +1,150 @@
+<?php
+
+namespace App\Services;
+
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Velocidad promedio de los equipos con GPS (pedido del cliente, 02-12-2026).
+ *
+ * GPS51 no la da por el enlace compartido (su historial pide la cuenta de la empresa), así que la
+ * saca el sistema: el servidor lee el kilometraje de cada GPS a las HORAS de abajo (gps:lecturas,
+ * routes/console.php) y el promedio del día es
+ *
+ *     km recorridos entre la primera y la última lectura del día ÷ horas entre esas dos lecturas.
+ *
+ * Es el promedio de la JORNADA, paradas incluidas: un equipo que estuvo parado da 0 km/h, también
+ * si su GPS se durmió (con el motor apagado muchos dejan de reportar, y su kilometraje sigue siendo
+ * el bueno). Si la última lectura del día trae una señal de más de SENAL_MAX_HORAS, se avisa
+ * ("GPS sin señal desde…"): puede ser un equipo parado o un GPS que no está reportando.
+ */
+class GpsLecturas
+{
+    /** Horas (de Venezuela) a las que el servidor lee los GPS: 4 veces entre las 7 a.m. y las 4 p.m. */
+    public const HORAS = [7, 10, 13, 16];
+
+    /** Lecturas que se guardan, en días. */
+    public const DIAS = 30;
+
+    /** Señal más vieja que esto en la última lectura del día = se avisa "sin señal desde…". */
+    public const SENAL_MAX_HORAS = 6;
+
+    /** Lo mínimo entre la primera y la última lectura del día para dar un promedio. */
+    public const MIN_HORAS = 2;
+
+    /** Días hacia atrás en que se busca el último día con promedio. */
+    private const DIAS_BUSQUEDA = 7;
+
+    /** ¿Existe ya la tabla? Si el código llega al servidor antes que la migración, sin promedio (no un error). */
+    private static ?bool $hayTabla = null;
+
+    /** Guarda una lectura por equipo: [ID_EQUIPO => posición normalizada de Gps51Service]. */
+    public static function guardar(array $posiciones, ?Carbon $ahora = null): int
+    {
+        $ahora = $ahora ?: now();
+        $filas = [];
+        foreach ($posiciones as $id => $p) {
+            if (empty($p['ok']) || !isset($p['km_total']) || $p['km_total'] <= 0) {
+                continue;
+            }
+            $filas[] = [
+                'ID_EQUIPO' => (int) $id,
+                'KM'        => $p['km_total'],
+                'SENAL'     => !empty($p['ultima_senal']) ? Carbon::createFromTimestampMs($p['ultima_senal'])->setTimezone(config('app.timezone')) : null,
+                'LEIDO_EN'  => $ahora,
+            ];
+        }
+        if ($filas) {
+            DB::table('gps_lecturas')->insert($filas);
+        }
+
+        return count($filas);
+    }
+
+    /** Borra las lecturas de más de DIAS días y el promedio guardado (hay lecturas nuevas). */
+    public static function limpiar(?Carbon $ahora = null): int
+    {
+        Cache::forget(self::claveCache());
+
+        return DB::table('gps_lecturas')->where('LEIDO_EN', '<', ($ahora ?: now())->copy()->subDays(self::DIAS))->delete();
+    }
+
+    /**
+     * El promedio del último día que lo tenga (hoy, si ya hay dos lecturas con MIN_HORAS entre
+     * ellas), por equipo. Los equipos sin promedio no salen. Sin $ahora sale de la caché, que dura
+     * hasta la siguiente lectura (gps:lecturas la borra): el mapa lo pide en cada refresco y solo
+     * cambia 4 veces al día.
+     *
+     * @param  int[]  $ids
+     * @return array<int, array{kmh: float, km: float, dia: string, desde: string, hasta: string, sin_senal_desde: ?string}>
+     */
+    public static function promedios(array $ids, ?Carbon $ahora = null): array
+    {
+        $ids = array_values(array_unique(array_map('intval', array_filter($ids))));
+        if (!$ids || !(self::$hayTabla ??= Schema::hasTable('gps_lecturas'))) {
+            return [];
+        }
+        $todos = $ahora
+            ? self::calcular($ahora)
+            : Cache::remember(self::claveCache(), 3 * 3600, fn () => self::calcular(now()));
+
+        return array_intersect_key($todos, array_flip($ids));
+    }
+
+    /** La del día: "hoy"/"ayer" cambian al pasar la medianoche. */
+    private static function claveCache(): string
+    {
+        return 'gps_promedios_' . now()->toDateString();
+    }
+
+    /** El promedio de TODOS los equipos con lecturas (ver promedios()). */
+    private static function calcular(Carbon $ahora): array
+    {
+        $filas = DB::table('gps_lecturas')
+            ->where('LEIDO_EN', '>=', $ahora->copy()->startOfDay()->subDays(self::DIAS_BUSQUEDA))
+            ->where('LEIDO_EN', '<=', $ahora)
+            ->orderBy('LEIDO_EN')
+            ->get(['ID_EQUIPO', 'KM', 'SENAL', 'LEIDO_EN']);
+
+        // equipo → día → lecturas, en orden. El día sale del texto de la fecha (sin Carbon por fila).
+        $porDia = [];
+        foreach ($filas as $f) {
+            $porDia[(int) $f->ID_EQUIPO][substr($f->LEIDO_EN, 0, 10)][] = $f;
+        }
+
+        $hoy = $ahora->toDateString();
+        $ayer = $ahora->copy()->subDay()->toDateString();
+        $out = [];
+        foreach ($porDia as $id => $dias) {
+            krsort($dias);   // del más reciente al más viejo
+            foreach ($dias as $dia => $lecturas) {
+                $a = $lecturas[0];
+                $b = $lecturas[count($lecturas) - 1];
+                $t0 = Carbon::parse($a->LEIDO_EN);
+                $t1 = Carbon::parse($b->LEIDO_EN);
+                $horas = $t0->diffInSeconds($t1) / 3600;
+                $km = (float) $b->KM - (float) $a->KM;
+                // El kilometraje no baja: si baja, el GPS se reinició o se cambió y ese día no sirve.
+                if ($horas < self::MIN_HORAS || $km < 0) {
+                    continue;
+                }
+                $senal = $b->SENAL ? Carbon::parse($b->SENAL) : null;
+                $out[$id] = [
+                    'kmh'   => round($km / $horas, 1),
+                    'km'    => round($km, 1),
+                    'dia'   => $dia === $hoy ? 'hoy' : ($dia === $ayer ? 'ayer' : Carbon::parse($dia)->format('d/m')),
+                    'desde' => $t0->format('G:i'),
+                    'hasta' => $t1->format('G:i'),
+                    'sin_senal_desde' => $senal && $senal->lt($t1->copy()->subHours(self::SENAL_MAX_HORAS))
+                        ? $senal->format('d/m G:i') : null,
+                ];
+                break;
+            }
+        }
+
+        return $out;
+    }
+}

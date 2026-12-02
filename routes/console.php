@@ -70,6 +70,15 @@ Schedule::command('fotos:preparar')
     ->withoutOverlapping(60)
     ->runInBackground();
 
+// GPS: el kilometraje de cada equipo 4 veces al día, de 7 a.m. a 4 p.m. (GpsLecturas::HORAS,
+// hora de Venezuela). De ahí sale la velocidad promedio de la ficha del GPS (pedido del cliente,
+// 02-12-2026). Solo en el servidor: GPS51 aguanta pocas consultas y la base del PC no la ve nadie.
+Schedule::command('gps:lecturas')
+    ->cron('0 ' . implode(',', \App\Services\GpsLecturas::HORAS) . ' * * *')
+    ->when(fn () => EnlacesDocumentos::esBaseDelServidor()[0])
+    ->withoutOverlapping(30)
+    ->runInBackground();
+
 // Carga masiva: lo que quedó en la fila sin leer (ver ColaCargaMasiva). Normalmente lo lee
 // el lector que arranca tras cada subida; esto es el respaldo si aquel no terminó.
 Schedule::command('docs:carga-masiva-pendientes')

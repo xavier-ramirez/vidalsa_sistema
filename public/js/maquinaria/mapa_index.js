@@ -3466,7 +3466,8 @@
             return window.GpsFicha.html({
                 tipo: e.tipo, modelo: e.modelo, marca: e.marca, ident: eqIdent(e), identPor: e.ident_por,
                 chasis: e.serial_chasis,
-                color: eqColor(e), frente: e.frente ? e.frente.nombre : null, gps: e.gps
+                color: eqColor(e), frente: e.frente ? e.frente.nombre : null, gps: e.gps,
+                promedio: e.promedio
             }, {
                 dudosa: eqDudosa(e),
                 sinRespuesta: !!e._sinRespuesta,

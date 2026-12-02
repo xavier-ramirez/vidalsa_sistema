@@ -527,8 +527,9 @@ MODAL GPS TRACKER — Rastreo Satelital en Vivo
     #gpsTrackerModal .mapa-eq-frente { padding-right: 0; border-bottom-color: #bbf7d0; }
     .gps-vence { margin: 0; font-size: 11px; font-weight: 600; color: #475569; text-align: center; }
 
-    /* Los seis datos van como en /mapa: Velocidad, Voltaje y Kilometraje en una fila y, a todo el
-       ancho, Motor, Combustible y Última señal (pedido del cliente, 06-10-2026). Es la rejilla de
+    /* Los datos van como en /mapa: Velocidad, Voltaje y Kilometraje en una fila y, a todo el
+       ancho, Velocidad promedio, Motor, Combustible y Última señal (pedido del cliente, 06-10-2026 y
+       02-12-2026). Es la rejilla de
        la propia ficha, sin regla aquí. */
     /* Letra más grande en el modal (pedido del cliente, 01-10-2026): los rótulos y los datos
        chicos de la ficha (9,5-11,5 px) costaban de leer. Solo aquí, que hay sitio; la tarjeta
@@ -769,7 +770,7 @@ if (!window._gpsModalScriptLoaded) {
             ficha.innerHTML = window.GpsFicha.html({
                 tipo: eq.tipo, modelo: eq.modelo, marca: eq.marca,
                 ident: eq.ident, identPor: eq.ident_por, chasis: eq.serial_chasis,
-                frente: eq.frente, color: '#10b981', gps: g
+                frente: eq.frente, color: '#10b981', gps: g, promedio: eq.promedio
             }, {
                 dudosa: !!g.fuera_de_venezuela,
                 // La dirección se pide aparte (tarda ~2 s): la ficha reserva su hueco y

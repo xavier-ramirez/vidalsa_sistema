@@ -161,6 +161,7 @@
             // tercer sitio que la use no se lleve un TypeError en g.lat.
             if (!g || !g.ok || g.lat == null || g.lng == null) return '';
             var comb = g.combustible || {};
+            var p = eq.promedio;   // GpsLecturas::promedios(); null = todavía sin dos lecturas
             // El color va DENTRO de un atributo style, donde escapeHtml no protege: se acepta solo
             // si es un color de los que arma el sistema (#rgb / #rrggbb). Cualquier otra cosa, al gris.
             var color = /^#[0-9a-fA-F]{3,8}$/.test(String(eq.color || '')) ? eq.color : '#94a3b8';
@@ -223,12 +224,20 @@
                     '<span>El GPS la reporta FUERA de Venezuela: no es donde está el equipo. Hay que revisar ese GPS.</span></div>' : '') +
                 '<div class="mapa-eq-grid">' +
                     // Arriba, los tres datos cortos en una fila; debajo, a TODO el ancho, los que
-                    // llevan detalle (Motor, Combustible, Última señal): así el valor y su detalle
+                    // llevan detalle (Velocidad promedio, Motor, Combustible, Última señal): así el valor y su detalle
                     // caben en un renglón y cada celda queda en dos, rótulo y dato (pedido del
                     // cliente, 06-10-2026; en media fila llegaban a tres o cuatro).
                     celda('Velocidad', num(g.velocidad) + ' km/h') +
                     celda('Voltaje', hay(g.voltaje) ? num(g.voltaje, 1) + ' V' : '—') +
                     celda('Kilometraje', num(g.km_total) + ' km') +
+                    // Velocidad promedio de la jornada (pedido del cliente, 02-12-2026): la calcula
+                    // el servidor con el kilometraje que lee 4 veces al día (GpsLecturas). Al lado,
+                    // de qué día y tramo es (hoy, ayer o la fecha) y cuánto recorrió; si el GPS no
+                    // reportaba, desde cuándo. Sin lecturas en la última semana, "—".
+                    celda('Velocidad promedio', p ? num(p.kmh, 1) + ' km/h' : '—',
+                          p ? [p.dia + ' de ' + p.desde + ' a ' + p.hasta, num(p.km, 1) + ' km recorridos',
+                               p.sin_senal_desde ? 'GPS sin señal desde ' + p.sin_senal_desde : '']
+                            : 'sin lecturas recientes', true) +
                     // "Apagado  desde hace 1 día 11 h": antes salía "1d11h42m" suelto, sin decir qué era.
                     celda('Motor', hay(g.acc) ? (g.acc ? 'Encendido' : 'Apagado') : '—',
                           hay(g.acc) && motorDesde ? 'desde hace ' + motorDesde : '', true) +

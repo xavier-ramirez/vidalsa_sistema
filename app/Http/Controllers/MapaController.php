@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Equipo;
 use App\Models\FrenteTrabajo;
 use App\Services\Gps51Service;
+use App\Services\GpsLecturas;
 use Illuminate\Http\Request;
 
 /**
@@ -59,8 +60,11 @@ class MapaController extends Controller
         [$posiciones, $noFrescos] = Gps51Service::frescasOUltimas($authcodes);
         $noFrescos = array_flip($noFrescos);
 
+        // Velocidad promedio (GpsLecturas: de las lecturas que el servidor toma 4 veces al día).
+        $promedios = GpsLecturas::promedios($equipos->pluck('ID_EQUIPO')->all());
+
         $pendientes = [];
-        $items = $equipos->map(function ($e) use ($authcodes, $posiciones, $noFrescos, &$pendientes) {
+        $items = $equipos->map(function ($e) use ($authcodes, $posiciones, $noFrescos, $promedios, &$pendientes) {
             $authcode = $authcodes[$e->ID_EQUIPO];
             $gps = $authcode ? ($posiciones[$authcode] ?? null) : null;
             if ($authcode && isset($noFrescos[$authcode])) {
@@ -84,6 +88,7 @@ class MapaController extends Controller
                     ? ['id' => $e->frenteActual->ID_FRENTE, 'nombre' => $e->frenteActual->NOMBRE_FRENTE]
                     : null,
                 'gps'           => $gps,   // ver Gps51Service::normalizar() y `vieja`; null = sin ninguna en el último día
+                'promedio'      => $promedios[$e->ID_EQUIPO] ?? null,   // ver GpsLecturas::promedios()
             ];
         })->values();
 
@@ -174,6 +179,7 @@ class MapaController extends Controller
                 // cliente, 06-10-2026): en campo el serial de chasis es lo que se coteja.
                 'serial_chasis' => $equipo->SERIAL_CHASIS,
                 'frente'        => optional($equipo->frenteActual)->NOMBRE_FRENTE,
+                'promedio'      => GpsLecturas::promedios([$equipo->ID_EQUIPO])[$equipo->ID_EQUIPO] ?? null,
             ],
             'gps'   => $authcode ? (Gps51Service::posiciones([$authcode])[$authcode] ?? null)
                      : ($esGps51 ? ['ok' => false, 'motivo' => 'enlace_invalido'] : null),
