@@ -48,12 +48,12 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
-     * Quien recibe y el transporte de una salida: del almacen GENERAL son obligatorios
+     * Quien recibe (el Solicitante) y el transporte de una salida: del almacen GENERAL son obligatorios
      * (AlmacenController::errorMovilizacionIncompleta). Lo suman las pruebas que despachan
      * desde un almacen general y no prueban eso.
      */
     protected const MOVILIZACION = [
-        'recibido_por'        => 'PERSONA DE PRUEBA',
+        'solicitante'         => 'PERSONA DE PRUEBA',
         'cargo_recibe'        => 'SUPERVISOR',
         'transporte_chofer'   => 'CHOFER DE PRUEBA',
         'transporte_cedula'   => '12345678',

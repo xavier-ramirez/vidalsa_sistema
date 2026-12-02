@@ -1,6 +1,6 @@
 {{-- ────────────────────────────────────────────────────────────────
      Campos de la NOTA DE ENTREGA de una salida: Proyecto, Almacén destino,
-     Fecha, RQ N°, Solicitante, Departamento, Observaciones, Recibido por/Cargo y
+     Fecha, RQ N°, Departamento, Solicitante (quien recibe)/Cargo, Observaciones y
      Chofer/Vehículo.
      Un solo formulario para las dos pantallas que despachan con nota:
        · /admin/almacen → modal "Registrar salida" (index.blade.php)
@@ -14,17 +14,16 @@
      Layout inspirado en el Excel VID-FO-GEN-019, optimizado para ocupar menos
      alto vertical:
        PROYECTO                                          (full)
-       FECHA DE ENTREGA | RQ N° | Solicitante            (3 columnas)
-       DEPARTAMENTO                                      (full)
+       FECHA DE ENTREGA | RQ N° | DEPARTAMENTO           (3 columnas)
+       SOLICITANTE (quien recibe) | CARGO                (2 columnas)
        OBSERVACIONES                                     (full)
-       RECIBIDO POR | CARGO                              (2 columnas)
        CHOFER | CÉDULA  y  VEHÍCULO | PLACA              (2 columnas; se ocultan en
                                                           consumo interno, ver abajo)
      Entre la 1ª y la 2ª fila se intercala ALMACÉN DESTINO, que solo aparece cuando
      hace falta (ver su bloque): no es parte de la hoja del Excel, sino de la
      decisión de a dónde va el material.
      RQ N° se oculta cuando el almacén de origen emite la nota en formato
-     HORIZONTAL (esa hoja no lo imprime): la fila queda en FECHA | Solicitante.
+     HORIZONTAL (esa hoja no lo imprime): la fila queda en FECHA | DEPARTAMENTO.
      Lo hace almSalidaAplicarFormatoNota()
      (almacen_salida_nota.js) al abrir el modal, que es el único sitio que conoce esa
      diferencia. --}}
@@ -105,7 +104,7 @@
         </div>
     </div>
 
-    {{-- FECHA DE ENTREGA | RQ N° | Solicitante (3 columnas en una sola fila — como en el Excel) --}}
+    {{-- FECHA DE ENTREGA | RQ N° | DEPARTAMENTO (3 columnas en una sola fila) --}}
     <div id="almSalidaGridDatos" class="alm-modal-grid alm-modal-grid-3" style="display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:10px;margin-bottom:10px;">
         <div>
             <label class="alm-nota-label" for="almSalidaFecha">Fecha de entrega</label>
@@ -124,45 +123,39 @@
             <input type="text" id="almSalidaRq" class="alm-nota-input" maxlength="100" placeholder="Ej: RQ-001" autocomplete="off">
         </div>
         <div>
-            <label class="alm-nota-label" for="almSalidaSolicitante">Solicitante</label>
-            <input type="text" id="almSalidaSolicitante" class="alm-nota-input" maxlength="200" placeholder="Nombre y apellido" autocomplete="off">
+            <label class="alm-nota-label" for="almSalidaDepartamento">Departamento</label>
+            {{-- list: sugiere los departamentos que ESTE usuario ya usó (ver
+                 almDeptoRecordar). autocomplete="off" sigue puesto para que el
+                 navegador no meta además su propio historial. --}}
+            <input type="text" id="almSalidaDepartamento" class="alm-nota-input" maxlength="150"
+                   placeholder="Ej: Mantenimiento" autocomplete="off" list="almSalidaDeptoLista">
+            <datalist id="almSalidaDeptoLista"></datalist>
         </div>
     </div>
 
-    {{-- DEPARTAMENTO (full width) --}}
-    <div style="margin-bottom:10px;">
-        <label class="alm-nota-label" for="almSalidaDepartamento">Departamento</label>
-        {{-- list: sugiere los departamentos que ESTE usuario ya usó (ver
-             almDeptoRecordar). autocomplete="off" sigue puesto para que el
-             navegador no meta además su propio historial. --}}
-        <input type="text" id="almSalidaDepartamento" class="alm-nota-input" maxlength="150"
-               placeholder="Ej: Mantenimiento" autocomplete="off" list="almSalidaDeptoLista">
-        <datalist id="almSalidaDeptoLista"></datalist>
-    </div>
-
-    {{-- OBSERVACIONES (full width), debajo de Departamento (pedido del cliente, 23-11-2026) —
-         campo libre de la Nota de Entrega (mapea a MOTIVO en BD). Se envía siempre en el
-         flujo unificado: tanto en SALIDA pura (consumo) como en SALIDA vía traspaso a otro
-         proyecto. --}}
-    <div style="margin-bottom:10px;">
-        <label class="alm-nota-label" for="almSalidaMotivo">Observaciones</label>
-        <input type="text" id="almSalidaMotivo" class="alm-nota-input" maxlength="200" placeholder="Ej: entrega parcial, urgente, etc." autocomplete="off">
-    </div>
-
-    {{-- RECIBIDO POR | CARGO — quien se lleva el material. Sale impreso en la columna
-         RECIBIDO POR de la nota (antes se escribía a mano). Vacío = a mano, salvo cuando
-         despacha el almacén GENERAL: ahí estos dos y el transporte son obligatorios y llevan
-         asterisco (almSalidaSyncObligatorios, almacen_salida_nota.js; el servidor lo vuelve a
-         mirar en AlmacenController::errorMovilizacionIncompleta). --}}
-    <div class="alm-modal-grid alm-modal-grid-2" style="display:grid;grid-template-columns:1.6fr 1fr;gap:10px;">
+    {{-- SOLICITANTE | CARGO — quien pide el material es quien lo recibe: un solo nombre, que
+         sale en SOLICITANTE y en la firma RECIBIDO POR de la nota (almacen_salida_nota.js lo
+         manda también como recibido_por). Vacío = a mano, salvo cuando despacha el almacén
+         GENERAL: ahí estos dos y el transporte son obligatorios y llevan asterisco
+         (almSalidaSyncObligatorios; el servidor lo vuelve a mirar en
+         AlmacenController::errorMovilizacionIncompleta). --}}
+    <div class="alm-modal-grid alm-modal-grid-2" style="display:grid;grid-template-columns:1.6fr 1fr;gap:10px;margin-bottom:10px;">
         <div>
-            <label class="alm-nota-label" for="almSalidaRecibidoPor">Recibido por<span class="alm-req" hidden> *</span></label>
-            <input type="text" id="almSalidaRecibidoPor" class="alm-nota-input" maxlength="150" placeholder="Nombre y apellido" autocomplete="off">
+            <label class="alm-nota-label" for="almSalidaSolicitante">Solicitante (quien recibe)<span class="alm-req" hidden> *</span></label>
+            <input type="text" id="almSalidaSolicitante" class="alm-nota-input" maxlength="150" placeholder="Nombre y apellido" autocomplete="off">
         </div>
         <div>
             <label class="alm-nota-label" for="almSalidaCargoRecibe">Cargo<span class="alm-req" hidden> *</span></label>
             <input type="text" id="almSalidaCargoRecibe" class="alm-nota-input" maxlength="100" placeholder="Ej: Supervisor de obra" autocomplete="off">
         </div>
+    </div>
+
+    {{-- OBSERVACIONES (full width) — campo libre de la Nota de Entrega (mapea a MOTIVO en
+         BD). Se envía siempre en el flujo unificado: tanto en SALIDA pura (consumo) como en
+         SALIDA vía traspaso a otro proyecto. --}}
+    <div>
+        <label class="alm-nota-label" for="almSalidaMotivo">Observaciones</label>
+        <input type="text" id="almSalidaMotivo" class="alm-nota-input" maxlength="200" placeholder="Ej: entrega parcial, urgente, etc." autocomplete="off">
     </div>
 
     {{-- TRANSPORTE (primero el chofer, luego el vehículo) — lo imprime el bloque "Datos del

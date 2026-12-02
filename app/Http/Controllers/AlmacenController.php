@@ -2781,7 +2781,8 @@ class AlmacenController extends Controller
             'solicitante'     => 'nullable|string|max:200',
             'departamento'    => 'nullable|string|max:150',
             'motivo'          => 'nullable|string|max:200',
-            // RECIBIDO POR de la nota: quien se lleva el material (antes, a mano).
+            // RECIBIDO POR de la nota: quien se lleva el material. El formulario manda aquí el
+            // Solicitante (quien pide es quien recibe, almacen_salida_nota.js).
             'recibido_por'    => 'nullable|string|max:150',
             'cargo_recibe'    => 'nullable|string|max:100',
             // Nº apartado para este dispositivo: la salida se hizo sin internet (NotasReservadas).
@@ -2935,7 +2936,7 @@ class AlmacenController extends Controller
 
     /** Datos que exige errorMovilizacionIncompleta, [campo del payload => cómo se nombra]. */
     private const DATOS_MOVILIZACION = [
-        'recibido_por'        => 'Recibido por',
+        'solicitante'         => 'Solicitante',
         'cargo_recibe'        => 'Cargo',
         'transporte_chofer'   => 'Chofer',
         'transporte_cedula'   => 'Cédula del chofer',

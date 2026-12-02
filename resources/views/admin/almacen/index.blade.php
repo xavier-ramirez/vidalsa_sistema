@@ -1319,7 +1319,7 @@
      elegido en "Proyecto destino" — ambos casos generan Nota de Entrega NE-YYYY-NNNN. ── --}}
 <div id="almSalidaModal" class="alm-modal-overlay">
     {{-- max-width 660px — el cliente pidió agrandarlo un poco (venía de 600).
-         El layout de 2-3 columnas (Proyecto/Contrato, Fecha/RQ/Solic) sigue
+         El layout de 2-3 columnas (Fecha/RQ/Departamento, Solicitante/Cargo) sigue
          acomodando bien — los inputs heredan width:100% del .alm-nota-input. --}}
     <div class="alm-modal alm-modal-wide" style="max-width:660px;">
         <div class="alm-modal-head">

@@ -153,10 +153,13 @@ class NotaEntregaRecibidoTest extends MySqlTestCase
             'lineas' => [['id_producto' => $p->ID_PRODUCTO, 'cantidad' => 1]],
         ] + $extra);
 
-        $pedir(['recibido_por' => 'Ana Ruiz', 'transporte_chofer' => 'EDUARDO ORTIZ', 'transporte_vehiculo' => '  '])
+        // Quien recibe es el Solicitante (el formulario lo manda en los dos campos).
+        $pedir(['solicitante' => 'Ana Ruiz', 'recibido_por' => 'Ana Ruiz', 'transporte_chofer' => 'EDUARDO ORTIZ', 'transporte_vehiculo' => '  '])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['cargo_recibe', 'transporte_cedula', 'transporte_vehiculo', 'transporte_placa'])
-            ->assertJsonMissingValidationErrors(['recibido_por', 'transporte_chofer']);
+            ->assertJsonMissingValidationErrors(['solicitante', 'transporte_chofer']);
+        $pedir(['cargo_recibe' => 'Almacenista'] + array_diff_key(self::MOVILIZACION, ['solicitante' => 1]))
+            ->assertStatus(422)->assertJsonValidationErrors(['solicitante']);
         $this->assertSame(0, MovimientoInventario::where('ID_ALMACEN', $alm->ID_ALMACEN)->where('TIPO', 'SALIDA')->count(), 'No registra nada.');
 
         $pedir(self::MOVILIZACION)->assertSuccessful();

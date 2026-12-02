@@ -383,12 +383,12 @@
     }
 
     // ── Del almacén GENERAL: quién recibe y el transporte, obligatorios ──
-    // Lo que se moviliza desde el almacén general sale con Recibido por, Cargo, Chofer, Cédula,
-    // Vehículo y Placa (pedido del cliente, 30-11-2026). No en consumo interno: ahí el material
+    // Lo que se moviliza desde el almacén general sale con Solicitante (quien recibe), Cargo,
+    // Chofer, Cédula, Vehículo y Placa (pedido del cliente, 30-11-2026). No en consumo interno: ahí el material
     // no viaja y el transporte ni se ve. Misma regla que el servidor
     // (AlmacenController::errorMovilizacionIncompleta). ÚNICA lista de esos campos.
     var ALM_MOVILIZACION = [
-        { id: 'almSalidaRecibidoPor', nombre: 'Recibido por' },
+        { id: 'almSalidaSolicitante', nombre: 'Solicitante' },
         { id: 'almSalidaCargoRecibe', nombre: 'Cargo' },
         { id: 'almSalidaChofer',      nombre: 'Chofer' },
         { id: 'almSalidaCedula',      nombre: 'Cédula del chofer' },
@@ -537,7 +537,7 @@
             almSalidaAplicarFormatoNota(ID_ORIGEN);
             // Limpiar campos de Nota de Entrega y poner FECHA = hoy por default.
             ['almSalidaRq', 'almSalidaSolicitante', 'almSalidaDepartamento', 'almSalidaMotivo',
-             'almSalidaRecibidoPor', 'almSalidaCargoRecibe'].forEach(function (id) { var e = el(id); if (e) e.value = ''; });
+             'almSalidaCargoRecibe'].forEach(function (id) { var e = el(id); if (e) e.value = ''; });
             if (opts && opts.motivo) { var mo = el('almSalidaMotivo'); if (mo) mo.value = opts.motivo; }
             ALM_LOG_CAMPOS.forEach(function (c) { var e = el(c.id); if (e) e.value = ''; });
             ALM_MOVILIZACION.forEach(function (c) { almSalidaInputError(c.id, ''); });
@@ -608,10 +608,11 @@
             var contr  = ((CFG.frenteContratos || {})[idFrenteDest] || [])[0];
             if (contr) d.numero_contrato = contr;
             var rqN    = v('almSalidaRq');            if (rqN)    d.numero_rq = rqN;
-            var solic  = v('almSalidaSolicitante');   if (solic)  d.solicitante = solic;
+            // Quien solicita es quien recibe: el mismo nombre va a SOLICITANTE y a la firma
+            // RECIBIDO POR de la nota (también la que se imprime sin internet).
+            var solic  = v('almSalidaSolicitante');   if (solic)  { d.solicitante = solic; d.recibido_por = solic; }
             var depto  = v('almSalidaDepartamento');  if (depto)  d.departamento = depto;
             var motivo = v('almSalidaMotivo');        if (motivo) d.motivo = motivo;
-            var recibe = v('almSalidaRecibidoPor');   if (recibe) d.recibido_por = recibe;
             var cargoR = v('almSalidaCargoRecibe');   if (cargoR) d.cargo_recibe = cargoR;
             // El transporte solo viaja si el bloque está a la vista (no en consumo interno).
             var wrapTr = el('almSalidaTransporteWrap');
