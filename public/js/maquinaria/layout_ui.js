@@ -545,6 +545,7 @@ const _pdfRenovarVisorIzq = function (destino) {
 
     const nuevo = viejo.cloneNode(false);
     nuevo.removeAttribute('src');
+    nuevo.removeAttribute('data-cargado');   // el nuevo aún no ha cargado (ver mismoPdf en openPdfPreview)
     viejo.parentNode.replaceChild(nuevo, viejo);
 
     if (destino) {
@@ -907,6 +908,9 @@ window.restaurarScrollFondo = function () {
  * <canvas> con PDF.js, igual que la previa de la Nota de Entrega (window.pintarPdfEnCanvas).
  * Si algo falla, se deja el <iframe> con su botón: peor es no tener nada.
  */
+// Turno del último pedido de dibujo en el teléfono: uno anterior que acabe tarde no toca nada.
+let _pdfTurnoLienzo = 0;
+
 function _pdfDibujarEnTelefono(url, loader) {
     const capa = document.getElementById('pdfZoomScrollIzq');
     const iframe = document.getElementById('pdfPreviewFrame');
@@ -916,11 +920,23 @@ function _pdfDibujarEnTelefono(url, loader) {
     if (!lienzo) {
         lienzo = document.createElement('div');
         lienzo.id = 'pdfLienzoMovil';
-        lienzo.style.cssText = 'position:absolute;inset:0;overflow:auto;padding:10px;box-sizing:border-box;background:#282828;';
+        lienzo.style.cssText = 'position:absolute;inset:0;overflow:auto;box-sizing:border-box;background:#282828;';
         capa.appendChild(lienzo);
     }
     lienzo.style.display = 'block';
     if (iframe) iframe.style.display = 'none';
+    // data-url = el PDF que quedó dibujado entero (openPdfPreview no lo redibuja si se vuelve a
+    // pedir, ver mismoPdf). Se pone al TERMINAR y solo si este sigue siendo el último pedido.
+    // Cada pedido dibuja en SU hoja: si uno anterior sigue dibujando, lo hace en la suya, que
+    // ya no está en el lienzo, y no se mezclan páginas de dos documentos.
+    delete lienzo.dataset.url;
+    const turno = String(++_pdfTurnoLienzo);
+    lienzo.dataset.pidiendo = turno;
+    const esteTurno = () => lienzo.dataset.pidiendo === turno;
+    lienzo.innerHTML = '';
+    const hoja = document.createElement('div');
+    hoja.style.cssText = 'padding:10px;box-sizing:border-box;';
+    lienzo.appendChild(hoja);
 
     // Sin conexión ni se intenta: los PDF se leen de Drive, no están en el teléfono. Salvo
     // el que se está enseñando antes de subirlo (blob:), que sí está aquí mismo.
@@ -935,14 +951,20 @@ function _pdfDibujarEnTelefono(url, loader) {
     // Mismo origen: el proxy de Drive necesita la sesión.
     fetch(url, { credentials: 'same-origin' })
         .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
-        .then((blob) => window.pintarPdfEnCanvas(lienzo, blob))
+        .then((blob) => (esteTurno() ? window.pintarPdfEnCanvas(hoja, blob) : null))
+        .then(() => {
+            // pintarPdfEnCanvas no rechaza: si falló deja un aviso y ningún canvas.
+            if (esteTurno() && hoja.querySelector('canvas')) lienzo.dataset.url = url;
+        })
         .catch(() => {
+            if (!esteTurno()) return;
             // Falló la descarga con conexión: se vuelve al visor del navegador (enseñará
             // su botón, pero es algo). Los fallos al DIBUJAR los avisa pintarPdfEnCanvas.
             lienzo.style.display = 'none';
             if (iframe) { iframe.style.display = 'block'; iframe.src = url + _pdfParamsLectura(iframe); }
         })
         .finally(() => {
+            if (!esteTurno()) return;
             _pdfCancelarCargaIzq();
             if (loader) loader.style.display = 'none';
         });
@@ -954,6 +976,8 @@ function _pdfLimpiarLienzoMovil() {
     if (!lienzo) return;
     lienzo.innerHTML = '';
     lienzo.style.display = 'none';
+    delete lienzo.dataset.url;
+    delete lienzo.dataset.pidiendo;
     const iframe = document.getElementById('pdfPreviewFrame');
     if (iframe) iframe.style.display = 'block';
 }
@@ -1001,14 +1025,39 @@ window.openPdfPreview = function (url, docType, label, equipoId, uploadUrl, skip
     }
     window.bloquearScrollFondo();
 
+    // ¿Es el MISMO PDF que ya está a la vista, con los mismos parámetros? Pasa al cambiar de
+    // equipo en la lista de un documento de varios (el BL es uno solo para todo el embarque):
+    // solo cambian el título y los datos del panel. Recargarlo hacía titilar la hoja, así que
+    // se deja como está (sin cargador, sin iframe nuevo y sin volver a pedirlo). Sin la
+    // comparación puesta (esa pinta los dos lados por su cuenta) y solo si es OTRO equipo:
+    // volver a pedir el del mismo equipo es reintentar (o pasar a una corrección), y ahí se
+    // recarga siempre. Además el que está tiene que haber cargado BIEN —uno trabado o fallido
+    // se vuelve a pedir—: en escritorio lo marca data-cargado (hideLoaderWhenReady) y en el
+    // TELÉFONO, donde va dibujado en un lienzo, data-url (_pdfDibujarEnTelefono). En escritorio,
+    // si el panel de datos va a abrirse o cerrarse ahora, el hueco del PDF cambia: esa vez se
+    // recarga para que la hoja encaje (pasa con el primer equipo que se toca de la lista).
+    // Replica la regla del final de esta función (panelAbierto).
+    const lienzoMovil = document.getElementById('pdfLienzoMovil');
+    const panelDatos = document.getElementById('pdfMetadataPanel');
+    const panelYaAbierto = !!panelDatos && !!panelDatos.style.width && parseFloat(panelDatos.style.width) !== 0;
+    const panelCambia = panelYaAbierto !== (!skipMetadata && window.innerWidth > PDF_ANCHO_TELEFONO);
+    const mismoPdf = _pdfYaAbierto && !!url && !window._pdfComparando
+        && !!equipoId && String(equipoId) !== String((window.currentPdfContext || {}).equipoId)
+        && ((window.pdfEsMovil && window.pdfEsMovil())
+            ? !!lienzoMovil && lienzoMovil.style.display !== 'none' && lienzoMovil.dataset.url === url
+            : !!iframe && iframe.dataset.cargado === '1' && !panelCambia
+                && iframe.getAttribute('src') === url + (_pdfAbrePartido(url, docType, equipoId, module)
+                    ? PDF_PARAMS_COMPARA
+                    : _pdfParamsLectura(iframe)));
+
     // Show Loader
-    if (loader) {
+    if (loader && !mismoPdf) {
         loader.style.display = 'flex';
         loader.style.opacity = '1';
     }
 
-    _pdfLimpiarLienzoMovil();
-    if (iframe) {
+    if (!mismoPdf) _pdfLimpiarLienzoMovil();
+    if (iframe && !mismoPdf) {
         // ELEMENTO NUEVO, no el de antes. Reciclar el iframe obligaba a encadenarle un
         // about:blank y despues el documento, y el visor nativo no siempre se reinicia
         // con eso: cuando el destino era el documento que ya tenia puesto se quedaba en
@@ -1062,204 +1111,217 @@ window.openPdfPreview = function (url, docType, label, equipoId, uploadUrl, skip
     const btnDatos = document.getElementById('pdfBtnDatos');
     if (btnDatos) btnDatos.classList.toggle('pdf-sin-datos', !tieneDatos);
 
-    // Respaldo por si el onload del PDF no llega NUNCA.
-    //
-    // El handle vive FUERA de esta función y cada apertura cancela el anterior.
-    // Siendo local, una apertura que quedaba a medias —el usuario cierra el modal
-    // antes de que cargue, o el documento no tiene URL— dejaba su temporizador
-    // armado, y caía encima de la apertura SIGUIENTE: le apagaba el
-    // "Cargando documento..." y destapaba su iframe a medio cargar.
-    //
-    // ANTES ESTE RESPALDO MENTÍA. Saltaba a los 5 s y, pasara lo que pasara, apagaba
-    // el spinner y destapaba el visor. Con un PDF que tarda más de 5 s —uno de 1,8 MB
-    // en el teléfono en obra es de lo más normal— el usuario se quedaba mirando un
-    // visor vacío SIN spinner, creyendo que se había colgado. Justamente el caso que
-    // el respaldo pretendía cubrir era el raro (un onload que no llega), y se lo
-    // estaba aplicando al caso común (un documento grande que sigue bajando).
-    //
-    // Ahora son dos tiempos y solo el segundo destapa:
-    //   · AVISO: el documento tarda → se lo decimos y SEGUIMOS esperando, con el
-    //     spinner puesto. Sin esto, "tarda" era indistinguible de "se rompió".
-    //   · RENDICIÓN: pasado el tope duro damos por perdido el onload y destapamos,
-    //     porque dejar el documento borroso para siempre sí sería peor.
-    // Incluye el enfoque diferido de una apertura anterior, que si no le quitaria el
-    // desenfoque a ESTA en cuanto saltara, y su vista previa.
-    _pdfCancelarCargaIzq();
-    const textoLoader = document.getElementById('pdfViewerLoaderTexto');
-    _pdfAvisoTimeout = setTimeout(() => {
-        if (textoLoader) textoLoader.textContent = 'El documento es grande, sigue cargando...';
-    }, PDF_AVISO_LENTO_MS);
-    _pdfLoaderTimeout = setTimeout(() => {
-        if (loader) loader.style.display = 'none';
-        // Tambien enfoca: si no, un onload que no llega dejaria el documento
-        // borroso para siempre, que es peor que la espera que este respaldo evita.
-        if (iframe) { iframe.style.opacity = '1'; iframe.style.filter = PDF_SIN_BLUR; }
-        // Y retira la vista previa: si el documento SI se pinto y lo que falto fue el
-        // onload, la imagen lo estaria tapando para siempre.
-        _pdfPreviaQuitar(true);
-    }, PDF_RENDICION_MS);
-
-    // Apaga el loader y destapa el PDF. Se llama una sola vez, desde el onload
-    // del iframe.
-    //
-    // No apaga de golpe: le baja la opacidad y lo quita 200 ms despues, para que no
-    // desaparezca de un tiron.
-    //
-    // OJO con el motivo: aqui decia que durante ese fundido "el loader sigue
-    // TAPANDO el iframe". No es cierto, y no lo era antes tampoco —
-    // #pdfViewerLoader es un spinner con texto, SIN fondo: nunca tapo nada. Lo
-    // que cubria el hueco que el visor nativo necesita para pintar la primera
-    // pagina era el propio iframe, subiendo de opacity 0 a 1 con su transicion.
-    // Hoy ese colchon es la transicion del DESENFOQUE (0.5s): el documento ya se
-    // ve, y termina de enfocarse mientras el visor acaba de pintar.
-    //
-    // Aquí hubo además un "mínimo que el loader permanece visible" de 250 ms.
-    // Se quitó porque NO podía ejecutarse: se medía desde el inicio de la
-    // apertura, y con la espera fija de por medio el mínimo ya estaba cumplido
-    // siempre. El suelo real contra el parpadeo es el fundido de 200 ms.
-    const hideLoaderWhenReady = () => {
-        clearTimeout(_pdfLoaderTimeout);
-        clearTimeout(_pdfAvisoTimeout);
-
-        const apagarLoader = () => {
-            if (!loader) return;
-            loader.style.opacity = '0';
-            _pdfApagadoTimeout = setTimeout(() => { if (loader) loader.style.display = 'none'; }, 200);
-        };
-
-        // ── ¿Salio de una, o hubo que esperarlo? ────────────────────────────────
-        const tardo = performance.now() - _pdfCargaDesde;
-
-        if (tardo < PDF_CARGA_LENTA_MS) {
-            // INSTANTANEO. No hay espera que disimular, asi que el documento se enseña
-            // nitido cuanto antes: se quita el desenfoque SIN transicion —apagandola un
-            // instante— para que no se vea aclararse. Con el blur a medio entrar (0.3s)
-            // el corte es imperceptible, y se ahorran el margen y la transicion enteros.
-            apagarLoader();
-            // A esta velocidad la vista previa casi nunca llega a salir; si salio, se va
-            // sin fundido, igual que el desenfoque.
-            _pdfPreviaQuitar(false);
-            if (!iframe) return;
-            const suave = iframe.style.transition;
-            iframe.style.transition = 'none';
-            iframe.style.opacity = '1';
-            iframe.style.filter = PDF_SIN_BLUR;
-            void iframe.offsetHeight;              // aplica el corte antes de devolverle la transicion
-            iframe.style.transition = suave;
-            return;
-        }
-
-        // LENTO: el usuario ya estuvo esperando. Aqui si compensa el revelado — ver el
-        // documento formandose hace la espera mas llevadera que un hueco gris.
+    // Lo que sigue CARGA el documento; con el mismo PDF ya a la vista no hay nada que cargar.
+    if (!mismoPdf) {
+        // Respaldo por si el onload del PDF no llega NUNCA.
         //
-        // Se le da a PDFium su margen antes de tocar nada: el onload dice que el archivo
-        // llego, no que la pagina este pintada, y desenfocar un hueco vacio no se ve. Sin
-        // esto el enfoque corria sobre el vacio y el documento aparecia ya nitido.
+        // El handle vive FUERA de esta función y cada apertura cancela el anterior.
+        // Siendo local, una apertura que quedaba a medias —el usuario cierra el modal
+        // antes de que cargue, o el documento no tiene URL— dejaba su temporizador
+        // armado, y caía encima de la apertura SIGUIENTE: le apagaba el
+        // "Cargando documento..." y destapaba su iframe a medio cargar.
         //
-        // El spinner se apaga tambien ahi, no antes: quitarlo con el iframe todavia vacio
-        // deja "modal abierto + sin spinner + gris", un fallo que ya paso.
-        clearTimeout(_pdfEnfoqueTimeout);
-        // Con la vista previa a la vista se espera MAS: la imagen tapa el visor, y si se
-        // retira antes de que PDFium pinte, entre la imagen y el PDF asoma el fondo gris
-        // del visor (se veia: borrosa -> gris -> nitido). Ver PDF_PREVIA_ESPERA_MS.
-        const conPrevia = _pdfPreviaVisible();
-        // Espera ADAPTATIVA: con la previa a la vista, se le da a PDFium más margen para
-        // pintar cuanto más pesado fue el PDF (aprox. por `tardo`, lo que costó descargar).
-        // Un PDF liviano se revela pronto; uno pesado mantiene la previa hasta ~4 s en vez
-        // de mostrar el gris entre la imagen y el documento. Sin previa no hay nada que
-        // tapar el hueco, así que solo se enfoca tras PDF_PINTADO_MS.
-        const espera = conPrevia
-            ? Math.min(PDF_PREVIA_ESPERA_MS + tardo, PDF_PREVIA_ESPERA_MAX_MS)
-            : PDF_PINTADO_MS;
-        _pdfEnfoqueTimeout = setTimeout(() => {
-            apagarLoader();
-            // La primera pagina en imagen se funde y queda el documento de verdad, que
-            // termina de enfocarse debajo en el mismo tiempo.
+        // ANTES ESTE RESPALDO MENTÍA. Saltaba a los 5 s y, pasara lo que pasara, apagaba
+        // el spinner y destapaba el visor. Con un PDF que tarda más de 5 s —uno de 1,8 MB
+        // en el teléfono en obra es de lo más normal— el usuario se quedaba mirando un
+        // visor vacío SIN spinner, creyendo que se había colgado. Justamente el caso que
+        // el respaldo pretendía cubrir era el raro (un onload que no llega), y se lo
+        // estaba aplicando al caso común (un documento grande que sigue bajando).
+        //
+        // Ahora son dos tiempos y solo el segundo destapa:
+        //   · AVISO: el documento tarda → se lo decimos y SEGUIMOS esperando, con el
+        //     spinner puesto. Sin esto, "tarda" era indistinguible de "se rompió".
+        //   · RENDICIÓN: pasado el tope duro damos por perdido el onload y destapamos,
+        //     porque dejar el documento borroso para siempre sí sería peor.
+        // Incluye el enfoque diferido de una apertura anterior, que si no le quitaria el
+        // desenfoque a ESTA en cuanto saltara, y su vista previa.
+        _pdfCancelarCargaIzq();
+        const textoLoader = document.getElementById('pdfViewerLoaderTexto');
+        _pdfAvisoTimeout = setTimeout(() => {
+            if (textoLoader) textoLoader.textContent = 'El documento es grande, sigue cargando...';
+        }, PDF_AVISO_LENTO_MS);
+        _pdfLoaderTimeout = setTimeout(() => {
+            if (loader) loader.style.display = 'none';
+            // Tambien enfoca: si no, un onload que no llega dejaria el documento
+            // borroso para siempre, que es peor que la espera que este respaldo evita.
+            if (iframe) { iframe.style.opacity = '1'; iframe.style.filter = PDF_SIN_BLUR; }
+            // Y retira la vista previa: si el documento SI se pinto y lo que falto fue el
+            // onload, la imagen lo estaria tapando para siempre.
             _pdfPreviaQuitar(true);
-            if (!iframe) return;
-            iframe.style.opacity = '1';
-            // Enfoca lo que ya se esta viendo borroso. La transicion del CSS es la que da
-            // la sensacion de "termino de llegar".
-            iframe.style.filter = PDF_SIN_BLUR;
-        }, espera);
-    };
+        }, PDF_RENDICION_MS);
 
-    // Set source and setup load listener
-    if (iframe) {
-        iframe.onload = function () {
-            // FILTRO ANTI-SPURIOUS: un load de about:blank NO es el del documento.
-            // La apertura ya no encadena about:blank —estrena el iframe—, pero siguen
-            // llegando por otras vias: el cierre del visor lo vacia, y tambien la rama
-            // de "documento sin URL". Sin este filtro el handler se ejecutaria ahi y
-            // apagaria el spinner antes de que el PDF empezara siquiera a cargar.
-            const src = this.src || '';
-            if (!src || src === 'about:blank' || src.indexOf('about:blank') !== -1) {
+        // Apaga el loader y destapa el PDF. Se llama una sola vez, desde el onload
+        // del iframe.
+        //
+        // No apaga de golpe: le baja la opacidad y lo quita 200 ms despues, para que no
+        // desaparezca de un tiron.
+        //
+        // OJO con el motivo: aqui decia que durante ese fundido "el loader sigue
+        // TAPANDO el iframe". No es cierto, y no lo era antes tampoco —
+        // #pdfViewerLoader es un spinner con texto, SIN fondo: nunca tapo nada. Lo
+        // que cubria el hueco que el visor nativo necesita para pintar la primera
+        // pagina era el propio iframe, subiendo de opacity 0 a 1 con su transicion.
+        // Hoy ese colchon es la transicion del DESENFOQUE (0.5s): el documento ya se
+        // ve, y termina de enfocarse mientras el visor acaba de pintar.
+        //
+        // Aquí hubo además un "mínimo que el loader permanece visible" de 250 ms.
+        // Se quitó porque NO podía ejecutarse: se medía desde el inicio de la
+        // apertura, y con la espera fija de por medio el mínimo ya estaba cumplido
+        // siempre. El suelo real contra el parpadeo es el fundido de 200 ms.
+        const hideLoaderWhenReady = () => {
+            clearTimeout(_pdfLoaderTimeout);
+            clearTimeout(_pdfAvisoTimeout);
+            // Cargó bien: otro equipo con este mismo PDF ya no lo recarga (ver mismoPdf). Solo si
+            // llegó un PDF de verdad: una página de error (sesión vencida, fallo de Drive) también
+            // dispara el load, y esa se tiene que volver a pedir. Es del mismo sitio (proxy
+            // /storage/google), así que su tipo se puede leer; si no se puede, no se marca.
+            try {
+                if (iframe && iframe.contentDocument && iframe.contentDocument.contentType === 'application/pdf') {
+                    iframe.dataset.cargado = '1';
+                }
+            } catch (e) { /* otro origen: sin marca, se recarga como siempre */ }
+
+            const apagarLoader = () => {
+                if (!loader) return;
+                loader.style.opacity = '0';
+                _pdfApagadoTimeout = setTimeout(() => { if (loader) loader.style.display = 'none'; }, 200);
+            };
+
+            // ── ¿Salio de una, o hubo que esperarlo? ────────────────────────────────
+            const tardo = performance.now() - _pdfCargaDesde;
+
+            if (tardo < PDF_CARGA_LENTA_MS) {
+                // INSTANTANEO. No hay espera que disimular, asi que el documento se enseña
+                // nitido cuanto antes: se quita el desenfoque SIN transicion —apagandola un
+                // instante— para que no se vea aclararse. Con el blur a medio entrar (0.3s)
+                // el corte es imperceptible, y se ahorran el margen y la transicion enteros.
+                apagarLoader();
+                // A esta velocidad la vista previa casi nunca llega a salir; si salio, se va
+                // sin fundido, igual que el desenfoque.
+                _pdfPreviaQuitar(false);
+                if (!iframe) return;
+                const suave = iframe.style.transition;
+                iframe.style.transition = 'none';
+                iframe.style.opacity = '1';
+                iframe.style.filter = PDF_SIN_BLUR;
+                void iframe.offsetHeight;              // aplica el corte antes de devolverle la transicion
+                iframe.style.transition = suave;
                 return;
             }
 
-            // El onload llega cuando el RECURSO termino de descargar, no cuando el
-            // visor nativo pinto la pagina. Ese hueco lo gestiona
-            // hideLoaderWhenReady con PDF_PINTADO_MS: aqui no se espera nada, para
-            // que la espera viva en UN solo sitio y no se sumen dos.
-            // (_pdfLoaderTimeout, los 5 s de respaldo, sigue cubriendo el caso
-            // de que onload no llegue nunca.)
-            hideLoaderWhenReady();
-        };
-
-        iframe.onerror = function () {
-            _pdfCancelarCargaIzq();
-            if (loader) loader.style.display = 'none';
-            // Volver a taparlo. Desde que la carga se revela desenfocada, el iframe
-            // esta VISIBLE en cuanto se le pone el src: si falla, sin esto quedaria
-            // una mancha borrosa detras del modal de error. Antes no hacia falta
-            // porque seguia en opacity:0 hasta el onload.
-            iframe.style.opacity = '0';
-            iframe.style.filter = '';
-            showModal({
-                type: 'error',
-                title: 'Error',
-                message: 'No se pudo cargar la vista previa del documento.',
-                confirmText: 'Cerrar',
-                hideCancel: true
-            });
-        };
-
-        if (url && url.length > 5) {
-            iframe.style.display = 'block';
-            // REVELADO PROGRESIVO. Antes el iframe estaba en opacity:0 hasta el
-            // onload, asi que el usuario miraba gris + spinner y el documento
-            // aparecia de golpe al final. Ahora se destapa DESDE YA, desenfocado:
-            // el visor nativo pinta la primera pagina progresivamente y esa mancha
-            // que se va formando se ve mucho antes que el documento terminado.
-            // No carga mas rapido — se PERCIBE mas rapido, que era lo pedido.
+            // LENTO: el usuario ya estuvo esperando. Aqui si compensa el revelado — ver el
+            // documento formandose hace la espera mas llevadera que un hueco gris.
             //
-            // El desenfoque no es decorativo: tapa el estado a medio pintar (media
-            // pagina, texto sin fuentes) que de otro modo se veria como un fallo.
-            // El spinner sigue encima hasta el onload, ahora sobre el documento
-            // formandose en vez de sobre un gris vacio.
-            iframe.style.filter = PDF_BLUR_CARGA;
-            iframe.style.opacity = '1';
+            // Se le da a PDFium su margen antes de tocar nada: el onload dice que el archivo
+            // llego, no que la pagina este pintada, y desenfocar un hueco vacio no se ve. Sin
+            // esto el enfoque corria sobre el vacio y el documento aparecia ya nitido.
+            //
+            // El spinner se apaga tambien ahi, no antes: quitarlo con el iframe todavia vacio
+            // deja "modal abierto + sin spinner + gris", un fallo que ya paso.
+            clearTimeout(_pdfEnfoqueTimeout);
+            // Con la vista previa a la vista se espera MAS: la imagen tapa el visor, y si se
+            // retira antes de que PDFium pinte, entre la imagen y el PDF asoma el fondo gris
+            // del visor (se veia: borrosa -> gris -> nitido). Ver PDF_PREVIA_ESPERA_MS.
+            const conPrevia = _pdfPreviaVisible();
+            // Espera ADAPTATIVA: con la previa a la vista, se le da a PDFium más margen para
+            // pintar cuanto más pesado fue el PDF (aprox. por `tardo`, lo que costó descargar).
+            // Un PDF liviano se revela pronto; uno pesado mantiene la previa hasta ~4 s en vez
+            // de mostrar el gris entre la imagen y el documento. Sin previa no hay nada que
+            // tapar el hueco, así que solo se enfoca tras PDF_PINTADO_MS.
+            const espera = conPrevia
+                ? Math.min(PDF_PREVIA_ESPERA_MS + tardo, PDF_PREVIA_ESPERA_MAX_MS)
+                : PDF_PINTADO_MS;
+            _pdfEnfoqueTimeout = setTimeout(() => {
+                apagarLoader();
+                // La primera pagina en imagen se funde y queda el documento de verdad, que
+                // termina de enfocarse debajo en el mismo tiempo.
+                _pdfPreviaQuitar(true);
+                if (!iframe) return;
+                iframe.style.opacity = '1';
+                // Enfoca lo que ya se esta viendo borroso. La transicion del CSS es la que da
+                // la sensacion de "termino de llegar".
+                iframe.style.filter = PDF_SIN_BLUR;
+            }, espera);
+        };
 
-            // Desde aqui se mide cuanto tarda la carga, que es lo que decide si el
-            // desenfoque llega a verse o el documento sale nitido de una
-            // (ver PDF_CARGA_LENTA_MS).
-            _pdfCargaDesde = performance.now();
-            // La primera pagina en imagen mientras llega el PDF (solo documentos de Drive).
-            _pdfPreviaMostrar(url);
-            // Con los parametros que le tocan ya de entrada: si este documento se va a
-            // enseñar partido, se pide encajado (view=Fit) y no al 100%, para que la
-            // comparacion no tenga que renavegar encima de la carga.
-            if (window.pdfEsMovil && window.pdfEsMovil()) {
-                _pdfDibujarEnTelefono(url, loader);
+        // Set source and setup load listener
+        if (iframe) {
+            iframe.onload = function () {
+                // FILTRO ANTI-SPURIOUS: un load de about:blank NO es el del documento.
+                // La apertura ya no encadena about:blank —estrena el iframe—, pero siguen
+                // llegando por otras vias: el cierre del visor lo vacia, y tambien la rama
+                // de "documento sin URL". Sin este filtro el handler se ejecutaria ahi y
+                // apagaria el spinner antes de que el PDF empezara siquiera a cargar.
+                const src = this.src || '';
+                if (!src || src === 'about:blank' || src.indexOf('about:blank') !== -1) {
+                    return;
+                }
+
+                // El onload llega cuando el RECURSO termino de descargar, no cuando el
+                // visor nativo pinto la pagina. Ese hueco lo gestiona
+                // hideLoaderWhenReady con PDF_PINTADO_MS: aqui no se espera nada, para
+                // que la espera viva en UN solo sitio y no se sumen dos.
+                // (_pdfLoaderTimeout, los 5 s de respaldo, sigue cubriendo el caso
+                // de que onload no llegue nunca.)
+                hideLoaderWhenReady();
+            };
+
+            iframe.onerror = function () {
+                delete iframe.dataset.cargado;
+                _pdfCancelarCargaIzq();
+                if (loader) loader.style.display = 'none';
+                // Volver a taparlo. Desde que la carga se revela desenfocada, el iframe
+                // esta VISIBLE en cuanto se le pone el src: si falla, sin esto quedaria
+                // una mancha borrosa detras del modal de error. Antes no hacia falta
+                // porque seguia en opacity:0 hasta el onload.
+                iframe.style.opacity = '0';
+                iframe.style.filter = '';
+                showModal({
+                    type: 'error',
+                    title: 'Error',
+                    message: 'No se pudo cargar la vista previa del documento.',
+                    confirmText: 'Cerrar',
+                    hideCancel: true
+                });
+            };
+
+            if (url && url.length > 5) {
+                iframe.style.display = 'block';
+                // REVELADO PROGRESIVO. Antes el iframe estaba en opacity:0 hasta el
+                // onload, asi que el usuario miraba gris + spinner y el documento
+                // aparecia de golpe al final. Ahora se destapa DESDE YA, desenfocado:
+                // el visor nativo pinta la primera pagina progresivamente y esa mancha
+                // que se va formando se ve mucho antes que el documento terminado.
+                // No carga mas rapido — se PERCIBE mas rapido, que era lo pedido.
+                //
+                // El desenfoque no es decorativo: tapa el estado a medio pintar (media
+                // pagina, texto sin fuentes) que de otro modo se veria como un fallo.
+                // El spinner sigue encima hasta el onload, ahora sobre el documento
+                // formandose en vez de sobre un gris vacio.
+                iframe.style.filter = PDF_BLUR_CARGA;
+                iframe.style.opacity = '1';
+
+                // Desde aqui se mide cuanto tarda la carga, que es lo que decide si el
+                // desenfoque llega a verse o el documento sale nitido de una
+                // (ver PDF_CARGA_LENTA_MS).
+                _pdfCargaDesde = performance.now();
+                // La primera pagina en imagen mientras llega el PDF (solo documentos de Drive).
+                _pdfPreviaMostrar(url);
+                // Con los parametros que le tocan ya de entrada: si este documento se va a
+                // enseñar partido, se pide encajado (view=Fit) y no al 100%, para que la
+                // comparacion no tenga que renavegar encima de la carga.
+                if (window.pdfEsMovil && window.pdfEsMovil()) {
+                    _pdfDibujarEnTelefono(url, loader);
+                } else {
+                    iframe.src = url + (_pdfAbrePartido(url, docType, equipoId, module)
+                        ? PDF_PARAMS_COMPARA
+                        : _pdfParamsLectura(iframe));
+                }
             } else {
-                iframe.src = url + (_pdfAbrePartido(url, docType, equipoId, module)
-                    ? PDF_PARAMS_COMPARA
-                    : _pdfParamsLectura(iframe));
+                iframe.style.display = 'block';
+                iframe.src = 'about:blank';
+                if (loader) loader.style.display = 'none';
             }
-        } else {
-            iframe.style.display = 'block';
-            iframe.src = 'about:blank';
-            if (loader) loader.style.display = 'none';
         }
     }
 
@@ -1395,7 +1457,8 @@ window.openPdfPreview = function (url, docType, label, equipoId, uploadUrl, skip
 
    Cambiar de pestana vuelve a entrar por openPdfPreview con el enlace
    de la correccion: asi se reaprovechan tal cual el loader, el
-   desenfoque de carga y el respaldo de los 5 s, y los botones de
+   desenfoque de carga y el respaldo de los 5 s (es el MISMO equipo, asi
+   que siempre recarga: el atajo de mismoPdf es solo entre equipos), y los botones de
    Descargar e Imprimir siguen al documento que se esta viendo sin una
    linea de codigo extra. */
 
@@ -2771,7 +2834,8 @@ window.deletePdfFromPreview = async function (cual) {
                 if (principal) {
                     window._pdfAnexoCtx = null;   // que _pdfPintarAnexos lo rearme desde cero
                     // Sin rodeos: openPdfPreview estrena el iframe, asi que reabrir el
-                    // mismo documento que ya estaba puesto vuelve a pintarlo igual.
+                    // mismo documento que ya estaba puesto vuelve a pintarlo igual (es el
+                    // mismo equipo: el atajo de mismoPdf, solo entre equipos, no aplica).
                     window.openPdfPreview(principal, ctx.docType, ctx.label, ctx.equipoId, null, true, 'equipo');
                 } else {
                     window.closePdfPreview();
