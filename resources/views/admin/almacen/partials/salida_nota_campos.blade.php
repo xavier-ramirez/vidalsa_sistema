@@ -1,6 +1,6 @@
 {{-- ────────────────────────────────────────────────────────────────
      Campos de la NOTA DE ENTREGA de una salida: Proyecto, Almacén destino,
-     Fecha, RQ N°, Departamento, Solicitante (quien recibe)/Cargo, Observaciones y
+     Fecha, RQ N°, Departamento, Solicitante/Cargo, Observaciones y
      Chofer/Vehículo.
      Un solo formulario para las dos pantallas que despachan con nota:
        · /admin/almacen → modal "Registrar salida" (index.blade.php)
@@ -15,7 +15,7 @@
      alto vertical:
        PROYECTO                                          (full)
        FECHA DE ENTREGA | RQ N° | DEPARTAMENTO           (3 columnas)
-       SOLICITANTE (quien recibe) | CARGO                (2 columnas)
+       SOLICITANTE | CARGO                               (2 columnas)
        OBSERVACIONES                                     (full)
        CHOFER | CÉDULA  y  VEHÍCULO | PLACA              (2 columnas; se ocultan en
                                                           consumo interno, ver abajo)
@@ -141,7 +141,7 @@
          AlmacenController::errorMovilizacionIncompleta). --}}
     <div class="alm-modal-grid alm-modal-grid-2" style="display:grid;grid-template-columns:1.6fr 1fr;gap:10px;margin-bottom:10px;">
         <div>
-            <label class="alm-nota-label" for="almSalidaSolicitante">Solicitante (quien recibe)<span class="alm-req" hidden> *</span></label>
+            <label class="alm-nota-label" for="almSalidaSolicitante">Solicitante<span class="alm-req" hidden> *</span></label>
             <input type="text" id="almSalidaSolicitante" class="alm-nota-input" maxlength="150" placeholder="Nombre y apellido" autocomplete="off">
         </div>
         <div>

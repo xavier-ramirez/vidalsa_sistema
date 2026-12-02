@@ -4449,7 +4449,7 @@
             // Lo mismo que guardará el servidor (CONSUMO_INTERNO): la vertical va sin transporte.
             consumo_interno: window.AlmSalidaNota.consumoInterno(payload.id_frente_destino),
             // Almacen::firmantesNota + conRecibido (los de la nota horizontal), en el mismo orden:
-            // RECIBIDO va de último, con el Solicitante (quien recibe) y su Cargo.
+            // RECIBIDO va de último, con el Solicitante y su Cargo.
             firmantes: [
                 firmante('ENTREGADO', 'ALMACENISTA', 'CARGO_ALMACENISTA', 'CEDULA_ALMACENISTA'),
                 firmante('SOPORTADO', 'SOPORTE_1_NOM', 'SOPORTE_1_CAR', 'SOPORTE_1_CED'),

@@ -1,6 +1,6 @@
 /*
  * Formulario de la NOTA DE ENTREGA de una salida: Proyecto, Almacén destino, Fecha, RQ N°,
- * Departamento, Solicitante (quien recibe)/Cargo, Observaciones y Vehículo/Chofer.
+ * Departamento, Solicitante/Cargo, Observaciones y Vehículo/Chofer.
  *
  * Lo comparten las dos pantallas que despachan con nota, para que pidan EXACTAMENTE lo mismo:
  *   · /admin/almacen → modal "Registrar salida" (almacen_index.js)
@@ -383,7 +383,7 @@
     }
 
     // ── Del almacén GENERAL: quién recibe y el transporte, obligatorios ──
-    // Lo que se moviliza desde el almacén general sale con Solicitante (quien recibe), Cargo,
+    // Lo que se moviliza desde el almacén general sale con Solicitante, Cargo,
     // Chofer, Cédula, Vehículo y Placa (pedido del cliente, 30-11-2026). No en consumo interno: ahí el material
     // no viaja y el transporte ni se ve. Misma regla que el servidor
     // (AlmacenController::errorMovilizacionIncompleta). ÚNICA lista de esos campos.
