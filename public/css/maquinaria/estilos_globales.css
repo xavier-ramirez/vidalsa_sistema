@@ -4974,7 +4974,7 @@ body:has(.mapa-page) { --mapa-col: 380px; }
 .mapa-eq-val > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mapa-eq-cel b { font-size: 13px; font-weight: 800; }
 .mapa-eq-cel small { font-size: 10px; color: #64748b; }
-/* Aviso de posición NO fiable, al final de la ficha del equipo, debajo de la ubicación: el GPS la
+/* Aviso de posición NO fiable, pegado debajo de la ubicación (arriba de los datos): el GPS la
    reporta fuera del país. En letra roja sobre el blanco de la ficha (pedido del cliente, 06-10-2026:
    el fondo amarillo de antes no se veía elegante), con una raya fina que lo separa de lo de arriba. */
 .mapa-eq-dudosa { display: flex; align-items: flex-start; gap: 6px; padding: 8px 12px;
@@ -4982,7 +4982,10 @@ body:has(.mapa-page) { --mapa-col: 380px; }
     font-size: 11.5px; font-weight: 700; line-height: 1.35; }
 .mapa-eq-dudosa .material-icons { font-size: 16px; flex: 0 0 auto; margin-top: 1px; }
 .mapa-eq-vieja { padding: 5px 12px; font-size: 10.5px; font-weight: 700; color: #475569; background: #f1f5f9; border-bottom: 1px solid #e2e8f0; }
-.mapa-eq-ubic { display: flex; align-items: flex-start; gap: 6px; padding: 8px 12px 10px; }
+.mapa-eq-ubic { display: flex; align-items: flex-start; gap: 6px; padding: 8px 12px; }
+/* La ubicación (y su aviso, si lo hay) va entre el encabezado y los datos (pedido del cliente,
+   02-12-2026): una raya fina la separa de la rejilla de abajo. */
+.mapa-eq-ubic, .mapa-eq-dudosa { border-bottom: 1px solid #e2e8f0; }
 .mapa-eq-ubic > .material-icons { flex: none; font-size: 16px; color: #64748b; margin-top: 1px; }
 .mapa-eq-ubic > div { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; }
 /* Como MÁXIMO dos renglones (pedido del cliente, 06-10-2026): la dirección no se parte; si no cabe

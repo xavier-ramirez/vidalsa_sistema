@@ -202,6 +202,25 @@
                 // consultó, no de ahora: se dice, hasta que llegue la lectura nueva.
                 (g.vieja ? '<div class="mapa-eq-vieja">Últimos datos conocidos: ' +
                     (op.sinRespuesta ? 'GPS51 no respondió' : 'actualizando…') + '</div>' : '') +
+                // Dónde está, ARRIBA, entre el encabezado y los datos (pedido del cliente, 02-12-2026;
+                // antes iba al final): la dirección corta y, en el MISMO renglón justo detrás, la coordenada
+                // (pedido del cliente, 01-10-2026; antes iba debajo), con la misma letra. Como
+                // MÁXIMO dos renglones (pedido del cliente, 06-10-2026): si no caben juntas, la
+                // dirección se queda con el primero (cortada con "…", entera en el title) y la
+                // coordenada baja al segundo (ver .mapa-eq-ubic). Son dos trozos aparte porque
+                // ponerDireccion reescribe solo el de la dirección cuando llega.
+                '<div class="mapa-eq-ubic"><i class="material-icons">place</i><div>' +
+                    (op.sinDireccion ? '' :
+                        '<span class="mapa-eq-dir mapa-eq-parte"' + (op.dirAttr ? ' data-eqdir="' + esc(op.dirAttr) + '"' : '') +
+                        (op.direccion ? ' title="' + esc(op.direccion) + '"' : '') + '>' +
+                        esc(op.direccion ? direccionCorta(op.direccion) : 'Buscando dirección…') + '</span>') +
+                    parte('<span class="mapa-eq-coord">' + g.lat.toFixed(6) + ', ' + g.lng.toFixed(6) + '</span>', true) +
+                '</div></div>' +
+                // Pegado debajo de la ubicación (pedido del cliente, 06-10-2026): esta posición no es
+                // la real. El equipo se pinta igual (el cliente
+                // quiere ver lo que el GPS dice), pero nadie debe salir a buscarlo ahí.
+                (op.dudosa ? '<div class="mapa-eq-dudosa"><i class="material-icons">location_off</i>' +
+                    '<span>El GPS la reporta FUERA de Venezuela: no es donde está el equipo. Hay que revisar ese GPS.</span></div>' : '') +
                 '<div class="mapa-eq-grid">' +
                     // Arriba, los tres datos cortos en una fila; debajo, a TODO el ancho, los que
                     // llevan detalle (Motor, Combustible, Última señal): así el valor y su detalle
@@ -224,24 +243,6 @@
                               : '', true) +
                     celda('Última señal', window.tiempoHace(g.ultima_senal), window.fechaHoraLocal(g.ultima_senal), true) +
                 '</div>' +
-                // Dónde está: la dirección corta y, en el MISMO renglón justo detrás, la coordenada
-                // (pedido del cliente, 01-10-2026; antes iba debajo), con la misma letra. Como
-                // MÁXIMO dos renglones (pedido del cliente, 06-10-2026): si no caben juntas, la
-                // dirección se queda con el primero (cortada con "…", entera en el title) y la
-                // coordenada baja al segundo (ver .mapa-eq-ubic). Son dos trozos aparte porque
-                // ponerDireccion reescribe solo el de la dirección cuando llega.
-                '<div class="mapa-eq-ubic"><i class="material-icons">place</i><div>' +
-                    (op.sinDireccion ? '' :
-                        '<span class="mapa-eq-dir mapa-eq-parte"' + (op.dirAttr ? ' data-eqdir="' + esc(op.dirAttr) + '"' : '') +
-                        (op.direccion ? ' title="' + esc(op.direccion) + '"' : '') + '>' +
-                        esc(op.direccion ? direccionCorta(op.direccion) : 'Buscando dirección…') + '</span>') +
-                    parte('<span class="mapa-eq-coord">' + g.lat.toFixed(6) + ', ' + g.lng.toFixed(6) + '</span>', true) +
-                '</div></div>' +
-                // Al final, debajo de la ubicación (pedido del cliente, 06-10-2026; antes iba arriba
-                // del todo): esta posición no es la real. El equipo se pinta igual (el cliente
-                // quiere ver lo que el GPS dice), pero nadie debe salir a buscarlo ahí.
-                (op.dudosa ? '<div class="mapa-eq-dudosa"><i class="material-icons">location_off</i>' +
-                    '<span>El GPS la reporta FUERA de Venezuela: no es donde está el equipo. Hay que revisar ese GPS.</span></div>' : '') +
             '</div>';
         },
 
