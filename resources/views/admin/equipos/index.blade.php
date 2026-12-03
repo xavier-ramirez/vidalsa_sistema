@@ -408,8 +408,11 @@
                          panel avanzado) para que loadEquipos()/export lo lean junto al resto de filtros. --}}
                     <input type="hidden" name="detalle_ubicacion" id="detalleUbicacionFilter" value="{{ request('detalle_ubicacion') }}">
 
-                    {{-- Categoría Flota + Estado Operativo (2 columnas, lado a lado igual que Marca/Modelo). --}}
-                    <div style="margin-top: 15px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                    {{-- Categoría, Estado, Año, Confirmación, GPS, Color, Combustible y Detalle: UNA sola
+                         cuadrícula de 2 columnas. Los que el modo auxiliar esconde (.adv-filter-eq-only)
+                         no dejan hueco: los demás suben a ocupar su sitio. Antes cada par era su propia
+                         fila y, sin Categoría, Estado quedaba solo con un espacio vacío al lado. --}}
+                    <div style="margin-top: 15px; display: grid; grid-template-columns: 1fr 1fr; gap: 15px 8px;">
                         <!-- Categoría Flota (FLOTA LIVIANA / FLOTA PESADA): en modo aux no aplica (el backend no la reenvía) -->
                         <div class="adv-filter-eq-only">
                             <span class="panel-filtro-avanzado-label">Categoría Flota</span>
@@ -466,11 +469,6 @@
                                 </div>
                             </div>
                         </div>
-                    </div>
-                    {{-- Año + Confirmación (siempre visibles, 2 columnas).
-                         GPS y Color se movieron a la fila de abajo (eq-only)
-                         para que en aux-mode este par no quede deformado. --}}
-                    <div style="margin-top: 15px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                         <!-- Año Filter -->
                         <div>
                             <span class="panel-filtro-avanzado-label">Año</span>
@@ -528,13 +526,9 @@
                                 </div>
                             </div>
                         </div>
-                    </div>
 
-                    {{-- GPS + Color (solo equipos): fila completa con adv-filter-eq-only
-                         para que desaparezca limpiamente al pasar a aux-mode. --}}
-                    <div class="adv-filter-eq-only" style="margin-top: 15px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-                        <!-- GPS Filter -->
-                        <div>
+                        <!-- GPS Filter (solo equipos) -->
+                        <div class="adv-filter-eq-only">
                             <span class="panel-filtro-avanzado-label">GPS</span>
                             <div class="custom-dropdown" id="gpsAdvFilter" data-filter-type="gps" data-default-label="Seleccionar Estatus..." style="font-size: 12px;">
                                 <input type="hidden" name="gps" data-filter-value value="{{ request('gps') }}">
@@ -560,8 +554,8 @@
                             </div>
                         </div>
 
-                        <!-- Color Filter -->
-                        <div>
+                        <!-- Color Filter (solo equipos) -->
+                        <div class="adv-filter-eq-only">
                             <span class="panel-filtro-avanzado-label">Color</span>
                             <div class="custom-dropdown" id="colorAdvFilter" data-filter-type="color" data-default-label="Seleccionar Color..." style="font-size: 12px;">
                                 <input type="hidden" name="color" data-filter-value value="{{ request('color') }}">
@@ -591,13 +585,11 @@
                                 </div>
                             </div>
                         </div>
-                    </div>
-                    {{-- Combustible + Detalle (solo equipos, como GPS y Color). Detalle busca el TEXTO que
-                         contenga «Detalle a resaltar» (param detalle, LIKE); no es el detalle_ubicacion
-                         exacto que pone el panel lateral de ubicaciones de un frente fuera de la flota. --}}
-                    <div class="adv-filter-eq-only" style="margin-top: 15px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        {{-- Combustible + Detalle (solo equipos, como GPS y Color). Detalle busca el TEXTO que
+                             contenga «Detalle a resaltar» (param detalle, LIKE); no es el detalle_ubicacion
+                             exacto que pone el panel lateral de ubicaciones de un frente fuera de la flota. --}}
                         <!-- Combustible -->
-                        <div>
+                        <div class="adv-filter-eq-only">
                             <span class="panel-filtro-avanzado-label">Combustible</span>
                             <div class="custom-dropdown" id="combustibleAdvFilter" data-filter-type="combustible" data-default-label="Seleccionar Combustible..." style="font-size: 12px;">
                                 <input type="hidden" name="combustible" data-filter-value value="{{ request('combustible') }}">
@@ -625,7 +617,7 @@
 
                         <!-- Detalle: se elige de la lista de detalles ya escritos (lo escrito solo busca en ella). No lleva
                              .dropdown-trigger a propósito: uicomponents borra el texto de esos al abrirlos. -->
-                        <div>
+                        <div class="adv-filter-eq-only">
                             <span class="panel-filtro-avanzado-label">Detalle</span>
                             <div class="custom-dropdown" id="detalleAdvFilter" style="font-size: 12px;">
                                 <div class="adv-trigger {{ request('detalle') ? 'filter-active' : '' }}">
