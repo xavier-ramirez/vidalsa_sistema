@@ -389,11 +389,9 @@
     // (AlmacenController::errorMovilizacionIncompleta). ÚNICA lista de esos campos.
     var ALM_MOVILIZACION = [
         { id: 'almSalidaSolicitante', nombre: 'Solicitante' },
-        { id: 'almSalidaCargoRecibe', nombre: 'Cargo' },
-        { id: 'almSalidaChofer',      nombre: 'Chofer' },
-        { id: 'almSalidaCedula',      nombre: 'Cédula del chofer' },
-        { id: 'almSalidaVehiculo',    nombre: 'Vehículo' },
-        { id: 'almSalidaPlaca',       nombre: 'Placa' }
+        { id: 'almSalidaCargoRecibe', nombre: 'Cargo' }
+        // Chofer, Cédula, Vehículo y Placa: opcionales por ahora (03-12-2026), para que
+        // empiecen a usar el sistema. Volverán a exigirse aquí y en DATOS_MOVILIZACION.
     ];
     function almSalidaExigeMovilizacion() {
         var sel = el('almSalidaProyecto');

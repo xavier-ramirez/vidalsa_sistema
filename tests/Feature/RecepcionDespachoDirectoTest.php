@@ -252,13 +252,15 @@ class RecepcionDespachoDirectoTest extends MySqlTestCase
         $this->assertSame(0, MovimientoInventario::where('ID_ALMACEN', $this->general)->count());
     }
 
-    public function test_del_general_sin_quien_recibe_ni_transporte_no_entra_ni_sale(): void
+    public function test_del_general_sin_quien_recibe_no_entra_ni_sale(): void
     {
         $this->actingAs($this->superAdminGlobal())->postJson(route('almacen.recepcion.despacho'), [
             'id_almacen'        => $this->general,
             'id_frente_destino' => $this->frenteConsumo,
             'lineas'            => [['id_producto' => $this->p1, 'cantidad' => 2]],
-        ])->assertStatus(422)->assertJsonValidationErrors(array_keys(self::MOVILIZACION));
+        ])->assertStatus(422)->assertJsonValidationErrors(['solicitante', 'cargo_recibe'])
+            // El transporte es opcional por ahora (03-12-2026).
+            ->assertJsonMissingValidationErrors(['transporte_chofer', 'transporte_cedula', 'transporte_vehiculo', 'transporte_placa']);
 
         $this->assertSame(0, MovimientoInventario::where('ID_ALMACEN', $this->general)->count(), 'Ni la entrada.');
     }

@@ -144,7 +144,7 @@ class NotaEntregaRecibidoTest extends MySqlTestCase
      * Lo que se MOVILIZA desde el almacén GENERAL lleva quién recibe y el transporte completos
      * (AlmacenController::errorMovilizacionIncompleta): sin ellos no se registra nada.
      */
-    public function test_del_general_a_otro_proyecto_exige_quien_recibe_y_el_transporte(): void
+    public function test_del_general_a_otro_proyecto_exige_quien_recibe(): void
     {
         [$alm, $p] = $this->almacen();
         $frente = $this->frente();
@@ -156,8 +156,9 @@ class NotaEntregaRecibidoTest extends MySqlTestCase
         // Quien recibe es el Solicitante (el formulario lo manda en los dos campos).
         $pedir(['solicitante' => 'Ana Ruiz', 'recibido_por' => 'Ana Ruiz', 'transporte_chofer' => 'EDUARDO ORTIZ', 'transporte_vehiculo' => '  '])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['cargo_recibe', 'transporte_cedula', 'transporte_vehiculo', 'transporte_placa'])
-            ->assertJsonMissingValidationErrors(['solicitante', 'transporte_chofer']);
+            ->assertJsonValidationErrors(['cargo_recibe'])
+            // El transporte es opcional por ahora (03-12-2026).
+            ->assertJsonMissingValidationErrors(['solicitante', 'transporte_chofer', 'transporte_cedula', 'transporte_vehiculo', 'transporte_placa']);
         $pedir(['cargo_recibe' => 'Almacenista'] + array_diff_key(self::MOVILIZACION, ['solicitante' => 1]))
             ->assertStatus(422)->assertJsonValidationErrors(['solicitante']);
         $this->assertSame(0, MovimientoInventario::where('ID_ALMACEN', $alm->ID_ALMACEN)->where('TIPO', 'SALIDA')->count(), 'No registra nada.');

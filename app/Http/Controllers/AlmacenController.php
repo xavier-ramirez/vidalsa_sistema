@@ -2956,7 +2956,7 @@ class AlmacenController extends Controller
         }
 
         return response()->json([
-            'message' => 'Faltan datos del solicitante y del transporte: '
+            'message' => 'Faltan datos del solicitante: '
                 . implode(', ', array_map(fn ($c) => self::DATOS_MOVILIZACION[$c], array_keys($errores))) . '.',
             'errors'  => $errores,
         ], 422);
@@ -2966,10 +2966,8 @@ class AlmacenController extends Controller
     private const DATOS_MOVILIZACION = [
         'solicitante'         => 'Solicitante',
         'cargo_recibe'        => 'Cargo',
-        'transporte_chofer'   => 'Chofer',
-        'transporte_cedula'   => 'Cédula del chofer',
-        'transporte_vehiculo' => 'Vehículo',
-        'transporte_placa'    => 'Placa',
+        // Chofer, cédula, vehículo y placa: opcionales por ahora, para que empiecen a usar el
+        // sistema (03-12-2026). Volverán a exigirse aquí y en ALM_MOVILIZACION (almacen_salida_nota.js).
     ];
 
     /**
