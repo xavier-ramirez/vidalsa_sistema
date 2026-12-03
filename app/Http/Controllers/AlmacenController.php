@@ -2133,6 +2133,7 @@ class AlmacenController extends Controller
             'en_diferido'           => 'nullable|boolean',
             'lineas.*.saldo_visto'  => 'nullable|numeric',
         ] + $this->reglasNotaSalida());
+        $data = $this->solicitanteEsQuienRecibe($data);
 
         $this->assertPuedeVerAlmacen($request, (int) $data['id_almacen']);
 
@@ -2633,6 +2634,7 @@ class AlmacenController extends Controller
             'lineas.*.cantidad'    => 'required|numeric|gt:0',
             'lineas.*.destino'     => 'nullable|string|max:150',
         ] + $this->reglasNotaSalida());
+        $data = $this->solicitanteEsQuienRecibe($data);
 
         $this->assertPuedeVerAlmacen($request, (int) $data['id_almacen']);
 
@@ -2778,7 +2780,7 @@ class AlmacenController extends Controller
     {
         return [
             'numero_rq'       => 'nullable|string|max:100',
-            'solicitante'     => 'nullable|string|max:200',
+            'solicitante'     => 'nullable|string|max:150',
             'departamento'    => 'nullable|string|max:150',
             'motivo'          => 'nullable|string|max:200',
             // RECIBIDO POR de la nota: quien se lleva el material. El formulario manda aquí el
@@ -2793,6 +2795,26 @@ class AlmacenController extends Controller
             // La hora impresa en ese papel (NotaEntregaLocal): la Nota del servidor pone la misma.
             'hora_emision'          => ['nullable', 'regex:/^\d{2}:\d{2} (AM|PM)$/'],
         ] + $this->reglasTransporte();
+    }
+
+    /**
+     * Quien solicita es quien recibe: el Solicitante va también a la firma RECIBIDO POR. El
+     * formulario ya los manda iguales (almacen_salida_nota.js); aquí se completa lo que falte
+     * para lo que no pasa por él, y para el formulario viejo (antes del 02-12-2026, con campo
+     * «Recibido por» y Solicitante opcional) que siga abierto en alguna pestaña. Si llegan los
+     * dos distintos (formulario viejo), se respetan.
+     */
+    private function solicitanteEsQuienRecibe(array $data): array
+    {
+        $solicitante = trim((string) ($data['solicitante'] ?? ''));
+        $recibe      = trim((string) ($data['recibido_por'] ?? ''));
+        if ($solicitante === '' && $recibe !== '') {
+            $data['solicitante'] = $recibe;
+        } elseif ($recibe === '' && $solicitante !== '') {
+            $data['recibido_por'] = $solicitante;
+        }
+
+        return $data;
     }
 
     /**
@@ -3238,6 +3260,7 @@ class AlmacenController extends Controller
             // Destino de ESE renglón (columna DESTINO de la nota horizontal). Texto libre.
             'lineas.*.destino'      => 'nullable|string|max:150',
         ] + $this->reglasNotaSalida());   // los mismos datos de la Nota que al registrar
+        $data = $this->solicitanteEsQuienRecibe($data);
 
         $this->assertPuedeVerAlmacen($request, (int) $data['id_almacen']);
         if ($error = $this->errorNumeroParte($data['lineas'])) {

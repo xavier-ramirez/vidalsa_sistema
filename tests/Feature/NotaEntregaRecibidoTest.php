@@ -165,6 +165,28 @@ class NotaEntregaRecibidoTest extends MySqlTestCase
         $pedir(self::MOVILIZACION)->assertSuccessful();
     }
 
+    /**
+     * Quien solicita es quien recibe también en el servidor (solicitanteEsQuienRecibe): con solo
+     * el Solicitante la firma RECIBIDO POR no sale en blanco, y el formulario viejo (solo
+     * «Recibido por», de una pestaña abierta antes del cambio) no se rechaza por el Solicitante.
+     */
+    public function test_el_solicitante_es_quien_recibe_aunque_falte_uno_de_los_dos(): void
+    {
+        [$alm, $p] = $this->almacen();
+        $frente = $this->frente();
+
+        $mov = $this->salida($alm, $p, $frente, self::MOVILIZACION);
+        $this->assertSame([self::MOVILIZACION['solicitante'], self::MOVILIZACION['solicitante']], [$mov->SOLICITANTE, $mov->RECIBIDO_POR]);
+
+        $viejo = ['recibido_por' => 'Luis Gamboa'] + array_diff_key(self::MOVILIZACION, ['solicitante' => 1]);
+        $mov = $this->salida($alm, $p, $frente, $viejo);
+        $this->assertSame(['Luis Gamboa', 'Luis Gamboa'], [$mov->SOLICITANTE, $mov->RECIBIDO_POR]);
+
+        // Los dos distintos (formulario viejo): se respetan.
+        $mov = $this->salida($alm, $p, $frente, ['recibido_por' => 'Pedro Pérez'] + self::MOVILIZACION);
+        $this->assertSame([self::MOVILIZACION['solicitante'], 'Pedro Pérez'], [$mov->SOLICITANTE, $mov->RECIBIDO_POR]);
+    }
+
     public function test_sin_movilizacion_no_se_exige(): void
     {
         // Consumo del propio general: el material no viaja.
