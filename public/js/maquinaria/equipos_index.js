@@ -432,6 +432,7 @@ window.changeStatusLite = function (id, newStatus, url, triggerEl) {
 function _pintarConfirmSitio(id, confirmado) {
     document.querySelectorAll('.confirm-sitio-chip[data-equipo-id="' + id + '"]').forEach(function (el) {
         el.dataset.confirmado = confirmado ? '1' : '0';
+        el.classList.toggle('eq-cfd', !!confirmado);   // la que pinta el verde en el teléfono
         el.style.color = confirmado ? '#16a34a' : '#cbd5e0';
         el.textContent = confirmado ? 'check_circle' : 'radio_button_unchecked';
         el.title = confirmado ? 'Confirmado en sitio (click para quitar)' : 'Sin confirmar (click para confirmar)';
