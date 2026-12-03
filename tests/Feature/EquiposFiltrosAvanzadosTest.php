@@ -202,7 +202,10 @@ class EquiposFiltrosAvanzadosTest extends MySqlTestCase
     {
         $panel = $this->panel((string) $this->actingAs($this->superAdminGlobal())->get(route('equipos.index'))->assertOk()->getContent());
 
-        $this->assertMatchesRegularExpression('/<div class="adv-filter-eq-only"[^>]*>\s*<!-- Combustible -->/', $panel);
+        // Cada uno lleva su propia marca (ya no hay una fila que los envuelva): así, en modo
+        // auxiliar, desaparecen sin dejar hueco en la cuadrícula.
+        $this->assertMatchesRegularExpression('/<!-- Combustible -->\s*<div class="adv-filter-eq-only">/', $panel);
+        $this->assertMatchesRegularExpression('/<div class="adv-filter-eq-only">\s*<span class="panel-filtro-avanzado-label">Detalle</', $panel);
         $this->assertStringContainsString('id="detalleTextoFilter"', $panel);
     }
 
