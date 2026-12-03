@@ -451,7 +451,7 @@
                 <div id="almEtqLista" style="max-height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;"></div>
             </div>
             {{-- Abajo, en una rejilla (.alm-etq-campos): la cantidad de etiquetas con el lápiz del
-                 tamaño a su derecha y, DEBAJO, el tamaño del papel, los dos del MISMO ancho. El tamaño
+                 tamaño a su derecha y, DEBAJO, el tamaño del papel (cada uno con su ancho). El tamaño
                  NO se ve de entrada —casi siempre solo interesa cuántas—: el lápiz lo muestra
                  (almEtqVerFormato) y al abrir el modal vuelve a esconderse en 50 × 30. El campo de
                  cantidad se OCULTA cuando hay varios productos, porque entonces cada uno lleva el
