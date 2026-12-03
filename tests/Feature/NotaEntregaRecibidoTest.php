@@ -185,6 +185,24 @@ class NotaEntregaRecibidoTest extends MySqlTestCase
         // Los dos distintos (formulario viejo): se respetan.
         $mov = $this->salida($alm, $p, $frente, ['recibido_por' => 'Pedro Pérez'] + self::MOVILIZACION);
         $this->assertSame([self::MOVILIZACION['solicitante'], 'Pedro Pérez'], [$mov->SOLICITANTE, $mov->RECIBIDO_POR]);
+
+        // Un Solicitante de hasta 200 se acepta; la firma (150) lleva su comienzo.
+        $largo = str_repeat('ANA RUIZ ', 20);   // 180
+        $mov = $this->salida($alm, $p, $frente, ['solicitante' => $largo] + self::MOVILIZACION);
+        $this->assertSame([trim($largo), mb_substr(trim($largo), 0, 150)], [$mov->SOLICITANTE, $mov->RECIBIDO_POR]);
+    }
+
+    /** Lo hecho sin internet se guarda como se imprimió: la firma en blanco del papel sigue en blanco. */
+    public function test_lo_que_sube_la_bandeja_no_se_completa(): void
+    {
+        [$alm, $p] = $this->almacen();
+        $frente = $this->frente();
+        $this->actingAs($this->usuario())->withHeader('X-Desde-Bandeja', '1')->postJson(route('almacen.movimientos.lote'), [
+            'tipo' => 'SALIDA', 'id_almacen' => $alm->ID_ALMACEN, 'id_frente_destino' => $frente,
+            'lineas' => [['id_producto' => $p->ID_PRODUCTO, 'cantidad' => 1]], 'solicitante' => 'Ana Ruiz',
+        ])->assertSuccessful();
+        $mov = MovimientoInventario::where('ID_PRODUCTO', $p->ID_PRODUCTO)->where('TIPO', 'SALIDA')->latest('ID_MOVIMIENTO')->first();
+        $this->assertSame(['Ana Ruiz', null], [$mov->SOLICITANTE, $mov->RECIBIDO_POR]);
     }
 
     public function test_sin_movilizacion_no_se_exige(): void

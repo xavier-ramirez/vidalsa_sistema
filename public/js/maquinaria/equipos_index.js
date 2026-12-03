@@ -437,6 +437,11 @@ function _pintarConfirmSitio(id, confirmado) {
         el.textContent = confirmado ? 'check_circle' : 'radio_button_unchecked';
         el.title = confirmado ? 'Confirmado en sitio (click para quitar)' : 'Sin confirmar (click para confirmar)';
     });
+    // «Ver Detalles» de la fila: showDetailsImproved abre el modal con este estado. Sin esto,
+    // tras quitarlo desde la lista el modal salía confirmado y su botón mandaba lo mismo otra vez.
+    document.querySelectorAll('.btn-details-mini[data-equipo-id="' + id + '"]').forEach(function (b) {
+        b.dataset.confirmado = confirmado ? '1' : '0';
+    });
     var mb = document.getElementById('btn_confirmar_sitio_modal');
     if (mb && String(mb.dataset.equipoId) === String(id)) {
         mb.dataset.confirmado = confirmado ? '1' : '0';

@@ -2780,7 +2780,7 @@ class AlmacenController extends Controller
     {
         return [
             'numero_rq'       => 'nullable|string|max:100',
-            'solicitante'     => 'nullable|string|max:150',
+            'solicitante'     => 'nullable|string|max:200',
             'departamento'    => 'nullable|string|max:150',
             'motivo'          => 'nullable|string|max:200',
             // RECIBIDO POR de la nota: quien se lleva el material. El formulario manda aquí el
@@ -2803,15 +2803,21 @@ class AlmacenController extends Controller
      * para lo que no pasa por él, y para el formulario viejo (antes del 02-12-2026, con campo
      * «Recibido por» y Solicitante opcional) que siga abierto en alguna pestaña. Si llegan los
      * dos distintos (formulario viejo), se respetan.
+     * No toca lo hecho sin internet (número apartado o subido por la bandeja): esa Nota ya se
+     * imprimió y firmó, y lo guardado tiene que decir lo mismo que el papel.
+     * RECIBIDO_POR es de 150 (el Solicitante, de 200): la copia se corta ahí.
      */
     private function solicitanteEsQuienRecibe(array $data): array
     {
+        if (!empty($data['numero_nota_reservado']) || request()->headers->get('X-Desde-Bandeja') === '1') {
+            return $data;
+        }
         $solicitante = trim((string) ($data['solicitante'] ?? ''));
         $recibe      = trim((string) ($data['recibido_por'] ?? ''));
         if ($solicitante === '' && $recibe !== '') {
             $data['solicitante'] = $recibe;
         } elseif ($recibe === '' && $solicitante !== '') {
-            $data['recibido_por'] = $solicitante;
+            $data['recibido_por'] = mb_substr($solicitante, 0, 150);
         }
 
         return $data;
