@@ -158,16 +158,6 @@ class FrenteTrabajo extends Model
         return $this->hasMany(\App\Models\EquipoAuxiliar::class, 'ID_FRENTE_ACTUAL', 'ID_FRENTE');
     }
 
-    public function movilizacionesOrigen()
-    {
-        return $this->hasMany(Movilizacion::class, 'ID_FRENTE_ORIGEN', 'ID_FRENTE');
-    }
-
-    public function movilizacionesDestino()
-    {
-        return $this->hasMany(Movilizacion::class, 'ID_FRENTE_DESTINO', 'ID_FRENTE');
-    }
-
     /** Almacenes (de proyecto) asociados a este frente — pivote `almacen_frentes`. */
     public function almacenes()
     {
@@ -177,12 +167,6 @@ class FrenteTrabajo extends Model
             'ID_FRENTE',
             'ID_ALMACEN'
         )->withTimestamps();
-    }
-
-    /** Movimientos de inventario que tienen este frente como destino/consumo. */
-    public function movimientosInventario()
-    {
-        return $this->hasMany(MovimientoInventario::class, 'ID_FRENTE', 'ID_FRENTE');
     }
 
     /**

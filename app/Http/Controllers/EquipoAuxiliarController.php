@@ -588,6 +588,18 @@ class EquipoAuxiliarController extends Controller
         $this->authorizeAuxScope($auxiliar);
         $data = $this->validateData($request, false);
 
+        // Cambiar el ESTADO desde Editar sigue las reglas de changeStatus, igual que en Equipos
+        // (EquipoController::update): pide equipos.edit, y con un reporte de falla ABIERTO no se
+        // cambia a mano (lo gobierna el reporte; se cierra desde Fallas).
+        if (isset($data['ESTADO_OPERATIVO']) && $data['ESTADO_OPERATIVO'] !== $auxiliar->ESTADO_OPERATIVO) {
+            $motivo = !$request->user()->can('equipos.edit')
+                ? 'No tienes permiso para cambiar el estado del equipo auxiliar.'
+                : ($auxiliar->fallaAbierta ? 'El equipo auxiliar tiene un reporte de falla abierto: su estado cambia al cerrar el reporte.' : null);
+            if ($motivo) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['ESTADO_OPERATIVO' => $motivo]);
+            }
+        }
+
         // El frente NO se cambia por edición de datos: reasignar un auxiliar de frente
         // es trabajo de MOVILIZACIÓN (que además deja CONFIRMADO_EN_SITIO=0). El selector
         // de frente del formulario solo aplica al CREAR; en edición va bloqueado. Lo
@@ -759,6 +771,16 @@ class EquipoAuxiliarController extends Controller
             return response()->json(['success' => false, 'message' => 'Auxiliar no encontrado en la papelera.'], 404);
         }
 
+        // Archivos de Drive que se van con el auxiliar, como en EquipoController::forceDeleteEquipo:
+        // sus dos PDF (propiedad y certificado) y la FOTO solo si es SUYA. La foto es la del
+        // catálogo del grupo (tipo + marca + modelo + capacidad, uploadCatalogoPhoto): mientras
+        // otro auxiliar —también en la papelera— la tenga, se queda.
+        $links = [$aux->LINK_DOC_PROPIEDAD, $aux->LINK_CERTIFICADO];
+        if ($aux->FOTO && !EquipoAuxiliar::withTrashed()->where('FOTO', $aux->FOTO)
+                ->where('ID_AUXILIAR', '!=', $aux->ID_AUXILIAR)->exists()) {
+            $links[] = $aux->FOTO;
+        }
+
         try {
             DB::transaction(function () use ($aux) {
                 // Sus despachos de consumibles vuelven a «Por identificar» (si no, quedarían confirmados sin equipo).
@@ -772,57 +794,11 @@ class EquipoAuxiliarController extends Controller
             ], 422);
         }
 
+        // Ya borrado de la BD: a la papelera de Drive (fuera de la transacción; un fallo de
+        // Drive no revierte el borrado).
+        array_map([EquipoAuxiliar::class, 'olvidarDoc'], array_filter($links));
+
         return response()->json(['success' => true, 'message' => 'Auxiliar eliminado permanentemente.']);
-    }
-
-    // ═══════════════════════════════════════════════════════════
-    // ANCHOR 1:N (tope 2 auxiliares por equipo host)
-    // ═══════════════════════════════════════════════════════════
-    public function anchor(Request $request, $id)
-    {
-        $request->validate([
-            'id_equipo_host' => 'required|exists:equipos,ID_EQUIPO',
-        ]);
-
-        try {
-            DB::transaction(function () use ($request, $id) {
-                $auxiliar = EquipoAuxiliar::lockForUpdate()->findOrFail($id);
-                $this->authorizeAuxScope($auxiliar);
-                $hostId   = $request->id_equipo_host;
-
-                // Verificar tope: no mas de N auxiliares por equipo host (excluyendo este mismo)
-                $actuales = EquipoAuxiliar::where('ID_EQUIPO_HOST', $hostId)
-                    ->where('ID_AUXILIAR', '!=', $id)
-                    ->lockForUpdate()
-                    ->count();
-
-                if ($actuales >= EquipoAuxiliar::ANCHOR_MAX_PER_HOST) {
-                    throw new \RuntimeException(
-                        'El equipo host ya tiene el maximo permitido de ' .
-                        EquipoAuxiliar::ANCHOR_MAX_PER_HOST . ' auxiliares anclados.'
-                    );
-                }
-
-                $auxiliar->update(['ID_EQUIPO_HOST' => $hostId]);
-            });
-
-            return response()->json(['success' => true, 'message' => 'Equipo auxiliar anclado correctamente.']);
-        } catch (\RuntimeException $e) {
-            // RuntimeException también es un QueryException o un findOrFail fallido: solo el
-            // tope de arriba trae un texto para la pantalla.
-            return response()->json(['success' => false, 'message' => MensajeError::para($e)], 422);
-        } catch (\Throwable $e) {
-            Log::error('EquipoAuxiliar anchor falló: ' . $e->getMessage());
-            return response()->json(['success' => false, 'message' => 'Error al anclar el equipo.'], 500);
-        }
-    }
-
-    public function unanchor($id)
-    {
-        $auxiliar = EquipoAuxiliar::findOrFail($id);
-        $this->authorizeAuxScope($auxiliar);
-        $auxiliar->update(['ID_EQUIPO_HOST' => null]);
-        return response()->json(['success' => true, 'message' => 'Equipo auxiliar desanclado.']);
     }
 
     /**
@@ -864,13 +840,7 @@ class EquipoAuxiliarController extends Controller
         // reporte (quedó INOPERATIVO al crearlo): no se cambia a mano desde aquí. Para
         // cambiarlo hay que CERRAR el reporte (lo que lo devuelve a OPERATIVO).
         // Devolvemos los datos del reporte para que el front muestre el modal de cierre.
-        $falla = \App\Models\Falla::where('ACTIVO_TIPO', 'equipo_auxiliar')
-            ->where('ACTIVO_ID', $aux->ID_AUXILIAR)
-            ->where('ESTADO_REPORTE', 'abierto')
-            ->latest('FECHA_EMISION')
-            ->first();
-
-        if ($falla) {
+        if ($falla = $aux->fallaAbierta) {
             return \App\Models\Falla::respuestaReporteAbierto($falla, $aux);
         }
 
@@ -882,43 +852,6 @@ class EquipoAuxiliarController extends Controller
             'message' => 'Estado actualizado.',
             'estado'  => $aux->ESTADO_OPERATIVO,
         ]);
-    }
-
-    // ═══════════════════════════════════════════════════════════
-    // SEARCH — autocomplete para anclaje
-    // ═══════════════════════════════════════════════════════════
-    public function search(Request $request)
-    {
-        $q = trim($request->get('q', ''));
-        if (strlen($q) < 2) return response()->json([]);
-
-        $tiposMap = $this->getTiposDinamicos();
-        $searchQuery = EquipoAuxiliar::with('equipoHost.documentacion')
-            ->where(function ($w) use ($q) {
-                $w->where('SERIAL', 'like', "%{$q}%")
-                  ->orWhere('CODIGO_INTERNO', 'like', "%{$q}%")
-                  ->orWhere('MARCA', 'like', "%{$q}%")
-                  ->orWhere('MODELO', 'like', "%{$q}%");
-            });
-        $this->scopeFrentes($searchQuery, 'ID_FRENTE_ACTUAL');
-        $results = $searchQuery
-            ->limit(20)
-            ->get()
-            ->map(function ($a) use ($tiposMap) {
-                return [
-                    'id'          => $a->ID_AUXILIAR,
-                    'tipo'        => $a->TIPO,
-                    'tipo_label'  => $tiposMap[$a->TIPO] ?? $a->TIPO,
-                    'marca'       => $a->MARCA,
-                    'modelo'      => $a->MODELO,
-                    'serial'      => $a->SERIAL,
-                    'host_id'     => $a->ID_EQUIPO_HOST,
-                    'host_codigo' => optional($a->equipoHost)->CODIGO_PATIO,
-                    'host_placa'  => optional(optional($a->equipoHost)->documentacion)->PLACA,
-                ];
-            });
-
-        return response()->json($results);
     }
 
     public function searchHosts(Request $request)
@@ -1077,31 +1010,6 @@ class EquipoAuxiliarController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Documento eliminado correctamente.',
-        ]);
-    }
-
-    /**
-     * Actualiza solo la fecha de vencimiento del certificado, sin reemplazar
-     * el PDF. Endpoint llamado desde el visor del PDF. Permiso: user.edit.
-     */
-    public function updateCertExpiry(Request $request, $id)
-    {
-        $aux = EquipoAuxiliar::findOrFail($id);
-        $this->authorizeAuxScope($aux);
-        // Con certificado cargado la fecha no se puede vaciar (ver reglaFechaCert).
-        $request->validate([
-            'fecha_vencimiento_cert' => $this->reglaFechaCert(!empty($aux->LINK_CERTIFICADO)),
-        ], self::MENSAJES_FECHA_CERT);
-        // Y sin certificado no se puede poner (ver vetoFechaSinCertificado).
-        if ($motivo = $this->vetoFechaSinCertificado($aux, $request->input('fecha_vencimiento_cert'))) {
-            return response()->json(['success' => false, 'message' => $motivo], 422);
-        }
-        $aux->FECHA_VENCIMIENTO_CERT = $request->input('fecha_vencimiento_cert') ?: null;
-        $aux->save();
-        return response()->json([
-            'success' => true,
-            'message' => 'Fecha de vencimiento actualizada.',
-            'fecha_vencimiento_cert' => $aux->FECHA_VENCIMIENTO_CERT,
         ]);
     }
 
@@ -1337,7 +1245,7 @@ class EquipoAuxiliarController extends Controller
      * Regla de FECHA_VENCIMIENTO_CERT. El certificado es el documento del auxiliar que
      * VENCE: con PDF de certificado (el que se sube o el que ya tiene) la fecha es
      * obligatoria. Un solo sitio para el formulario (validateData), la subida desde la
-     * ficha (uploadDoc) y la edicion desde el visor (updateMetadata/updateCertExpiry).
+     * ficha (uploadDoc) y la edicion desde el visor (updateMetadata).
      */
     private function reglaFechaCert(bool $hayCertificado): array
     {
@@ -1354,7 +1262,7 @@ class EquipoAuxiliarController extends Controller
      * van ninguno.
      *
      * Devuelve el motivo del rechazo, o null si se puede seguir. Lo miran las puertas que
-     * tocan esta fecha sin subir archivo: updateCertExpiry y updateMetadata; el formulario
+     * tocan esta fecha sin subir archivo (updateMetadata); el formulario
      * (store/update) lo comprueba igual en validateData.
      */
     private function vetoFechaSinCertificado(EquipoAuxiliar $aux, $fecha): ?string

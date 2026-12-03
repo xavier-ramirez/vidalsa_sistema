@@ -366,29 +366,6 @@ class Usuario extends Authenticatable
     }
 
     /**
-     * Barrera por frente para superficies COMPARTIDAS por los dos módulos, donde una
-     * sola lista de frentes alimenta a equipos Y a almacén (hoy: el dropdown de frentes
-     * del snapshot offline).
-     *
-     * Usa la UNIÓN de ambos scopes: basta con ser GLOBAL en UNO de los dos módulos para
-     * ver todos los frentes en esa lista. Acotarla con un solo nivel escondería frentes
-     * que el otro módulo sí necesita (un GLOBAL-equipos + LOCAL-almacén perdería frentes
-     * de equipos si se filtrara por el nivel de almacén).
-     *
-     * La lista negra se resta igual, sin importar el nivel — un frente bloqueado no
-     * aparece por ninguna vía.
-     */
-    public function aplicarScopeFrentesUnion($query, string $columna = 'ID_FRENTE_ACTUAL')
-    {
-        $ids = ($this->veTodosLosFrentesEquipos() || $this->veTodosLosAlmacenes())
-            ? null                    // GLOBAL en algún módulo → sin lista blanca
-            : $this->getFrentesIds(); // LOCAL en ambos → solo sus frentes
-
-        static::aplicarScopeIds($query, $ids, $columna);
-        return static::aplicarBloqueoIds($query, $this->getFrentesBloqueadosIds(), $columna);
-    }
-
-    /**
      * Aplica la convención de visibilidad (null = ve todo, [] = nada, [ids] = whereIn)
      * a $query sobre $columna, dado el set YA resuelto de frentes visibles. Útil cuando
      * el set se calculó una vez (con frentesVisiblesEquiposIds()) y se reusa. Punto ÚNICO del

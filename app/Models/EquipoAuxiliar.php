@@ -57,18 +57,6 @@ class EquipoAuxiliar extends Model
         return mb_strtoupper(static::tiposLabel()[$tipo] ?? str_replace('_', ' ', $tipo));
     }
 
-    public static function tiposIcono(): array
-    {
-        return [
-            'MAQUINA_DE_SOLDAR' => 'flash_on',
-            'LUMINARIA'        => 'lightbulb',
-            'COMPRESOR'        => 'compress',
-            'PLANTA_ELECTRICA' => 'bolt',
-            'CONTAINER'        => 'inventory_2',
-            'OTRO'             => 'build',
-        ];
-    }
-
     public static function estadosLabel(): array
     {
         return [
@@ -142,6 +130,16 @@ class EquipoAuxiliar extends Model
     public function creador()
     {
         return $this->belongsTo(Usuario::class, 'CREADO_POR', 'ID_USUARIO');
+    }
+
+    /** Reporte de falla ABIERTO del auxiliar (si existe): mientras siga abierto, su estado lo
+     *  gobierna el reporte. Espejo de Equipo::fallaAbierta. */
+    public function fallaAbierta()
+    {
+        return $this->hasOne(Falla::class, 'ACTIVO_ID', 'ID_AUXILIAR')
+            ->where('ACTIVO_TIPO', 'equipo_auxiliar')
+            ->where('ESTADO_REPORTE', 'abierto')
+            ->latest('FECHA_EMISION');
     }
 
     /**

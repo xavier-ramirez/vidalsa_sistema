@@ -291,7 +291,7 @@ class MovilizacionController extends Controller
                 return response()->json(['success' => false, 'message' => $msg], 422);
             }
 
-            // Misma lista negra que el otro endpoint. Se comprueba ANTES del firstOrCreate:
+            // Lista negra de frentes del usuario. Se comprueba ANTES del firstOrCreate:
             // si no, un nombre bloqueado que todavia no existiera se crearia igual y
             // quedaria el frente hecho sin haber movido nada.
             $bloqueados = array_map('strval', $authUser->getFrentesBloqueadosIds());
@@ -324,7 +324,7 @@ class MovilizacionController extends Controller
 
             // Acceso a bulkStore se controla UNICAMENTE con el permiso
             // 'equipos.assign' (middleware del controller + @can en UI). El
-            // campo NIVEL_ACCESO_EQUIPOS del usuario NO limita la operacion â€” la
+            // campo NIVEL_ACCESO_EQUIPOS del usuario NO limita la operacion — la
             // filosofia del sistema es "solo la clave PERMISOS decide"
             // (ver AppServiceProvider::boot).
 
@@ -400,7 +400,7 @@ class MovilizacionController extends Controller
             $origenNombres = FrenteTrabajo::withTrashed()->whereIn('ID_FRENTE', $origenIds)->pluck('NOMBRE_FRENTE', 'ID_FRENTE');
 
             // Crear movilizaciones una por una para obtener IDs exactos
-            // (sin depender de timestamp match entre Carbon Âµs y MySQL TIMESTAMP sin fracciÃ³n).
+            // (sin depender de timestamp match entre Carbon µs y MySQL TIMESTAMP sin fracción).
             $movilizacionIds = [];
             foreach ($aMovilizar as $equipo) {
                 $mov = Movilizacion::create([
@@ -555,7 +555,7 @@ class MovilizacionController extends Controller
             // Para tandas sin CODIGO_CONTROL (recepciones directas / actualizaciones)
             // no tiene sentido generar acta agrupada.
             if (empty($baseMov->CODIGO_CONTROL)) {
-                return back()->withErrors(['error' => 'Esta movilizaciÃ³n no tiene acta asociada (actualizaciÃ³n o recepciÃ³n directa).']);
+                return back()->withErrors(['error' => 'Esta movilización no tiene acta asociada (actualización o recepción directa).']);
             }
 
             // Agrupacion del bundle: SOLO por CODIGO_CONTROL + destino. El CODIGO_CONTROL
@@ -590,7 +590,7 @@ class MovilizacionController extends Controller
             }
 
             if ($movilizaciones->isEmpty()) {
-                return back()->withErrors(['error' => 'No se encontraron registros para esta movilizaciÃ³n.']);
+                return back()->withErrors(['error' => 'No se encontraron registros para esta movilización.']);
             }
 
             $movilizacion = $movilizaciones->first();
@@ -613,16 +613,16 @@ class MovilizacionController extends Controller
             $frenteDestino = FrenteTrabajo::withTrashed()->find($movilizacion->ID_FRENTE_DESTINO);
 
             if (!$frenteDestino) {
-                return back()->withErrors(['error' => 'No se encontrÃ³ el frente de destino']);
+                return back()->withErrors(['error' => 'No se encontró el frente de destino']);
             }
 
-            // Nombre impreso en el acta = el que tenÃ­a el frente EN EL MOMENTO del
+            // Nombre impreso en el acta = el que tenía el frente EN EL MOMENTO del
             // movimiento (snapshot congelado — ver Movilizacion::getNombreOrigenAttribute),
-            // no el nombre actual: si el frente se renombrÃ³ despuÃ©s, un acta ya emitida
+            // no el nombre actual: si el frente se renombró después, un acta ya emitida
             // no debe cambiar de nombre retroactivamente al reabrirla/reimprimirla. Solo se
             // pisa el atributo NOMBRE_FRENTE en memoria (no se persiste, no hay ->save() en
-            // este flujo) — ubicaciÃ³n y firmantes siguen viniendo del registro VIVO del
-            // frente, igual que antes (esos sÃ­ reflejan el estado actual a propÃ³sito).
+            // este flujo) — ubicación y firmantes siguen viniendo del registro VIVO del
+            // frente, igual que antes (esos sí reflejan el estado actual a propósito).
             if ($frenteOrigen) {
                 $nombreOrigenSnap = optional($movilizaciones->firstWhere('ID_FRENTE_ORIGEN', $idOrigenMayoria))->nombre_origen;
                 if ($nombreOrigenSnap) {
@@ -1107,7 +1107,7 @@ class MovilizacionController extends Controller
         }
     }
 
-    // â”€â”€â”€ HELPERS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ─── HELPERS ────────────────────────────────────────────────────────────
 
     /**
      * Genera el siguiente CODIGO_CONTROL de forma atomica.
@@ -1137,7 +1137,7 @@ class MovilizacionController extends Controller
 
         if (!$seq) {
             // Fallback de seguridad: si la fila no existe (ej: BD nueva sin migrar)
-            // Usamos CAST para evitar MAX lexicogrÃ¡fico en columna varchar.
+            // Usamos CAST para evitar MAX lexicográfico en columna varchar.
             $maxExistente = (int) DB::selectOne("SELECT MAX(CAST(CODIGO_CONTROL AS UNSIGNED)) as m FROM movilizacion_historial")->m ?: 0;
             DB::table('secuencias')->insert([
                 'nombre'     => 'CODIGO_CONTROL',

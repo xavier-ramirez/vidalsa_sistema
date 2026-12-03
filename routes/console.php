@@ -4,14 +4,8 @@ use App\Console\Commands\ComprimirDocumentos;
 use App\Console\Commands\VerificarDocumentos;
 use App\Models\VerificacionDocumento;
 use App\Support\EnlacesDocumentos;
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
-
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
 
 // ── Documentos: dos tareas de noche que leen de Google Drive, en franjas que NO se tocan ──
 // Las horas viven en cada comando (su HORARIO, hora de la app: America/Caracas) y el panel

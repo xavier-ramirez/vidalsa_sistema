@@ -8,7 +8,6 @@ use App\Models\FrenteTrabajo;
 use App\Models\CatalogoSeguro;
 use App\Models\CaracteristicaModelo;
 use App\Models\Documentacion;
-use App\Models\Responsable;
 use Illuminate\Http\Request;
 use App\Models\TipoEquipo;
 use Illuminate\Support\Facades\DB;
@@ -1174,16 +1173,6 @@ class EquipoController extends Controller
                     return !is_null($value) && $value !== '';
                 });
                 Documentacion::create($reqDoc);
-            }
-
-            // Responsables Record
-            if ($request->has('responsable')) {
-                $reqResp = $request->input('responsable');
-                if (!empty($reqResp['NOMBRE_RESPONSABLE'])) {
-                    $reqResp['ID_EQUIPO'] = $equipo->ID_EQUIPO;
-                    $reqResp['FECHA_ASIGNACION'] = now();
-                    Responsable::create($reqResp);
-                }
             }
         };
 
@@ -3092,33 +3081,6 @@ class EquipoController extends Controller
                 ];
             })->toArray()
         ]);
-    }
-
-    /**
-     * Get all unique models from both equipos and catalog for autocomplete
-     */
-    public function getAllModels(Request $request)
-    {
-        $query = strtoupper(trim($request->input('query', '')));
-
-        // Get models from equipos
-        $equiposModels = \App\Models\Equipo::select('MODELO')
-            ->distinct()
-            ->whereNotNull('MODELO')
-            ->where('MODELO', 'LIKE', "%{$query}%")
-            ->pluck('MODELO');
-
-        // Get models from catalog
-        $catalogModels = CaracteristicaModelo::select('MODELO')
-            ->distinct()
-            ->whereNotNull('MODELO')
-            ->where('MODELO', 'LIKE', "%{$query}%")
-            ->pluck('MODELO');
-
-        // Merge and get unique values
-        $allModels = $equiposModels->merge($catalogModels)->unique()->sort()->values();
-
-        return response()->json($allModels);
     }
 
     /**

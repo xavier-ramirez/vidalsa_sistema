@@ -194,7 +194,6 @@ Route::middleware(['auth'])->group(function () {
             });
 
             // Catalog Linking API Routes (Must be before resource to avoid ID conflict)
-            Route::get('equipos/all-models', [App\Http\Controllers\EquipoController::class, 'getAllModels'])->name('equipos.allModels');
             Route::get('equipos/search-catalog', [App\Http\Controllers\EquipoController::class, 'searchCatalogMatch'])->name('equipos.searchCatalog');
             Route::get('catalogo/brands-from-equipos', [App\Http\Controllers\CaracteristicaModeloController::class, 'getBrandsFromEquipos'])->name('catalogo.brandsFromEquipos');
             Route::get('catalogo/models-from-equipos', [App\Http\Controllers\CaracteristicaModeloController::class, 'getModelsFromEquipos'])->name('catalogo.modelsFromEquipos');
@@ -345,15 +344,14 @@ Route::middleware(['auth'])->group(function () {
             // (un camion de soldadura puede llevar hasta 2 maquinas de soldar).
             // NOTA permisos: el proyecto no tiene un gate 'equipos.view' — la
             // convencion es que cualquier user autenticado lee el listado de
-            // equipos (el middleware 'auth' del group padre lo cubre). Los
-            // endpoints de modificacion si requieren can:equipos.edit.
-            // Los endpoints de autocomplete (search/searchHosts) quedan tambien
-            // solo bajo auth porque alimentan la UI de anclaje, pero el anchor
-            // real si requiere edit.
+            // equipos (el middleware 'auth' del group padre lo cubre). Las claves
+            // de modificacion son las MISMAS que en /admin/equipos: editar la ficha
+            // user.edit, estado y confirmacion en sitio equipos.edit, papelera
+            // user.delete, restaurar y borrar super.admin. El autocomplete de
+            // anclaje (searchHosts) queda solo bajo auth.
             Route::get   ('equipos-auxiliares',                [App\Http\Controllers\EquipoAuxiliarController::class, 'index'])  ->name('equipos-auxiliares.index');
             Route::get   ('equipos-auxiliares/{id}/details',   [App\Http\Controllers\EquipoAuxiliarController::class, 'details'])->name('equipos-auxiliares.details');
             Route::get   ('equipos-auxiliares/by-host/{id}',   [App\Http\Controllers\EquipoAuxiliarController::class, 'byHost']) ->name('equipos-auxiliares.byHost');
-            Route::get   ('equipos-auxiliares/search',         [App\Http\Controllers\EquipoAuxiliarController::class, 'search']) ->name('equipos-auxiliares.search');
             Route::get   ('equipos-auxiliares/hosts/search',   [App\Http\Controllers\EquipoAuxiliarController::class, 'searchHosts'])->name('equipos-auxiliares.searchHosts');
             // Verificación de unicidad en vivo (SERIAL / CODIGO_INTERNO) para el form de create
             // unificado. Espejo de equipos/check-unique (read-only, sin gating extra).
@@ -364,18 +362,13 @@ Route::middleware(['auth'])->group(function () {
             Route::delete('equipos-auxiliares/catalogo/photo', [App\Http\Controllers\EquipoAuxiliarController::class, 'deleteCatalogoPhoto'])->middleware('can:catalogo.foto')->name('equipos-auxiliares.catalogo.deletePhoto');
             Route::post  ('equipos-auxiliares/bulk-delete',    [App\Http\Controllers\EquipoAuxiliarController::class, 'bulkDelete'])->middleware('can:user.delete')->name('equipos-auxiliares.bulkDelete');
             Route::get   ('equipos-auxiliares/papelera',       [App\Http\Controllers\EquipoAuxiliarController::class, 'papelera'])->middleware('can:user.delete')->name('equipos-auxiliares.papelera');
-            Route::patch ('equipos-auxiliares/{id}/restore',    [App\Http\Controllers\EquipoAuxiliarController::class, 'restoreAuxiliar'])->middleware('can:user.delete')->name('equipos-auxiliares.restore');
+            Route::patch ('equipos-auxiliares/{id}/restore',    [App\Http\Controllers\EquipoAuxiliarController::class, 'restoreAuxiliar'])->middleware('can:super.admin')->name('equipos-auxiliares.restore');
             Route::delete('equipos-auxiliares/{id}/permanente', [App\Http\Controllers\EquipoAuxiliarController::class, 'forceDeleteAuxiliar'])->whereNumber('id')->middleware('can:super.admin')->name('equipos-auxiliares.forceDelete');
             Route::get   ('equipos-auxiliares/create',         [App\Http\Controllers\EquipoAuxiliarController::class, 'create'])->middleware('can:equipos.create')->name('equipos-auxiliares.create');
             Route::post  ('equipos-auxiliares',                [App\Http\Controllers\EquipoAuxiliarController::class, 'store']) ->middleware('can:equipos.create')->name('equipos-auxiliares.store');
-            Route::get   ('equipos-auxiliares/{id}/edit',      [App\Http\Controllers\EquipoAuxiliarController::class, 'edit']) ->middleware('can:equipos.edit')->name('equipos-auxiliares.edit');
-            Route::patch ('equipos-auxiliares/{id}',           [App\Http\Controllers\EquipoAuxiliarController::class, 'update'])->middleware('can:equipos.edit')->name('equipos-auxiliares.update');
+            Route::get   ('equipos-auxiliares/{id}/edit',      [App\Http\Controllers\EquipoAuxiliarController::class, 'edit']) ->middleware('can:user.edit')->name('equipos-auxiliares.edit');
+            Route::patch ('equipos-auxiliares/{id}',           [App\Http\Controllers\EquipoAuxiliarController::class, 'update'])->middleware('can:user.edit')->name('equipos-auxiliares.update');
             Route::delete('equipos-auxiliares/{id}',           [App\Http\Controllers\EquipoAuxiliarController::class, 'destroy'])->middleware('can:super.admin')->name('equipos-auxiliares.destroy');
-            // Vincular/desvincular (anchor/unanchor) + movilizacion: flujos de
-            // asignacion fisica -> permiso equipos.assign (coherente con el
-            // modulo /admin/equipos: anclar y movilizar van en la misma clave).
-            Route::post  ('equipos-auxiliares/{id}/anchor',    [App\Http\Controllers\EquipoAuxiliarController::class, 'anchor'])  ->middleware('can:equipos.assign')->name('equipos-auxiliares.anchor');
-            Route::post  ('equipos-auxiliares/{id}/unanchor',  [App\Http\Controllers\EquipoAuxiliarController::class, 'unanchor'])->middleware('can:equipos.assign')->name('equipos-auxiliares.unanchor');
             Route::patch ('equipos-auxiliares/{id}/estado',    [App\Http\Controllers\EquipoAuxiliarController::class, 'changeStatus'])->middleware('can:equipos.edit')->name('equipos-auxiliares.estado');
             // Confirmar presencia física del auxiliar en su frente (CONFIRMADO_EN_SITIO), espejo de equipos.
             Route::patch ('equipos-auxiliares/{id}/confirmar-sitio', [App\Http\Controllers\EquipoAuxiliarController::class, 'confirmarSitio'])->middleware('can:equipos.edit')->name('equipos-auxiliares.confirmarSitio');
@@ -383,7 +376,6 @@ Route::middleware(['auth'])->group(function () {
             // Borrar un documento (propiedad/certificado) del auxiliar. EXCLUSIVO super.admin,
             // igual que equipos.deleteDoc (el visor PDF gatea el botón con CAN_DELETE_DOCS=super.admin).
             Route::delete('equipos-auxiliares/{id}/delete-doc',     [App\Http\Controllers\EquipoAuxiliarController::class, 'deleteDoc'])     ->middleware('can:super.admin')->name('equipos-auxiliares.deleteDoc');
-            Route::patch ('equipos-auxiliares/{id}/cert-expiry',    [App\Http\Controllers\EquipoAuxiliarController::class, 'updateCertExpiry'])->middleware('can:user.edit')->name('equipos-auxiliares.updateCertExpiry');
             Route::get   ('equipos-auxiliares/{id}/metadata',        [App\Http\Controllers\EquipoAuxiliarController::class, 'metadata'])       ->name('equipos-auxiliares.metadata');
             Route::post  ('equipos-auxiliares/{id}/update-metadata', [App\Http\Controllers\EquipoAuxiliarController::class, 'updateMetadata']) ->middleware('can:user.edit')->name('equipos-auxiliares.updateMetadata');
             Route::post  ('equipos-auxiliares/bulk-ubicacion', [App\Http\Controllers\EquipoAuxiliarController::class, 'bulkUbicacion'])->middleware('can:equipos.assign')->name('equipos-auxiliares.bulkUbicacion');

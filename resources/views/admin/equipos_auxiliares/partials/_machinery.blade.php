@@ -26,7 +26,7 @@
                             <i class="material-icons" style="font-size: 18px;">radio_button_unchecked</i>
                         </button>
                     @endcan
-                    @can('equipos.edit')
+                    @can('user.edit')
                         <button type="button" id="auxDetailsEditBtn" title="Editar datos"
                             style="background: rgba(255,255,255,0.1); border: none; color: white; cursor: pointer; border-radius: 50%; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; transition: 0.2s;"
                             onmouseover="this.style.background='rgba(255,255,255,0.2)'"
