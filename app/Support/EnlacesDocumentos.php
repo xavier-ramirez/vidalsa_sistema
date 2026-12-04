@@ -171,7 +171,7 @@ class EnlacesDocumentos
     }
 
     /** SQL del ID de Drive dentro de un enlace "/storage/google/{id}?v=...". */
-    private static function idEn(string $col): string
+    public static function idEn(string $col): string
     {
         return "SUBSTRING_INDEX(SUBSTRING_INDEX($col, '/storage/google/', -1), '?', 1)";
     }

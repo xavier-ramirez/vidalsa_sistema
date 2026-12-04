@@ -7,6 +7,7 @@ use App\Models\Equipo;
 use App\Models\EquipoAuxiliar;
 use App\Models\Falla;
 use App\Models\FrenteTrabajo;
+use App\Models\VerificacionDocumento;
 use App\Support\EnlacesDocumentos;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
@@ -102,6 +103,46 @@ class BorradoDefinitivoRastroTest extends MySqlTestCase
         foreach (['equipo_audit_log', 'movilizacion_historial', 'verificacion_documento_registro'] as $tabla) {
             $this->assertTrue(DB::table($tabla)->where('ID_EQUIPO', $otro->ID_EQUIPO)->exists(), "Se borró el de otro en $tabla");
         }
+    }
+
+    public function test_la_foto_que_otra_ficha_usa_se_queda_aunque_lleve_otro_v(): void
+    {
+        Bus::fake([DeleteGoogleDriveFile::class]);
+        $foto = 'PRUEBA_FOTO_' . uniqid();
+        $borrado = $this->equipo();
+        $otro = $this->equipo();
+        $borrado->update(['FOTO_EQUIPO' => "/storage/google/$foto?v=1"]);
+        $otro->update(['FOTO_EQUIPO' => "/storage/google/$foto?v=2"]);
+        $a = $this->auxiliar();
+        $b = $this->auxiliar();
+        $a->update(['FOTO' => "/storage/google/{$foto}AUX?v=1"]);
+        $b->update(['FOTO' => "/storage/google/{$foto}AUX?v=2"]);
+        $borrado->delete();
+        $a->delete();
+
+        $this->actingAs($this->superAdminGlobal());
+        $this->deleteJson(route('equipos.forceDelete', $borrado->ID_EQUIPO))->assertOk();
+        $this->deleteJson(route('equipos-auxiliares.forceDelete', $a->ID_AUXILIAR))->assertOk();
+
+        Bus::assertNotDispatchedAfterResponse(DeleteGoogleDriveFile::class);
+    }
+
+    public function test_una_propuesta_de_la_carga_masiva_pendiente_se_queda_sin_la_ficha(): void
+    {
+        Bus::fake([DeleteGoogleDriveFile::class]);
+        $e = $this->equipo();
+        $pendiente = DB::table('verificacion_documento_registro')->insertGetId(['ID_EQUIPO' => $e->ID_EQUIPO,
+            'ESTADO' => VerificacionDocumento::POR_ENGANCHAR, 'ORIGEN' => VerificacionDocumento::DE_CARGA_MASIVA]);
+        $aplicada = DB::table('verificacion_documento_registro')->insertGetId(['ID_EQUIPO' => $e->ID_EQUIPO,
+            'ESTADO' => VerificacionDocumento::APLICADO, 'ORIGEN' => VerificacionDocumento::DE_CARGA_MASIVA]);
+        $e->delete();
+
+        $this->actingAs($this->superAdminGlobal())->deleteJson(route('equipos.forceDelete', $e->ID_EQUIPO))->assertOk();
+
+        $fila = DB::table('verificacion_documento_registro')->where('ID_REGISTRO', $pendiente)->first();
+        $this->assertNotNull($fila, 'La propuesta pendiente sigue en Revisión de documentos');
+        $this->assertNull($fila->ID_EQUIPO);
+        $this->assertFalse(DB::table('verificacion_documento_registro')->where('ID_REGISTRO', $aplicada)->exists());
     }
 
     public function test_un_pdf_que_otra_unidad_enlaza_no_va_a_la_papelera(): void

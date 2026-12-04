@@ -2589,8 +2589,8 @@ class CargaMasivaDocumentos
      * reemplazar un documento desde el local no toca la ficha del servidor, pero SI borraria de
      * Drive el archivo al que apunta su enlace, y ese documento se perderia para todos. Se deja
      * el archivo huerfano, que no le hace daño a nadie, y queda en el log para poder limpiarlo a
-     * mano si hiciera falta. (El job tambien lo comprueba —EnlacesDocumentos::esBaseDelServidor—;
-     * aqui ni se llega a pedir.)
+     * mano si hiciera falta. (GoogleDriveService::enviarAPapelera tambien lo comprueba
+     * —EnlacesDocumentos::esBaseDelServidor—; aqui ni se llega a pedir.)
      */
     private function retirarReemplazado(?string $anterior, string $link, array $contexto, ?callable $borrar = null): void
     {

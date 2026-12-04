@@ -50,10 +50,15 @@ class DeleteGoogleDriveFile implements ShouldQueue
             return;
         }
 
+        // Ya no es de nadie: fuera su copia local y sus miniaturas (tambien en el PC de
+        // desarrollo, donde el archivo de Drive no se toca).
+        \App\Services\GoogleDriveService::olvidarCopiaLocal($this->fileId);
+
         try {
             $driveService = \App\Services\GoogleDriveService::getInstance();
-            $driveService->enviarAPapelera($this->fileId);
-            \Illuminate\Support\Facades\Log::info("Background Job: archivo viejo enviado a la papelera de Drive {$this->fileId}");
+            if ($driveService->enviarAPapelera($this->fileId)) {
+                \Illuminate\Support\Facades\Log::info("Background Job: archivo viejo enviado a la papelera de Drive {$this->fileId}");
+            }
         } catch (\Exception $e) {
             \Illuminate\Support\Facades\Log::error("Background Job Failed: no se pudo enviar a la papelera el archivo {$this->fileId}. Error: " . $e->getMessage());
         }

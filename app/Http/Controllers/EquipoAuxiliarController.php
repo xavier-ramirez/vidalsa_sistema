@@ -777,8 +777,7 @@ class EquipoAuxiliarController extends Controller
         // catálogo del grupo (tipo + marca + modelo + capacidad, uploadCatalogoPhoto): mientras
         // otro auxiliar —también en la papelera— la tenga, se queda.
         $links = [$aux->LINK_DOC_PROPIEDAD, $aux->LINK_CERTIFICADO];
-        if ($aux->FOTO && !EquipoAuxiliar::withTrashed()->where('FOTO', $aux->FOTO)
-                ->where('ID_AUXILIAR', '!=', $aux->ID_AUXILIAR)->exists()) {
+        if (!\App\Support\RastroDelActivo::fotoCompartida('equipos_auxiliares', 'FOTO', 'ID_AUXILIAR', $aux->ID_AUXILIAR, $aux->FOTO)) {
             $links[] = $aux->FOTO;
         }
 

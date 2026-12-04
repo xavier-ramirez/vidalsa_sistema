@@ -44,6 +44,18 @@ class DriveFalso extends GoogleDriveService
                         };
                     }
 
+                    /** Lo que se mandó a la papelera (enviarAPapelera usa files->update). */
+                    public array $papelera = [];
+
+                    public function update($id, $metadata, $opciones)
+                    {
+                        if ($this->caido) {
+                            throw new \RuntimeException('Drive caído (simulado)');
+                        }
+                        $this->papelera[] = $id;
+                        return (object) ['id' => $id];
+                    }
+
                     public function create($metadata, $opciones)
                     {
                         if ($this->caido) {
@@ -79,6 +91,12 @@ class DriveFalso extends GoogleDriveService
     public function subidos(): int
     {
         return $this->api->files->creados;
+    }
+
+    /** Los archivos que se mandaron a la papelera de este Drive de mentira. */
+    public function papelera(): array
+    {
+        return $this->api->files->papelera;
     }
 
     public function getStreamById($fileId)

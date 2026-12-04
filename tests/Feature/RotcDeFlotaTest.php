@@ -31,6 +31,9 @@ class RotcDeFlotaTest extends MySqlTestCase
 {
     private string $pdf;
 
+    /** Todo archivo temporal que crea el caso (también el .tmp que deja tempnam): tearDown los borra. */
+    private array $temporales = [];
+
     /** Tres vehiculos con certificado (hoja de certificados) y dos sin el. */
     private array $flota = [];
 
@@ -55,7 +58,7 @@ class RotcDeFlotaTest extends MySqlTestCase
     protected function tearDown(): void
     {
         DriveFalso::quitar();
-        @unlink($this->pdf ?? '');
+        foreach ($this->temporales as $f) @unlink($f);
         parent::tearDown();
     }
 
@@ -83,12 +86,11 @@ class RotcDeFlotaTest extends MySqlTestCase
         $r = app(RotcDeFlota::class);
         $f = $r->leer($this->pdf);
         $segundo = $f['certificados'][1];
-        $destino = tempnam(sys_get_temp_dir(), 'parte');
+        $destino = $this->temporal('parte');
 
         $r->parte($this->pdf, $f, 2, $segundo, $destino);
 
         $paginas = $this->textoPorPagina($destino);
-        @unlink($destino);
         $this->assertCount(3, $paginas, 'portada, hoja de la tabla y certificado');
         $this->assertStringContainsString($this->flota[1]['placa'], $paginas[1], 'la hoja trae su fila');
         $this->assertSame(1, substr_count($paginas[2], 'CERTIFICADO DE CIRCULACI'));
@@ -102,11 +104,10 @@ class RotcDeFlotaTest extends MySqlTestCase
     {
         $r = app(RotcDeFlota::class);
         $f = $r->leer($this->pdf);
-        $parte = tempnam(sys_get_temp_dir(), 'parte');
+        $parte = $this->temporal('parte');
         $r->parte($this->pdf, $f, 2, $f['certificados'][0], $parte);
 
         $p = $this->soltar($parte);
-        @unlink($parte);
 
         $this->assertArrayNotHasKey('flota_rotc', $p);
     }
@@ -124,6 +125,10 @@ class RotcDeFlotaTest extends MySqlTestCase
         $this->assertSame('listo', $p['estado'], (string) $p['aviso']);
         $this->assertSame([$con->ID_EQUIPO, $sin->ID_EQUIPO], array_column($p['equipos'], 'id'));
         [$a, $b] = $p['equipos'];
+        // Si alguna vez falla aquí, que diga QUÉ se leyó (falló una vez en una batería completa
+        // y no se pudo repetir: 30 corridas sueltas, 150 juegos de datos y con sus vecinas).
+        $this->assertNotNull($a['rotc']['cert'] ?? null, 'No se leyó el certificado del primer vehículo: '
+            . json_encode(['rotc' => $a['rotc'] ?? null, 'flota' => $this->flota]));
         $this->assertSame([2, 4], [$a['rotc']['tabla'], $a['rotc']['cert']['pagina']]);
         $this->assertSame(3, $b['rotc']['tabla']);
         $this->assertNull($b['rotc']['cert'], 'no trae certificado en este documento');
@@ -137,7 +142,6 @@ class RotcDeFlotaTest extends MySqlTestCase
      */
     public function test_la_emision_es_la_de_la_renovacion_si_el_certificado_es_viejo(): void
     {
-        @unlink($this->pdf);
         $this->pdf = $this->fabricarRotc([0 => '02/07/2026 03/07/2027', 1 => '30/05/2025 30/05/2026']);
         $mismoPeriodo = $this->equipo($this->flota[0]);
         $viejo = $this->equipo($this->flota[1]);
@@ -214,7 +218,6 @@ class RotcDeFlotaTest extends MySqlTestCase
      */
     public function test_rotc_vigente_y_certificado_viejo_se_queda_el_suyo(): void
     {
-        @unlink($this->pdf);
         $this->pdf = $this->fabricarRotc([1 => '30/05/2025 30/05/2026']);
         $nuevo = $this->equipo($this->flota[0], ['LINK_ROTC' => '/storage/google/rotc-de-antes-0', 'FECHA_ROTC' => '2027-02-11']);
         $viejo = $this->equipo($this->flota[1], ['LINK_ROTC' => '/storage/google/rotc-de-antes-1', 'FECHA_ROTC' => '2027-02-11']);
@@ -259,12 +262,7 @@ class RotcDeFlotaTest extends MySqlTestCase
         $sinCert = Documentacion::where('ID_EQUIPO', $e->ID_EQUIPO)->value('LINK_ROTC');
         $this->assertCount(2, $this->paginasDe($sinCert), 'portada y tabla: este PDF no trae su certificado');
 
-        $otro = $this->fabricarRotc([], [3, 4]);
-        try {
-            $this->soltar($otro);
-        } finally {
-            @unlink($otro);
-        }
+        $this->soltar($this->fabricarRotc([], [3, 4]));
 
         $conCert = Documentacion::where('ID_EQUIPO', $e->ID_EQUIPO)->value('LINK_ROTC');
         $this->assertNotSame($sinCert, $conCert);
@@ -353,7 +351,7 @@ class RotcDeFlotaTest extends MySqlTestCase
                 return "FLOTA VEHICULAR DE TRANSPORTE DE CARGA\nREGISTRO DE OPERADORAS DE TRANSPORTE DE CARGA (ROTC)";
             }
         };
-        $copia = tempnam(sys_get_temp_dir(), 'up');
+        $copia = $this->temporal('up');
         copy($pdf, $copia);
         return (new CargaMasivaDocumentos($ocr, app(\App\Services\LectorGemini::class)))
             ->analizar(new UploadedFile($copia, 'rotc_flota.pdf', 'application/pdf', null, true), LectorDocumentoPdf::ROTC);
@@ -374,6 +372,12 @@ class RotcDeFlotaTest extends MySqlTestCase
             $paginas[] = $t->getOutput();
         }
         return $paginas;
+    }
+
+    /** tempnam que se borra solo al terminar el caso. */
+    private function temporal(string $prefijo): string
+    {
+        return $this->temporales[] = tempnam(sys_get_temp_dir(), $prefijo);
     }
 
     /**
@@ -427,7 +431,7 @@ class RotcDeFlotaTest extends MySqlTestCase
             $pdf->Text(20, $y + 175, str_repeat('- ', 90));
         }
 
-        $ruta = tempnam(sys_get_temp_dir(), 'rotc_flota_') . '.pdf';
+        $ruta = $this->temporales[] = $this->temporal('rotc_flota_') . '.pdf';
         $pdf->Output($ruta, 'F');
         return $ruta;
     }

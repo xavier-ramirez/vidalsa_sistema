@@ -229,14 +229,15 @@ class GoogleDriveService
      * Borra un archivo de Drive que ya no se usa (documento reemplazado o eliminado)
      * DESPUES de enviar la respuesta. Con QUEUE_CONNECTION=sync, DeleteGoogleDriveFile
      * ::dispatch() corria en linea: el usuario esperaba un viaje mas a Google por algo que
-     * no ve. La copia local se olvida ya, para que nadie la abra en ese intervalo.
+     * no ve. La copia local la olvida el job, y solo si ninguna otra fila enlaza el archivo:
+     * olvidarla aqui dejaba sin copia (y sin poder guardarla 2 horas) un RACDA o un titulo
+     * que otras fichas siguen usando.
      * Con un documento REEMPLAZADO, llamarlo solo con la fila nueva ya guardada: si algo
      * falla antes, el viejo sigue vivo.
      */
     public static function borrarTrasResponder(string $fileId): void
     {
         \App\Jobs\DeleteGoogleDriveFile::dispatchAfterResponse($fileId);
-        self::olvidarCopiaLocal($fileId);
     }
 
     /**

@@ -1765,8 +1765,7 @@ class EquipoController extends Controller
         foreach (self::DOC_FILTER_COLS as $col) {
             $links[] = $equipo->documentacion?->{$col};
         }
-        if ($equipo->FOTO_EQUIPO && !Equipo::withTrashed()->where('FOTO_EQUIPO', $equipo->FOTO_EQUIPO)
-                ->where('ID_EQUIPO', '!=', $id)->exists()) {
+        if (!\App\Support\RastroDelActivo::fotoCompartida('equipos', 'FOTO_EQUIPO', 'ID_EQUIPO', $id, $equipo->FOTO_EQUIPO)) {
             $links[] = $equipo->FOTO_EQUIPO;
         }
 
