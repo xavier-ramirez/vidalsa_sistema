@@ -1746,46 +1746,39 @@ class EquipoController extends Controller
 
     /**
      * Borra PERMANENTEMENTE un equipo de la papelera (forceDelete) — irreversible.
-     * Exclusivo super.admin. FK en cascada eliminan documentacion/responsable/despacho;
+     * Exclusivo super.admin. FK en cascada eliminan documentacion/anexos/responsable/despacho;
      * consumibles y auxiliares-host quedan con null. Se captura cualquier FK restante.
      */
     public function forceDeleteEquipo(int $id)
     {
-        // Cargamos documentacion para poder borrar sus archivos de Drive ANTES del
-        // forceDelete (la fila documentacion cae por FK CASCADE al borrar el equipo).
-        $equipo = Equipo::onlyTrashed()->with('documentacion')->where('ID_EQUIPO', $id)->first();
+        // Documentacion y anexos se cargan ANTES del forceDelete: sus filas caen por FK
+        // CASCADE con el equipo y con ellas se perderian los enlaces de sus archivos.
+        $equipo = Equipo::onlyTrashed()->with(['documentacion', 'anexosDocumento'])->where('ID_EQUIPO', $id)->first();
         if (!$equipo) {
             return response()->json(['success' => false, 'message' => 'Equipo no encontrado en la papelera.'], 404);
         }
 
-        // ── 1. Recolectar los file IDs de Google Drive ANTES de tocar la BD ──
-        // Documentos del equipo (los 6 LINK_* de documentacion) + la foto PROPIA de
-        // la unidad (FOTO_EQUIPO). NO se toca FOTO_REFERENCIAL: esa es la foto del
-        // catalogo del modelo y la comparten otras unidades.
-        $driveFileIds = [];
-        if ($equipo->documentacion) {
-            foreach (self::DOC_FILTER_COLS as $col) {
-                $fid = $this->extraerDriveFileId($equipo->documentacion->{$col} ?? null);
-                if ($fid) $driveFileIds[] = $fid;
-            }
+        // ── 1. Los archivos del equipo, ANTES de tocar la BD ──
+        // Sus 6 documentos, sus correcciones anexas y la foto PROPIA de la unidad
+        // (FOTO_EQUIPO). La foto del catalogo del modelo no es suya y no se toca.
+        $links = $equipo->anexosDocumento->pluck('LINK')->all();
+        foreach (self::DOC_FILTER_COLS as $col) {
+            $links[] = $equipo->documentacion?->{$col};
         }
-        $fotoId = $this->extraerDriveFileId($equipo->FOTO_EQUIPO);
-        if ($fotoId) $driveFileIds[] = $fotoId;
+        if ($equipo->FOTO_EQUIPO && !Equipo::withTrashed()->where('FOTO_EQUIPO', $equipo->FOTO_EQUIPO)
+                ->where('ID_EQUIPO', '!=', $id)->exists()) {
+            $links[] = $equipo->FOTO_EQUIPO;
+        }
 
         // ── 2. Borrado en BD dentro de una transaccion ──
-        // Limpiamos primero los registros que NO tienen FK hacia equipos (quedarian
-        // huerfanos) y desanclamos los equipos que lo referencian. El resto cae solo:
-        //   · documentacion / responsable / despacho_combustible → FK ON DELETE CASCADE
+        // Lo que no tiene FK hacia equipos (reportes de falla, bitacora, movilizaciones,
+        // verificaciones, lecturas de GPS) lo borra RastroDelActivo, igual que en auxiliares.
+        // El resto cae solo:
+        //   · documentacion / documento_anexos / responsable / despacho_combustible → CASCADE
         //   · consumibles.ID_EQUIPO / equipos_auxiliares.ID_EQUIPO_HOST → FK SET NULL
         try {
             DB::transaction(function () use ($equipo, $id) {
-                // Reportes de falla del equipo (withTrashed + forceDelete: la tabla usa
-                // SoftDeletes, asi tambien se llevan los reportes ya archivados).
-                \App\Models\Falla::withTrashed()->where('ACTIVO_TIPO', 'equipo')->where('ACTIVO_ID', $id)->forceDelete();
-                // Bitacora de auditoria de ediciones (sin FK → borrado manual).
-                \App\Models\EquipoAuditLog::where('ID_EQUIPO', $id)->delete();
-                // Historial de movilizaciones de este equipo (sin FK → borrado manual).
-                \App\Models\Movilizacion::where('ID_EQUIPO', $id)->delete();
+                \App\Support\RastroDelActivo::borrar('equipo', $id);
                 // Equipos anclados a este via ID_ANCLAJE: la columna no tiene FK, asi
                 // que los desanclamos a mano (incluye los que esten en la papelera)
                 // para no dejar referencias colgando.
@@ -1804,35 +1797,13 @@ class EquipoController extends Controller
             ], 422);
         }
 
-        // ── 3. Borrar los archivos de Google Drive (fuera de la transaccion) ──
-        // El equipo ya no existe en la BD: un fallo del Drive NO debe revertir eso,
-        // solo se registra para revision. Mismo patron de limpieza de cache local +
-        // metadata que deleteDoc().
-        if ($driveFileIds) {
-            try {
-                $driveService = \App\Services\GoogleDriveService::getInstance();
-                foreach ($driveFileIds as $fid) {
-                    $driveService->enviarAPapelera($fid);
-                    \App\Services\GoogleDriveService::olvidarCopiaLocal($fid);
-                }
-            } catch (\Throwable $e) {
-                Log::warning("forceDeleteEquipo: equipo {$id} borrado de la BD pero fallo limpiando Drive: " . $e->getMessage());
-            }
-        }
+        // ── 3. A la papelera de Drive, despues de responder ──
+        // Un archivo que otra ficha siga enlazando (un RACDA o un titulo compartido por
+        // varias unidades) se queda, y desde el PC de desarrollo no se toca nada: ver
+        // RastroDelActivo::olvidarArchivos.
+        \App\Support\RastroDelActivo::olvidarArchivos($links);
 
         return response()->json(['success' => true, 'message' => 'Equipo eliminado permanentemente.']);
-    }
-
-    /**
-     * Devuelve el file ID de Google Drive de una URL guardada con el formato
-     * `/storage/google/<id>?v=<ts>`, o null si la URL no apunta a Drive. Mismo
-     * criterio que deleteDoc()/uploadDoc(): parse_url descarta el `?v=...`.
-     */
-    private function extraerDriveFileId(?string $url): ?string
-    {
-        if (!$url || !str_starts_with($url, '/storage/google/')) return null;
-        $fid = str_replace('/storage/google/', '', parse_url($url, PHP_URL_PATH) ?: '');
-        return $fid !== '' ? $fid : null;
     }
 
     public function changeStatus(Request $request, $id)

@@ -5,7 +5,6 @@ namespace App\Models;
 use App\Services\GoogleDriveService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Facades\Storage;
 
 class EquipoAuxiliar extends Model
 {
@@ -104,17 +103,12 @@ class EquipoAuxiliar extends Model
      * Borra el archivo de un link de documento que ya no se usa: el reemplazado o eliminado
      * (llamar SOLO después de guardar la fila, para que si algo falla antes siga vivo) o uno
      * recién subido que no llegó a guardarse (para no dejarlo huérfano en Drive). Los de
-     * Drive, como en equipos (GoogleDriveService::borrarTrasResponder); acepta también los
-     * links viejos del disco 'public' (/storage/equipos_auxiliares/…).
+     * Drive no se tocan si otra fila los sigue enlazando; acepta también los links viejos del
+     * disco 'public' (/storage/equipos_auxiliares/…). Ver RastroDelActivo::olvidarArchivos.
      */
     public static function olvidarDoc(?string $link): void
     {
-        if ($fileId = DocumentoAnexo::driveIdDeLink($link)) {
-            GoogleDriveService::borrarTrasResponder($fileId);
-        } elseif ($link && str_starts_with($link, '/storage/')) {
-            $ruta = (string) parse_url($link, PHP_URL_PATH);
-            Storage::disk('public')->delete(ltrim(substr($ruta, strlen('/storage/')), '/'));
-        }
+        \App\Support\RastroDelActivo::olvidarArchivos([$link]);
     }
 
     public function frente()

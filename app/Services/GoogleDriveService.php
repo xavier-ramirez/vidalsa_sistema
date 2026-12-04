@@ -393,6 +393,14 @@ class GoogleDriveService
      */
     public function enviarAPapelera($fileId)
     {
+        // El PC de desarrollo usa el MISMO Drive que el servidor pero OTRA base: un archivo que
+        // aquí «ya no se usa» puede seguir enlazado en el servidor (cambiar una foto del catálogo
+        // en local dejaba sin foto a la ficha del servidor). Aquí, para todos los que llaman.
+        [$esServidor, $motivo] = \App\Support\EnlacesDocumentos::esBaseDelServidor();
+        if (!$esServidor) {
+            Log::info("Google Drive: NO se envía a la papelera {$fileId}: {$motivo}.");
+            return false;
+        }
         try {
             $drive = $this->getDrive();
             $drive->files->update($fileId, new \Google\Service\Drive\DriveFile(['trashed' => true]),

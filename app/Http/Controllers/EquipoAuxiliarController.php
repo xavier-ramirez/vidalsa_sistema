@@ -771,8 +771,9 @@ class EquipoAuxiliarController extends Controller
             return response()->json(['success' => false, 'message' => 'Auxiliar no encontrado en la papelera.'], 404);
         }
 
-        // Archivos de Drive que se van con el auxiliar, como en EquipoController::forceDeleteEquipo:
-        // sus dos PDF (propiedad y certificado) y la FOTO solo si es SUYA. La foto es la del
+        // Archivos que se van con el auxiliar, como en EquipoController::forceDeleteEquipo: sus
+        // dos PDF (propiedad y certificado; si otra ficha enlaza el mismo, se queda: ver
+        // RastroDelActivo::olvidarArchivos) y la FOTO solo si es SUYA. La foto es la del
         // catálogo del grupo (tipo + marca + modelo + capacidad, uploadCatalogoPhoto): mientras
         // otro auxiliar —también en la papelera— la tenga, se queda.
         $links = [$aux->LINK_DOC_PROPIEDAD, $aux->LINK_CERTIFICADO];
@@ -783,11 +784,15 @@ class EquipoAuxiliarController extends Controller
 
         try {
             DB::transaction(function () use ($aux) {
+                // Sus reportes de falla, bitácora, movilizaciones y verificaciones (sin llave
+                // foránea: quedarían huérfanos). Lo mismo que se lleva un equipo.
+                \App\Support\RastroDelActivo::borrar('equipo_auxiliar', $aux->ID_AUXILIAR);
                 // Sus despachos de consumibles vuelven a «Por identificar» (si no, quedarían confirmados sin equipo).
                 \App\Models\Consumible::where('ID_AUXILIAR', $aux->ID_AUXILIAR)->update(['ID_AUXILIAR' => null, 'ESTADO_EQUIPO' => 'SIN_MATCH']);
                 $aux->forceDelete();
             });
         } catch (\Throwable $e) {
+            Log::error("forceDeleteAuxiliar: fallo al borrar el auxiliar {$aux->ID_AUXILIAR}: " . $e->getMessage());
             return response()->json([
                 'success' => false,
                 'message' => 'No se puede eliminar permanentemente: el auxiliar tiene registros asociados.',
@@ -796,7 +801,7 @@ class EquipoAuxiliarController extends Controller
 
         // Ya borrado de la BD: a la papelera de Drive (fuera de la transacción; un fallo de
         // Drive no revierte el borrado).
-        array_map([EquipoAuxiliar::class, 'olvidarDoc'], array_filter($links));
+        \App\Support\RastroDelActivo::olvidarArchivos($links);
 
         return response()->json(['success' => true, 'message' => 'Auxiliar eliminado permanentemente.']);
     }

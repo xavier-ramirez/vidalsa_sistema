@@ -60,6 +60,19 @@ class DrivePapeleraTest extends MySqlTestCase
             'deleteFile borraba para siempre: quedó sustituido por enviarAPapelera.');
     }
 
+    /**
+     * El PC de desarrollo comparte el Drive del servidor pero no su base: desde ahí no se manda
+     * nada a la papelera, venga de donde venga (fotos del catálogo, auxiliares, el job).
+     * Sin cliente de Google: si intentara llamar a Drive, reventaría.
+     */
+    public function test_desde_el_pc_de_desarrollo_no_se_manda_nada_a_la_papelera(): void
+    {
+        config(['services.drive.es_servidor' => false]);
+        $drive = (new \ReflectionClass(GoogleDriveService::class))->newInstanceWithoutConstructor();
+
+        $this->assertFalse($drive->enviarAPapelera('PRUEBA_NO_SE_TOCA'));
+    }
+
     /** @return \Generator<string> */
     private function archivosPhp(string $dir): \Generator
     {
