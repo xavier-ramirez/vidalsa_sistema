@@ -98,6 +98,20 @@ class EnlacesDocumentos
     }
 
     /**
+     * ¿Es el PDF de una propuesta de la carga masiva que todavía espera a una persona (por
+     * enlazar, sin ficha, otro documento)? Su fila lo nombra solo por DRIVE_ID: si se retira,
+     * enlazarlo después pondría en una ficha un archivo de la papelera. Aparte de sigueEnUso
+     * porque descartar() pregunta sigueEnUso por ese mismo PDF (y borra su fila antes de
+     * retirarlo).
+     */
+    public static function esPropuestaPendiente(string $id): bool
+    {
+        return DB::table('verificacion_documento_registro')->where('DRIVE_ID', $id)
+            ->where('ORIGEN', \App\Models\VerificacionDocumento::DE_CARGA_MASIVA)
+            ->whereIn('ESTADO', \App\Models\VerificacionDocumento::DE_LA_CARGA)->exists();
+    }
+
+    /**
      * Cambia el archivo viejo por el nuevo en TODAS las filas que SIGUEN apuntandole —las de
      * equipos o auxiliares borrados incluidas: si se restauran, que abran— y devuelve cuantas
      * cambio. Una fila que se reemplazo entretanto ya no apunta al viejo y no se toca. Las

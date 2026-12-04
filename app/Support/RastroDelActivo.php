@@ -35,7 +35,7 @@ final class RastroDelActivo
         $driveId = DocumentoAnexo::driveIdDeLink($link);
         return $driveId
             ? $otras->whereRaw(EnlacesDocumentos::idEn($col) . ' = ?', [$driveId])->exists()
-            : $otras->where($col, $link)->exists();
+            : $otras->whereRaw("SUBSTRING_INDEX($col, '?', 1) = ?", [strtok($link, '?')])->exists();
     }
 
     /**
@@ -59,12 +59,7 @@ final class RastroDelActivo
             $fallas->forceDelete();
         }
 
-        // Una propuesta de la carga masiva que todavía espera a una persona no se borra: se queda
-        // en Revisión de documentos sin esta ficha, para descartarla (y que su PDF salga de
-        // Drive) o enlazarla a otra. Borrarla dejaba el PDF en Drive sin nada que lo nombre.
-        DB::table('verificacion_documento_registro')->where($col, $id)
-            ->where('ORIGEN', VerificacionDocumento::DE_CARGA_MASIVA)
-            ->whereIn('ESTADO', VerificacionDocumento::DE_LA_CARGA)->update([$col => null]);
+        self::soltarDePropuestas($tipo === 'equipo_auxiliar', $id, $col);
 
         $bitacora = 0;
         foreach (self::HISTORIAL as $tabla) {
@@ -82,6 +77,52 @@ final class RastroDelActivo
         // se sirve de una caché versionada y seguiría mostrando esas filas. Tras el commit: si
         // no, alguien que abra el historial en medio la rearma con las filas aún vivas.
         if ($bitacora) DB::afterCommit(fn () => HistorialDocumentosController::bumpDataVersion());
+    }
+
+    /**
+     * Una propuesta de la carga masiva que todavía espera a una persona no se borra con el
+     * activo: se queda en Revisión de documentos SIN él, para descartarla (y que su PDF salga de
+     * Drive) o enlazarla a otra ficha. Borrarla dejaba el PDF en Drive sin nada que lo nombre;
+     * dejarle el activo en su lista, un reintento cada hora contra una ficha que no existe.
+     *   · De una sola unidad: queda «Sin ficha».
+     *   · De varias (RACDA, póliza o ROTC de flota): esa unidad pasa a las que «faltan», con su
+     *     código y, de un ROTC, su parte: se ata a otra ficha como cualquier falta (atarFalta).
+     *     Sin ninguna otra ficha en su lista, también «Sin ficha».
+     *   · De un BL solo se suelta la columna: sus unidades son las del embarque.
+     * La columna de la fila se vacía (no pasa a la siguiente ficha: chocaría con la llave única
+     * de una lectura de la noche del mismo PDF).
+     */
+    private static function soltarDePropuestas(bool $esAuxiliar, int $id, string $col): void
+    {
+        $esEste = fn ($f) => (int) ($f['id'] ?? 0) === $id && !empty($f['auxiliar']) === $esAuxiliar;
+        VerificacionDocumento::where('ORIGEN', VerificacionDocumento::DE_CARGA_MASIVA)
+            ->whereIn('ESTADO', VerificacionDocumento::DE_LA_CARGA)->get()
+            ->each(function (VerificacionDocumento $fila) use ($esEste, $id, $col) {
+                $p = $fila->PROPUESTA ?? [];
+                $suyas = array_values(array_filter($p['equipos'] ?? [], $esEste));
+                if (!$suyas && (int) $fila->$col !== $id) return;
+
+                $cambios = (int) $fila->$col === $id ? [$col => null] : [];
+                if ($suyas && ($p['tipo'] ?? null) !== \App\Services\CargaMasivaDocumentos::EMBARQUE) {
+                    $deVarias = isset($p['faltan']) || count($p['equipos']) > 1 || !empty($p['flota_rotc']);
+                    $p['equipos'] = array_values(array_filter($p['equipos'], fn ($f) => !$esEste($f)));
+                    if ($deVarias) {
+                        foreach ($suyas as $f) {
+                            $porPlaca = str_starts_with((string) ($f['coincide_por'] ?? ''), 'la placa');
+                            $codigo = $porPlaca ? ($f['placa'] ?? null) : (($f['serial'] ?? null) ?: ($f['placa'] ?? null));
+                            if ($codigo) $p['faltan'][] = ['codigo' => (string) $codigo] + (isset($f['rotc']) ? ['rotc' => $f['rotc']] : []);
+                        }
+                    }
+                    $cambios['PROPUESTA'] = $p;
+                    if (!$p['equipos']) {
+                        $cambios['ESTADO'] = VerificacionDocumento::SIN_FICHA;
+                        $cambios += ['ID_EQUIPO' => null, 'ID_AUXILIAR' => null];
+                    }
+                    $cambios['MOTIVO'] = VerificacionDocumento::motivoQueCabe(
+                        'Su ' . ($col === 'ID_AUXILIAR' ? 'auxiliar' : 'equipo') . ' se eliminó del sistema: enlázalo a otra ficha o descártalo.');
+                }
+                $fila->update($cambios);
+            });
     }
 
     /**

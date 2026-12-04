@@ -145,6 +145,83 @@ class BorradoDefinitivoRastroTest extends MySqlTestCase
         $this->assertFalse(DB::table('verificacion_documento_registro')->where('ID_REGISTRO', $aplicada)->exists());
     }
 
+    /** Una propuesta pendiente de la carga masiva, con estas fichas en su lista. */
+    private function propuesta(array $fichas, array $extra = []): int
+    {
+        $driveId = 'PRUEBA_PROP_' . uniqid();
+        $primera = $fichas[0] ?? null;
+        return VerificacionDocumento::create([
+            'ID_EQUIPO' => $primera && !$primera['auxiliar'] ? $primera['id'] : null,
+            'ID_AUXILIAR' => $primera && $primera['auxiliar'] ? $primera['id'] : null,
+            'TIPO' => 'racda', 'DRIVE_ID' => $driveId, 'ARCHIVO' => 'prueba.pdf',
+            'ORIGEN' => VerificacionDocumento::DE_CARGA_MASIVA, 'ESTADO' => VerificacionDocumento::POR_ENGANCHAR,
+            'PROPUESTA' => ['tipo' => 'racda', 'link' => "/storage/google/$driveId", 'equipos' => $fichas] + $extra,
+        ])->ID_REGISTRO;
+    }
+
+    public function test_la_propuesta_de_una_sola_unidad_queda_sin_ficha(): void
+    {
+        Bus::fake([DeleteGoogleDriveFile::class]);
+        $e = $this->equipo();
+        $fila = $this->propuesta([['id' => $e->ID_EQUIPO, 'auxiliar' => false, 'placa' => 'AB1', 'serial' => 'S1']]);
+        $e->delete();
+
+        $this->actingAs($this->superAdminGlobal())->deleteJson(route('equipos.forceDelete', $e->ID_EQUIPO))->assertOk();
+
+        $v = VerificacionDocumento::find($fila);
+        $this->assertSame(VerificacionDocumento::SIN_FICHA, $v->ESTADO);
+        $this->assertNull($v->ID_EQUIPO);
+        $this->assertSame([], $v->PROPUESTA['equipos'], 'el reintento de cada hora ya no busca la ficha borrada');
+    }
+
+    public function test_la_unidad_borrada_de_un_pdf_de_varias_pasa_a_las_que_faltan(): void
+    {
+        Bus::fake([DeleteGoogleDriveFile::class]);
+        $borrado = $this->equipo();
+        $otro = $this->equipo();
+        $aux = $this->auxiliar();
+        $fila = $this->propuesta([
+            ['id' => $otro->ID_EQUIPO, 'auxiliar' => false, 'placa' => 'OT1', 'serial' => 'SOT', 'coincide_por' => 'la placa OT1'],
+            ['id' => $borrado->ID_EQUIPO, 'auxiliar' => false, 'placa' => 'BO1', 'serial' => 'SBO', 'coincide_por' => 'la placa BO1'],
+            // Un auxiliar con el mismo número de ID no es el equipo borrado.
+            ['id' => $borrado->ID_EQUIPO, 'auxiliar' => true, 'placa' => null, 'serial' => 'AUXS'],
+        ], ['faltan' => [['codigo' => 'XX9']]]);
+        $borrado->delete();
+
+        $this->actingAs($this->superAdminGlobal())->deleteJson(route('equipos.forceDelete', $borrado->ID_EQUIPO))->assertOk();
+
+        $v = VerificacionDocumento::find($fila);
+        $this->assertSame(VerificacionDocumento::POR_ENGANCHAR, $v->ESTADO);
+        $this->assertSame($otro->ID_EQUIPO, $v->ID_EQUIPO, 'la fila era de la otra ficha: no cambia');
+        $this->assertSame([[$otro->ID_EQUIPO, false], [$borrado->ID_EQUIPO, true]],
+            array_map(fn ($f) => [$f['id'], $f['auxiliar']], $v->PROPUESTA['equipos']));
+        $this->assertSame(['XX9', 'BO1'], array_column($v->PROPUESTA['faltan'], 'codigo'), 'se ata a otra ficha por su placa');
+    }
+
+    public function test_el_pdf_de_una_propuesta_pendiente_no_va_a_la_papelera(): void
+    {
+        $e = $this->equipo();
+        $fila = $this->propuesta([['id' => $e->ID_EQUIPO, 'auxiliar' => false, 'placa' => 'AB1', 'serial' => 'S1']]);
+        $driveId = VerificacionDocumento::find($fila)->DRIVE_ID;
+        $this->assertTrue(EnlacesDocumentos::esPropuestaPendiente($driveId));
+
+        VerificacionDocumento::whereKey($fila)->update(['ESTADO' => VerificacionDocumento::APLICADO]);
+        $this->assertFalse(EnlacesDocumentos::esPropuestaPendiente($driveId), 'aplicada ya no la protege');
+    }
+
+    public function test_la_foto_local_compartida_se_queda_aunque_lleve_otro_v(): void
+    {
+        $a = $this->auxiliar();
+        $b = $this->auxiliar();
+        $ruta = '/storage/equipos_auxiliares/prueba_' . uniqid() . '.webp';
+        $a->update(['FOTO' => "$ruta?v=1"]);
+        $b->update(['FOTO' => "$ruta?v=2"]);
+
+        $this->assertTrue(\App\Support\RastroDelActivo::fotoCompartida('equipos_auxiliares', 'FOTO', 'ID_AUXILIAR', $a->ID_AUXILIAR, "$ruta?v=1"));
+        $b->update(['FOTO' => null]);
+        $this->assertFalse(\App\Support\RastroDelActivo::fotoCompartida('equipos_auxiliares', 'FOTO', 'ID_AUXILIAR', $a->ID_AUXILIAR, "$ruta?v=1"));
+    }
+
     public function test_un_pdf_que_otra_unidad_enlaza_no_va_a_la_papelera(): void
     {
         Bus::fake([DeleteGoogleDriveFile::class]);

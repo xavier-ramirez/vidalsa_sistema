@@ -409,7 +409,7 @@ class GoogleDriveService
             Log::info("Archivo enviado a la papelera de Google Drive: " . $fileId);
             return true;
         } catch (\Exception $e) {
-            Log::error("Google Drive: no se pudo enviar a la papelera: " . $e->getMessage());
+            Log::error("Google Drive: no se pudo enviar a la papelera {$fileId}: " . $e->getMessage());
             return false;
         }
     }
