@@ -141,8 +141,9 @@ class NotaEntregaRecibidoTest extends MySqlTestCase
     }
 
     /**
-     * Lo que se MOVILIZA desde el almacén GENERAL lleva quién recibe y el transporte completos
-     * (AlmacenController::errorMovilizacionIncompleta): sin ellos no se registra nada.
+     * Lo que se MOVILIZA desde el almacén GENERAL lleva quién recibe (Solicitante y Cargo,
+     * AlmacenController::errorMovilizacionIncompleta): sin ellos no se registra nada. El
+     * transporte es opcional por ahora.
      */
     public function test_del_general_a_otro_proyecto_exige_quien_recibe(): void
     {

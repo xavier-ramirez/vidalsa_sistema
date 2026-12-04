@@ -437,7 +437,7 @@ class TraspasoController extends Controller
             'frentesPorAlmacen'     => \App\Support\DatosNotaSalida::frentesPorAlmacen(),
             'formatoPorAlmacen'     => $formatoPorAlmacen,
             'formatoNotaHorizontal' => Almacen::FORMATO_NOTA_HORIZONTAL,
-            // Del GENERAL se exige quién recibe y el transporte (AlmSalidaNota, almacen_salida_nota.js).
+            // Del GENERAL se exige quién recibe (AlmSalidaNota, almacen_salida_nota.js).
             'tipoPorAlmacen'        => $tipoPorAlmacen,
             'tipoGeneral'           => Almacen::TIPO_GENERAL,
             'rutaLogistica'         => route('almacen.almacenes.logistica', ['id' => '__ID__']),

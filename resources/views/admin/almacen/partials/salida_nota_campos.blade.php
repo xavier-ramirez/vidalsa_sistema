@@ -136,7 +136,7 @@
     {{-- SOLICITANTE | CARGO — quien pide el material es quien lo recibe: un solo nombre, que
          sale en SOLICITANTE y en la firma RECIBIDO POR de la nota (almacen_salida_nota.js lo
          manda también como recibido_por). Vacío = a mano, salvo cuando despacha el almacén
-         GENERAL: ahí estos dos y el transporte son obligatorios y llevan asterisco
+         GENERAL: ahí estos dos son obligatorios y llevan asterisco
          (almSalidaSyncObligatorios; el servidor lo vuelve a mirar en
          AlmacenController::errorMovilizacionIncompleta). --}}
     <div class="alm-modal-grid alm-modal-grid-2" style="display:grid;grid-template-columns:1.6fr 1fr;gap:10px;margin-bottom:10px;">
@@ -169,12 +169,12 @@
     <div id="almSalidaTransporteWrap" style="margin-top:10px;">
     <div class="alm-modal-grid alm-modal-grid-2" style="display:grid;grid-template-columns:1.6fr 1fr;gap:10px;margin-bottom:10px;">
         <div>
-            <label class="alm-nota-label" for="almSalidaChofer">Chofer<span class="alm-req" hidden> *</span></label>
+            <label class="alm-nota-label" for="almSalidaChofer">Chofer</label>
             <input type="text" id="almSalidaChofer" class="alm-nota-input" maxlength="150" placeholder="Nombre y apellido" autocomplete="off"
                    data-log="choferes" oninput="window.almLogSugerir(this)" onfocus="window.almLogSugerir(this, true)">
         </div>
         <div>
-            <label class="alm-nota-label" for="almSalidaCedula">Cédula del chofer<span class="alm-req" hidden> *</span></label>
+            <label class="alm-nota-label" for="almSalidaCedula">Cédula del chofer</label>
             <input type="text" id="almSalidaCedula" class="alm-nota-input" maxlength="30" placeholder="Ej: 17.902.185" autocomplete="off"
                    data-log="choferes" oninput="window.almLogSugerir(this)" onfocus="window.almLogSugerir(this, true)">
         </div>
@@ -182,12 +182,12 @@
     </div>
     <div class="alm-modal-grid alm-modal-grid-2" style="display:grid;grid-template-columns:1.6fr 1fr;gap:10px;">
         <div>
-            <label class="alm-nota-label" for="almSalidaVehiculo">Vehículo<span class="alm-req" hidden> *</span></label>
+            <label class="alm-nota-label" for="almSalidaVehiculo">Vehículo</label>
             <input type="text" id="almSalidaVehiculo" class="alm-nota-input" maxlength="150" placeholder="Ej: Camioneta Toyota Hilux" autocomplete="off"
                    data-log="vehiculos" oninput="window.almLogSugerir(this)" onfocus="window.almLogSugerir(this, true)">
         </div>
         <div>
-            <label class="alm-nota-label" for="almSalidaPlaca">Placa<span class="alm-req" hidden> *</span></label>
+            <label class="alm-nota-label" for="almSalidaPlaca">Placa</label>
             <input type="text" id="almSalidaPlaca" class="alm-nota-input" maxlength="30" placeholder="Placa o serial de chasis" autocomplete="off"
                    data-log="vehiculos" oninput="window.almLogSugerir(this)" onfocus="window.almLogSugerir(this, true)">
         </div>

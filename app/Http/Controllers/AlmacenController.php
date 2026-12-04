@@ -2930,9 +2930,10 @@ class AlmacenController extends Controller
     }
 
     /**
-     * Lo que se MOVILIZA desde un almacén GENERAL sale con su solicitante y con qué transporte:
-     * Solicitante, Cargo, Chofer, Cédula, Vehículo y Placa son obligatorios (pedido del
-     * cliente, 30-11-2026). No en consumo interno (el material no viaja; el formulario oculta
+     * Lo que se MOVILIZA desde un almacén GENERAL sale con su solicitante: Solicitante y Cargo
+     * son obligatorios (pedido del cliente, 30-11-2026). El transporte (Chofer, Cédula,
+     * Vehículo y Placa) quedó OPCIONAL por ahora (03-12-2026), para que empiecen a usar el
+     * sistema; volverá a DATOS_MOVILIZACION. No en consumo interno (el material no viaja; el formulario oculta
      * el transporte) ni en la salida con número apartado: esa Nota se imprimió y firmó sin
      * internet, y rechazarla al subir dejaría el papel sin registro. Tampoco en lo que sube la
      * bandeja (cabecera X-Desde-Bandeja): todo lo hecho sin internet se registra al volver la

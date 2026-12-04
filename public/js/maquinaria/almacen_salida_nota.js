@@ -30,7 +30,7 @@
     //   formatoPorAlmacen   { ID_ALMACEN: "VERTICAL"|… }     → qué campos imprime la hoja
     //   formatoNotaHorizontal  valor de Almacen::FORMATO_NOTA_HORIZONTAL
     //   tipoPorAlmacen      { ID_ALMACEN: "GENERAL"|"PROYECTO" } → del GENERAL se exige quién
-    //                       recibe y el transporte (almSalidaExigeMovilizacion)
+    //                       recibe (almSalidaExigeMovilizacion)
     //   tipoGeneral         valor de Almacen::TIPO_GENERAL
     //   rutaLogistica       URL con __ID__ → choferes y vehículos del almacén
     //   idUsuario           para recordar sus departamentos
@@ -382,16 +382,16 @@
         m.classList.toggle('visible', !!msg);
     }
 
-    // ── Del almacén GENERAL: el solicitante y el transporte, obligatorios ──
-    // Lo que se moviliza desde el almacén general sale con Solicitante, Cargo,
-    // Chofer, Cédula, Vehículo y Placa (pedido del cliente, 30-11-2026). No en consumo interno: ahí el material
-    // no viaja y el transporte ni se ve. Misma regla que el servidor
-    // (AlmacenController::errorMovilizacionIncompleta). ÚNICA lista de esos campos.
+    // ── Del almacén GENERAL: el solicitante, obligatorio ──
+    // Lo que se moviliza desde el almacén general sale con Solicitante y Cargo (pedido del
+    // cliente, 30-11-2026). No en consumo interno: ahí el material no viaja. Misma regla que
+    // el servidor (AlmacenController::errorMovilizacionIncompleta). ÚNICA lista de esos campos.
     var ALM_MOVILIZACION = [
         { id: 'almSalidaSolicitante', nombre: 'Solicitante' },
         { id: 'almSalidaCargoRecibe', nombre: 'Cargo' }
         // Chofer, Cédula, Vehículo y Placa: opcionales por ahora (03-12-2026), para que
-        // empiecen a usar el sistema. Volverán a exigirse aquí y en DATOS_MOVILIZACION.
+        // empiecen a usar el sistema. Volverán a exigirse aquí y en DATOS_MOVILIZACION, y su
+        // rótulo volverá a llevar el <span class="alm-req" hidden> *</span> (salida_nota_campos).
     ];
     function almSalidaExigeMovilizacion() {
         var sel = el('almSalidaProyecto');
@@ -569,7 +569,7 @@
          * (id_frente_destino, id_almacen_destino, fecha, numero_contrato, numero_rq,
          * solicitante, departamento, motivo, recibido_por, cargo_recibe, transporte_*). Devuelve { error } si falta el
          * proyecto o, cuando hay que elegirlo, el almacén destino, o —si despacha el almacén
-         * GENERAL— el solicitante y el transporte; si no, { datos }. El aviso
+         * GENERAL— el solicitante y el cargo; si no, { datos }. El aviso
          * ya queda pintado debajo de ese campo: quien llama no lo repite al pie del modal.
          */
         datos: function () {
@@ -589,7 +589,7 @@
                 if (!idDest) return falta('destino', 'Este proyecto se maneja en varios almacenes: elige el almacén destino.');
                 d.id_almacen_destino = parseInt(idDest, 10);
             }
-            // Del almacén general: el solicitante y el transporte (almSalidaExigeMovilizacion).
+            // Del almacén general: el solicitante y el cargo (almSalidaExigeMovilizacion).
             // Se marcan TODOS los que faltan y la vista sube al primero.
             if (almSalidaExigeMovilizacion()) {
                 var faltan = ALM_MOVILIZACION.filter(function (c) { return !v(c.id); });
