@@ -22,8 +22,9 @@
  *   window.textoConTope()   El cuerpo de una respuesta, cortando si la red se calla (teléfono);
  *   window.jsonConTope()    el mismo, como JSON.
  *
- *   window.toast()          Aviso al usuario, con el guard y el respaldo a alert()
- *                           que estaban repetidos en 6 envoltorios locales.
+ *   window.toast()          Aviso al usuario, con el guard de showToast.
+ *   window.toastOAlerta()   El mismo, pero un error cae a alert() si no hay toasts
+ *                           (Almacén y Recepción).
  *
  *   window.usuarioActivo()  ¿Tocó algo en los últimos 2 min? Lo mira el aviso de versión
  *                           antes de preguntar.
@@ -84,27 +85,31 @@
     };
 
     /**
-     * Aviso al usuario. Delega en window.showToast (uicomponents.js) y centraliza
-     * el guard que estaba copiado en 6 envoltorios `function toast(...)`.
+     * Aviso al usuario. Delega en window.showToast (uicomponents.js).
      *
      * Por que el guard: uicomponents.js se carga al FINAL del body, asi que un
      * `var toast = window.showToast` evaluado en un <script> del contenido
      * guardaria undefined. Aqui se resuelve en tiempo de LLAMADA.
      *
-     * DEVUELVE si se pudo mostrar. Esto es a proposito y no es un detalle: los
-     * cuatro envoltorios de Almacen/Recepcion caian a alert() cuando no habia
-     * toasts, y el de fetch_interceptor.js NO. Metiendo el alert aqui le habria
-     * aparecido un alert bloqueante —y un alert nativo congela la pestana, incluida
-     * la copia local que corre de fondo—. Con el
-     * booleano, cada quien conserva su comportamiento sin repetir el guard.
+     * DEVUELVE si se pudo mostrar, y NO cae a alert(): el de fetch_interceptor.js no
+     * debe hacerlo, porque un alert nativo congela la pestana, incluida la copia local
+     * que corre de fondo. Las pantallas que si quieren el alert usan toastOAlerta.
      *
-     * El tipo por defecto es 'info'; las pantallas que asumen otro lo declaran
-     * en su alias de una linea.
+     * El tipo por defecto es 'info'.
      */
     window.toast = function (mensaje, tipo) {
         if (typeof window.showToast !== 'function') return false;
         window.showToast(mensaje, tipo || 'info');
         return true;
+    };
+
+    /**
+     * El aviso de Almacen y Recepcion (/admin/almacen, la entrada, el despacho, la lista y
+     * el detalle de recepcion): tipo 'success' por defecto y, si no hay toasts, un error
+     * se muestra con alert() para que no se pierda.
+     */
+    window.toastOAlerta = function (mensaje, tipo) {
+        if (!window.toast(mensaje, tipo || 'success') && tipo === 'error') alert(mensaje);
     };
 
     /**
@@ -337,40 +342,6 @@
         if (!valor || valor === 'N/A' || String(valor).trim() === '') return 'N/A';
         var partes = String(valor).split('-');
         return partes.length === 3 ? partes[2] + '/' + partes[1] + '/' + partes[0] : valor;
-    };
-
-    /**
-     * Parte una etiqueta larga en varias lineas de como maximo maxChars caracteres,
-     * cortando por espacios; una palabra mas larga que el limite se trocea a la fuerza.
-     * Devuelve un ARRAY cuando hay que partir, o la cadena original si cabe.
-     *
-     * El array es justo lo que Chart.js espera para pintar un tick en varias lineas, asi
-     * que sirve igual para el eje de cualquier grafico. Vive AQUI y no en el modulo de un
-     * dashboard porque la usan dos pantallas distintas (el Dashboard de Flota y el de
-     * Consumo del almacen) y no tiene sentido escribirla dos veces: dom_helpers.js va en
-     * el <head>, antes que cualquiera de las dos.
-     */
-    window.wrapLabel = function (label, maxChars) {
-        if (!label || String(label).length <= maxChars) return label;
-        var palabras = String(label).split(' ');
-        var lineas = [];
-        var actual = '';
-        palabras.forEach(function (w) {
-            while (w.length > maxChars) {
-                if (actual) { lineas.push(actual); actual = ''; }
-                lineas.push(w.slice(0, maxChars));
-                w = w.slice(maxChars);
-            }
-            var prueba = actual ? actual + ' ' + w : w;
-            if (prueba.length <= maxChars) {
-                actual = prueba;
-            } else {
-                if (actual) lineas.push(actual);
-                actual = w;
-            }
-        });
-        if (actual) lineas.push(actual);
-        return lineas.length > 1 ? lineas : label;
     };
 
     /**

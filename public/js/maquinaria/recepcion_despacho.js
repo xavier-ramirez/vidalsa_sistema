@@ -35,8 +35,7 @@ window.RecepcionDespacho = {
         cfg = cfg || {};
 
         function el(id) { return document.getElementById(id); }
-        // Delega en window.toast (dom_helpers.js); aquí solo el respaldo de esta pantalla.
-        function toast(msg, type) { if (!window.toast(msg, type || 'success') && type === 'error') alert(msg); }
+        var toast = window.toastOAlerta;   // dom_helpers.js
         function abierto(id) { var o = el(id); return !!o && o.classList.contains('open'); }
         function err(msg) { var e = el('entDespError'); if (e) { e.textContent = msg || ''; e.style.display = msg ? 'block' : 'none'; } }
 

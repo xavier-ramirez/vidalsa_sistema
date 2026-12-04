@@ -428,17 +428,10 @@
     .alm-panel-list.scroll.alm-cat-list { max-height:64vh; }
     /* Aviso corto bajo un encabezado sin lista ("Sin datos…", "No tienes otros almacenes…"). */
     .alm-panel-nota { color:#64748b; font-size:12px; margin:6px 0 0 0; font-style:italic; line-height:1.4; }
-    /* El wrapper solo se ve con contenido: el servidor lo llena al abrir y cada recarga lo
-       reemplaza; queda vacío si la petición del panel falla (almPanelOtros). */
+    /* El wrapper solo se ve con contenido: queda vacío hasta que la primera carga de la tabla
+       pinta la distribución (almCargar); el clic en una fila lo cambia al producto tocado,
+       pintado desde la copia local (almPanelOtros). */
     #almDistWrapper:has(#almDistribucionContainer:empty) { display: none !important; }
-    /* Spinner del panel lateral MIENTRAS se piden las ubicaciones de un producto. Es local
-       al contenedor a proposito: el preloader global tapa la pantalla entera y aqui solo
-       cambia una tarjeta, asi que la tabla se sigue viendo y se puede tocar otra fila.
-       .spinner-mini sale del CSS global, no se redefine aqui. */
-    .alm-panel-cargando { display:flex; flex-direction:column; align-items:center; justify-content:center;
-        gap:8px; padding:18px 12px; }
-    .alm-panel-fallo { color:#64748b; font-size:11.5px; font-weight:600; text-align:center; line-height:1.35; }
-    .alm-panel-fallo .material-icons { font-size:26px; color:#94a3b8; }
     /* Distribución por categoría: encabezado visual del fin de semana (más prominente).
        Sobreescribe .alm-panel-h4 cuando está dentro del panel de distribución de categorías. */
     .alm-distribucion-cats .alm-panel-h4 { font-size:12px; color:#64748b; border-bottom:2px solid #f1f5f9;

@@ -83,11 +83,6 @@ class TraspasoLinea extends Model
         return $this->belongsTo(ProductoInventario::class, 'ID_PRODUCTO', 'ID_PRODUCTO');
     }
 
-    public function movimientoSalida()
-    {
-        return $this->belongsTo(MovimientoInventario::class, 'ID_MOVIMIENTO_SALIDA', 'ID_MOVIMIENTO');
-    }
-
     public function movimientoEntrada()
     {
         return $this->belongsTo(MovimientoInventario::class, 'ID_MOVIMIENTO_ENTRADA', 'ID_MOVIMIENTO');
@@ -121,11 +116,5 @@ class TraspasoLinea extends Model
     public function estaConfirmada(): bool
     {
         return $this->CANTIDAD_RECIBIDA !== null;
-    }
-
-    /** Líneas todavía sin confirmar. Contraparte en consulta de estaConfirmada(). */
-    public function scopePendiente($query)
-    {
-        return $query->whereNull('CANTIDAD_RECIBIDA');
     }
 }

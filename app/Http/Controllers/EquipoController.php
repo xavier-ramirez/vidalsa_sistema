@@ -622,22 +622,6 @@ class EquipoController extends Controller
         ])->deleteFileAfterSend(true);
     }
 
-
-    public function searchSpecs(Request $request)
-    {
-        $query = $request->input('query');
-        if (!$query)
-            return response()->json([]);
-
-        $results = CaracteristicaModelo::select('ID_ESPEC', 'MODELO')
-            ->where('MODELO', 'LIKE', "%{$query}%")
-            ->orderBy('MODELO', 'asc')
-            ->limit(20)
-            ->get();
-
-        return response()->json($results);
-    }
-
     public function searchField(Request $request)
     {
         $field = $request->input('field');
@@ -760,11 +744,6 @@ class EquipoController extends Controller
                 ->map(function ($rows) { return $rows->pluck('CATEGORIA_FLOTA')->unique()->values(); });
         });
 
-        // Performance Optimization: Don't pre-load models list
-        // Models will be loaded dynamically via AJAX autocomplete (same as years)
-        // This eliminates DOM bloat when there are thousands of models
-        $modelosList = [];
-
         $aniosList = \Illuminate\Support\Facades\Cache::remember('anios_list_form_v3', 60, function () {
             return Equipo::distinct()->whereNotNull('ANIO')->orderBy('ANIO', 'desc')->pluck('ANIO');
         });
@@ -835,13 +814,12 @@ class EquipoController extends Controller
         $tiposAux = app(\App\Http\Controllers\EquipoAuxiliarController::class)->buildTiposMap();
         $estadosAux = \App\Models\EquipoAuxiliar::estadosLabel();
         $auxiliar = new \App\Models\EquipoAuxiliar();
-        $frentesAux = FrenteTrabajo::where('ESTATUS_FRENTE', 'ACTIVO')->orderBy('NOMBRE_FRENTE', 'asc')->get();
 
         // 'marcas' y 'modelos' ya no viajan a la vista: se consumen aquí para armar
         // marcasScope / modelosScope, que es lo único que pinta el formulario.
         return view('admin.equipos.create', compact(
-            'frentes', 'seguros', 'tipos_equipo', 'categorias', 'equipo', 'modelosList', 'aniosList',
-            'tiposAux', 'estadosAux', 'auxiliar', 'frentesAux', 'tipoCategoriaMap',
+            'frentes', 'seguros', 'tipos_equipo', 'categorias', 'equipo', 'aniosList',
+            'tiposAux', 'estadosAux', 'auxiliar', 'tipoCategoriaMap',
             'marcasScope', 'modelosScope'
         ));
     }
@@ -1253,15 +1231,13 @@ class EquipoController extends Controller
         $modelos = \Illuminate\Support\Facades\Cache::remember('modelos_list_form_v3', 60, function () {
             return Equipo::distinct()->whereNotNull('MODELO')->orderBy('MODELO', 'asc')->limit(1000)->pluck('MODELO');
         });
-        // Igual que create(): aniosList precargado para el dropdown; modelosList queda
-        // vacio porque el partial carga modelos via AJAX para evitar DOM bloat.
+        // Igual que create(): aniosList precargado para el dropdown (los modelos los carga
+        // el partial por AJAX, para no inflar el DOM).
         $aniosList = \Illuminate\Support\Facades\Cache::remember('anios_list_form_v3', 60, function () {
             return Equipo::distinct()->whereNotNull('ANIO')->orderBy('ANIO', 'desc')->pluck('ANIO');
         });
-        $modelosList = [];
-
         $categorias = ['FLOTA LIVIANA', 'FLOTA PESADA'];
-        return view('admin.equipos.edit', compact('equipo', 'frentes', 'seguros', 'categorias', 'tipos_equipo', 'marcas', 'modelos', 'aniosList', 'modelosList', 'returnUrl'));
+        return view('admin.equipos.edit', compact('equipo', 'frentes', 'seguros', 'categorias', 'tipos_equipo', 'marcas', 'modelos', 'aniosList', 'returnUrl'));
     }
 
     /**

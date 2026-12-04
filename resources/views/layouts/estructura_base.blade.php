@@ -63,7 +63,8 @@
     <link rel="stylesheet"
         href="{{ asset('css/maquinaria/catalogo.css') }}?v={{ @filemtime(public_path('css/maquinaria/catalogo.css')) }}">
     {{-- fonts.css va DESPUÉS de estos tres: su .material-icons les gana por orden a igual
-         especificidad (ver .search-icon en estilos_globales.css). --}}
+         especificidad (ver .search-icon en estilos_globales.css). El <style> de más abajo, que
+         va después de fonts.css, le cambia display y el suavizado en las páginas de este layout. --}}
     @include('layouts.partials.fuentes')
 
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -115,7 +116,7 @@
     <script
         src="{{ asset('js/maquinaria/gps_ficha.js') }}?v={{ @filemtime(public_path('js/maquinaria/gps_ficha.js')) }}"></script>
     {{-- Y por lo mismo lazy_loader.js (window.cargarScriptUnaVez / ensureChartJS): los
-         <script> inline de los gráficos de consumibles lo llaman al evaluarse. Pesa 3 KB
+         <script> inline de los gráficos de consumibles lo llaman al evaluarse. Pesa 7 KB
          y NO trae nada consigo — solo sabe pedir lo pesado cuando de verdad hace falta. --}}
     <script
         src="{{ asset('js/maquinaria/lazy_loader.js') }}?v={{ @filemtime(public_path('js/maquinaria/lazy_loader.js')) }}"></script>
@@ -130,21 +131,11 @@
     <script
         src="{{ asset('js/maquinaria/menu_cabecera.js') }}?v={{ @filemtime(public_path('js/maquinaria/menu_cabecera.js')) }}"></script>
     <style>
-        /* Standard Material Icons definition */
+        /* .material-icons se define en fonts.css (la comparten el login, el cambio de clave y
+           las páginas de error). Las páginas de este layout solo le cambian esto: van en este
+           <style> porque está después de fonts.css y le gana a igual especificidad. */
         .material-icons {
-            font-family: 'Material Icons';
-            font-weight: normal;
-            font-style: normal;
-            font-size: 24px;
-            line-height: 1;
-            letter-spacing: normal;
-            text-transform: none;
             display: inline-block;
-            white-space: nowrap;
-            word-wrap: normal;
-            direction: ltr;
-            -webkit-font-feature-settings: 'liga';
-            -webkit-font-smoothing: antialiased;
             text-rendering: optimizeLegibility;
             -moz-osx-font-smoothing: grayscale;
             font-feature-settings: 'liga';
@@ -340,7 +331,6 @@
         @media (max-width: 900px) {
             .header-user-panel { display: none !important; }
             /* Empujar el grupo de acciones (hamburger) hacia la derecha. */
-            .dashboard-header { justify-content: flex-start !important; }
             .header-actions { margin-left: auto !important; gap: 0; }
             .menu-toggle.mobile-only { margin-left: 6px !important; padding: 4px 6px; }
         }
@@ -354,7 +344,7 @@
     {{-- PRECARGA de los archivos que salieron del bloque inline del layout.
          Ese codigo antes VIAJABA DENTRO de este HTML: cero peticiones y cero
          espera. Al extraerlo, el HTML adelgazo 113 KB pero aparecieron 5
-         descargas nuevas, y la peor es layout_ui.js (82 KB): su <script> vive
+         descargas nuevas, y la peor es layout_ui.js (el más pesado): su <script> vive
          al final del body, asi que el navegador no se entera de que existe
          hasta parsear todo el documento, y ahi se para en seco a bajarlo. Ese
          es el "abre mas lento" que se noto despues de la extraccion.
@@ -1179,7 +1169,7 @@
             src="{{ asset('js/maquinaria/historial_documentos_index.js') }}?v={{ @filemtime(public_path('js/maquinaria/historial_documentos_index.js')) }}"></script>
         <script
             src="{{ asset('js/maquinaria/fleet_dashboard.js') }}?v={{ @filemtime(public_path('js/maquinaria/fleet_dashboard.js')) }}"></script>
-        {{-- Módulo "Mapa Satelital": 265 KB que solo usa /mapa. Iba como <script> fijo,
+        {{-- Módulo "Mapa Satelital" (mapa_index.js), que solo usa /mapa. Iba como <script> fijo,
              o sea que TODAS las páginas lo parseaban para nada. Se pide al detectar su
              contenedor, en la carga inicial y en cada navegación SPA (ModuleManager ya
              reevalúa los detectores en spa:contentLoaded). Sigue siendo global: se
@@ -1196,8 +1186,8 @@
                     // A partir de la segunda visita monta el propio listener de
                     // spa:contentLoaded que mapa_index registró al cargarse.
                     //
-                    // EL SPINNER TIENE QUE ESPERAR A ESTO. mapa_index.js son 268 KB que ya
-                    // no viajan en el layout: se piden AHORA, al entrar al módulo. loadPage
+                    // EL SPINNER TIENE QUE ESPERAR A ESTO. mapa_index.js es pesado y ya
+                    // no viaja en el layout: se pide AHORA, al entrar al módulo. loadPage
                     // solo espera a que esté pintado el CASCARÓN, así que apagaba el spinner
                     // con #mapa-leaflet todavía vacío y el mapa aparecía después, en seco —
                     // "se quita el spinner y aún no ha cargado el mapa".
@@ -1226,7 +1216,7 @@
                         requestAnimationFrame(function () {
                             requestAnimationFrame(function () {
                                 // Solo se devuelve si el contador sigue en la MISMA generación
-                                // (window.preloaderGeneracion). Si el usuario se fue a otro módulo mientras bajaban los 268 KB,
+                                // (window.preloaderGeneracion). Si el usuario se fue a otro módulo mientras bajaba mapa_index.js,
                                 // loadPage ya arrancó su navegación con hidePreloader(true),
                                 // que PONE EL CONTADOR A CERO: la referencia de aquí dejó de
                                 // existir. Restar entonces se la quitaría a la navegación
@@ -1262,11 +1252,9 @@
 
         <script>
             {{-- Flags de permiso renderizados server-side. Los LEE layout_ui.js (cargado
-                 justo debajo), que por ser un archivo estatico ya no puede traerlos consigo.
-                 Van ANTES del <script src> a proposito: conservan el mismo orden que tenian
-                 dentro del bloque inline, asi que equipos_index.js —cargado mas arriba, y que
-                 tambien escribe CAN_ASSIGN_EQUIPOS / CAN_CHANGE_STATUS— sigue quedando pisado
-                 por estos valores, igual que antes. --}}
+                 justo debajo), que por ser un archivo estatico ya no puede traerlos consigo,
+                 y tambien los leen los modulos de equipos. Van ANTES del <script src> a
+                 proposito: ya existen cuando layout_ui.js se evalua. --}}
             // Permission Flag (Global & Exposed to External Scripts)
             // CAN_UPDATE_INFO habilita: boton lapiz del modal detalles, upload
             // PDF del modal detalles, submit de edicion de ficha. SOLO mira
@@ -1285,7 +1273,6 @@
         <script
             src="{{ asset('js/maquinaria/layout_ui.js') }}?v={{ @filemtime(public_path('js/maquinaria/layout_ui.js')) }}"></script>
         {{-- Scripts de Formularios (Globales para soporte SPA) --}}
-        {{-- NOTE: form_selects.js removed (deprecated, merged into form_logic.js) --}}
         <script
             src="{{ asset('js/maquinaria/equipos_form.js') }}?v={{ @filemtime(public_path('js/maquinaria/equipos_form.js')) }}"></script>
 

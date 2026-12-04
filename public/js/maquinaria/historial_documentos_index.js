@@ -1,11 +1,12 @@
 /**
  * Lógica AJAX de filtros, búsqueda y paginación para /admin/historial-documentos.
- * Compatible con SPA (navegacion.js): se inicializa en cada carga de contenido.
+ * Se carga una sola vez, en el layout (estructura_base): los escuchadores son delegados y
+ * sirven en cada montaje SPA (navegacion.js).
  */
 
 window.loadHistorialDocumentos = async function (pageUrl = null) {
     const tableBody = document.getElementById('historialTableBody');
-    if (!tableBody) return;
+    if (!tableBody) { window.reapplyStylesHd(); return; }
     clearTimeout(window._hdEsperaBusqueda);   // la del buscar-mientras-escribes, si quedaba
 
     window.hdMarcarFiltrosAvanzados();
@@ -106,6 +107,8 @@ window.loadHistorialDocumentos = async function (pageUrl = null) {
         if (tableBody) tableBody.style.opacity = '1';
     } finally {
         if (window.hidePreloader) window.hidePreloader();
+        // La seleccion sobrevive al repintado: se le vuelve a poner su estilo y el contador.
+        window.reapplyStylesHd();
     }
 };
 
@@ -262,7 +265,7 @@ window.updateChipHd = function() {
     }
 };
 
-// ── Re-aplica estilos tras carga AJAX ──
+// ── Re-aplica estilos tras carga AJAX (lo llama loadHistorialDocumentos al terminar) ──
 window.reapplyStylesHd = function() {
     document.querySelectorAll('.hd-selectable-row').forEach(tr => {
         const id = tr.dataset.hdId;
@@ -335,16 +338,6 @@ window.hdClearSelection = function() {
     }
     window.updateChipHd();
 };
-
-// ── Hook post-AJAX para re-aplicar estilos en paginación/filtros ──
-if (!window._hdLoadHooked) {
-    window._hdLoadHooked = true;
-    const _origLoadHd = window.loadHistorialDocumentos;
-    window.loadHistorialDocumentos = async function(...args) {
-        await _origLoadHd(...args);
-        window.reapplyStylesHd();
-    };
-}
 
 // ── Aplicar al cargar la página en SPA ──
 window.addEventListener('spa:contentLoaded', function() {

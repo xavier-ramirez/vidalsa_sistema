@@ -105,8 +105,7 @@ window.recepcionEntradaArrancar = function (RECE_CFG) {
 
     function el(id) { return document.getElementById(id); }
     function v(id)  { var e = el(id); return e ? String(e.value).trim() : ''; }
-    // Delega en window.toast (dom_helpers.js); aqui solo el default de esta pantalla.
-    function toast(msg, type) { if (!window.toast(msg, type || 'success') && type === 'error') alert(msg); }
+    var toast = window.toastOAlerta;   // dom_helpers.js
     var escHtml = window.escapeHtml;   // helper central (dom_helpers.js)
     function entDocAbierto() { var o = el('entDocOverlay'); return !!o && !o.hidden; }
     // Un solo aviso a la vez: dentro del modal de los datos del documento si está abierto

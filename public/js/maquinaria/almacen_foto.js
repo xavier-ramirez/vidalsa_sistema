@@ -18,19 +18,13 @@
     'use strict';
     if (window.AlmFoto) return;
 
-    function h(s) {
-        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-        });
-    }
-
     // Miniatura de Drive (?sz=w120, la misma medida que la tabla del Inventario) o el
     // recuadro gris con el ícono. Tocarla abre el visor sin tocar la fila (stopPropagation:
     // en el modal de la nota, tocar la fila la marca como recibida).
     function mini(url, nombre, fija) {
         if (!url) return '<span class="alm-foto alm-foto-sin" title="Sin foto"></span>';
         var src = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'sz=w120';
-        return '<img src="' + h(src) + '" alt="' + h(nombre || '') + '" class="alm-foto' + (fija ? ' alm-foto-fija' : '') + '" loading="lazy"'
+        return '<img src="' + window.escapeHtml(src) + '" alt="' + window.escapeHtml(nombre || '') + '" class="alm-foto' + (fija ? ' alm-foto-fija' : '') + '" loading="lazy"'
             + (fija ? '>' : ' title="Ver la foto" onclick="event.stopPropagation(); window.AlmFoto.ver(this.src)">');
     }
 

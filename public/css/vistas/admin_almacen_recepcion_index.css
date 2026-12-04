@@ -189,12 +189,12 @@
     /* Mismo velo que el modal "Auditoría de Inventario" (.alm-modal-overlay): rgba(15,23,42,.45)
        y SIN backdrop-filter. El blur(3px) obligaba al navegador a recomponer toda la página
        detrás del overlay en cada frame — se notaba al abrir/cerrar, sobre todo en teléfono. */
-    .dtm-overlay {
+    .dtm-overlay, .cdir-overlay {
         display:none; position:fixed; inset:0; z-index:99999;
         background:rgba(15,23,42,0.45);
         align-items:center; justify-content:center; padding:10px;
     }
-    .dtm-overlay.open { display:flex; }
+    .dtm-overlay.open, .cdir-overlay.open { display:flex; }
     .dtm-box {
         /* 640px (antes 760): sin el bloque de metadatos ni la columna Recibido ancha, el
            modal sobraba de ancho y la tabla quedaba desperdigada. */
@@ -210,15 +210,15 @@
     /* Es la cabecera del modal (antes vivía dentro de .dtm-header, que se eliminó al quitar
        el bloque de metadatos): hereda su flex-shrink:0 para no encogerse cuando la tabla
        de materiales crece. El borde inferior no hace falta: la barra es oscura y a sangre. */
-    .dtm-title-row { position:relative; display:flex; align-items:center; justify-content:center; gap:9px; background:#1e293b; padding:15px 48px; flex-shrink:0; }
+    .dtm-title-row, .cdir-title-row { position:relative; display:flex; align-items:center; justify-content:center; gap:9px; background:#1e293b; padding:15px 48px; flex-shrink:0; }
     .dtm-title-icon { color:#fff; font-size:19px; }
     .dtm-numero { font-family:monospace; font-size:15px; font-weight:800; color:#fff; }
-    .dtm-close {
+    .dtm-close, .cdir-close {
         position:absolute; right:12px; top:50%; transform:translateY(-50%);
         background:transparent; border:none; cursor:default;
         color:#fff; opacity:.75; padding:4px; border-radius:6px; transition:opacity .15s;
     }
-    .dtm-close:hover { opacity:1; }
+    .dtm-close:hover, .cdir-close:hover { opacity:1; }
     /* Sin bloque .dtm-meta: el encabezado Origen/Destino/Frente/Despachado se quitó del
        modal (pedido del cliente). Sus estilos y los de .dtm-sub se fueron con él. */
 
@@ -246,16 +246,16 @@
         text-transform:uppercase; letter-spacing:1px; padding:10px 12px;
         background:#1e293b; border-right:1px solid #334155; border-bottom:2px solid #0f172a; white-space:nowrap;
     }
-    .dtm-table thead th:last-child { border-right:none; }
+    .dtm-table thead th:last-child, .cdir-table thead th:last-child { border-right:none; }
     .dtm-table thead th.dtm-th-prod { text-align:left; }
     .dtm-table tbody td {
         /* La fila aloja la foto (58 px) y el campo editable de "Recibido". */
         padding:12px; border-bottom:1px solid #e2e8f0;
         text-align:center; vertical-align:middle; border-right:1px solid #e2e8f0;
     }
-    .dtm-table tbody td:last-child { border-right:none; }
-    .dtm-table tbody tr:last-child td { border-bottom:none; }
-    .dtm-table tbody tr:hover td { background:#e0f2fe; }
+    .dtm-table tbody td:last-child, .cdir-table tbody td:last-child { border-right:none; }
+    .dtm-table tbody tr:last-child td, .cdir-table tbody tr:last-child td { border-bottom:none; }
+    .dtm-table tbody tr:hover td, .cdir-table tbody tr:hover td { background:#e0f2fe; }
     /* Foto (.alm-foto, admin_almacen_producto.css) con el relleno de .alm-td-foto. */
     .dtm-td-foto { width:1%; padding:6px 4px 6px 8px !important; }
     /* Producto: el código chico arriba (.alm-cod-mini) y el nombre debajo, en la letra del

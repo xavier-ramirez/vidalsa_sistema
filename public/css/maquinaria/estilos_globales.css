@@ -61,7 +61,6 @@
 }
 
 @keyframes pulse {
-
     0%,
     100% {
         transform: scale(1);
@@ -186,19 +185,22 @@ body {
     overflow-y: auto !important;
 }
 
+/* Opción de lista desplegable: definición única de la app. */
 .dropdown-item {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 15px;
-    cursor: default;
-    /* Removed pointer cursor */
-    border-radius: 8px;
-    transition: background 0.2s;
-    font-weight: 600;
-    color: var(--maquinaria-dark-blue);
+    padding: 8px 12px;
+    min-width: 35px;
+    height: 35px;
     box-sizing: border-box;
+    cursor: default;
+    border-radius: 0;
+    transition: all 0.2s;
     font-size: 14px;
+    font-weight: 600;
+    color: #4a5568;
+    text-decoration: none;
 }
 
 .dropdown-item:hover {
@@ -348,33 +350,6 @@ body {
     text-align: left;
 }
 
-/* Tabla de lista sencilla, con .tabla-cabecera arriba: filas separadas por una línea fina,
-   letra de 13 px sin negrita y la cabecera con los extremos redondeados. La usa Compresión
-   de PDF (Auditoría de documentos volvió a .admin-table, como Usuarios y Equipos). */
-.tabla-lista {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 13px;
-}
-
-.tabla-lista th {
-    white-space: nowrap;
-}
-
-.tabla-lista th:first-child {
-    border-radius: 8px 0 0 8px;
-}
-
-.tabla-lista th:last-child {
-    border-radius: 0 8px 8px 0;
-}
-
-.tabla-lista td {
-    padding: 7px 10px;
-    border-bottom: 1px solid #f1f5f9;
-    vertical-align: middle;
-}
-
 .admin-table tr td {
     background: transparent !important;
     padding: 12px 20px;
@@ -402,13 +377,6 @@ body {
     cursor: default;
     /* Removed pointer cursor */
 }
-
-.admin-table tbody tr.row-blue-active td {
-    background-color: #bae6fd !important;
-    border-color: var(--maquinaria-blue) !important;
-}
-
-
 
 /* Standardized Table Cells */
 .table-header-custom {
@@ -454,12 +422,6 @@ body {
     justify-content: center;
 }
 
-.stats-wrapper {
-    display: flex;
-    align-items: center;
-    gap: 20px;
-}
-
 .table-image-wrapper.placeholder {
     color: #cbd5e0;
     border: 1px dashed #e2e8f0;
@@ -479,31 +441,6 @@ body {
 }
 
 /* PDF Buttons & Placeholders */
-.btn-preview-pdf {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: auto;
-    padding: 0 10px;
-    height: 30px;
-    background: #059669;
-    color: white;
-    border-radius: 6px;
-    border: none;
-    transition: 0.2s;
-    font-size: 13px;
-    text-decoration: none;
-}
-
-.btn-preview-pdf:hover {
-    background: #047857;
-}
-
-.btn-preview-pdf i {
-    font-size: 18px;
-    margin-right: 5px;
-}
-
 .btn-details-mini {
     padding: 0;
     width: 30px;
@@ -552,49 +489,7 @@ body {
     align-items: center;
 }
 
-.spinner-container-mini {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 30px;
-    height: 30px;
-}
-
-.select-status-custom {
-    border: none;
-    background: transparent;
-    font-weight: 700;
-    font-size: 14px;
-    outline: none;
-    width: 100%;
-    text-align: center;
-    text-align-last: center;
-}
-
-.status-operativo {
-    color: #2c7a7b !important;
-}
-
-.status-inoperativo {
-    color: #c53030 !important;
-}
-
-.status-mantenimiento {
-    color: #c05621 !important;
-}
-
-.status-desincorporado {
-    color: #718096 !important;
-}
-
 /* Catalog Table Specific Styles */
-.catalog-Model {
-    font-weight: 700;
-    font-size: 15px;
-    color: var(--maquinaria-dark-blue);
-    line-height: 1.4;
-}
-
 .catalog-label {
     font-size: 11px;
     font-weight: 600;
@@ -603,20 +498,6 @@ body {
     letter-spacing: 0.5px;
     margin-top: 8px;
     margin-bottom: 4px;
-}
-
-.catalog-value {
-    font-size: 14px;
-    font-weight: 600;
-    color: #1e293b;
-    line-height: 1.3;
-}
-
-.catalog-value-secondary {
-    font-size: 13px;
-    font-weight: 500;
-    color: #475569;
-    line-height: 1.3;
 }
 
 .table-empty-state {
@@ -633,18 +514,6 @@ body {
     border-top-color: var(--maquinaria-blue);
     border-radius: 50%;
     animation: spin-circular 0.8s linear infinite;
-}
-
-.spinner-mini-white {
-    width: 24px !important;
-    height: 24px !important;
-    border: 3px solid rgba(255, 255, 255, 0.3) !important;
-    border-top-color: #ffffff !important;
-    border-radius: 50% !important;
-    animation: spin-circular 0.8s linear infinite !important;
-    display: inline-block !important;
-    vertical-align: middle !important;
-    margin-right: 8px;
 }
 
 @keyframes spin-mini {
@@ -914,18 +783,6 @@ body {
     color: white;
 }
 
-.modal-btn-confirm.btn-danger {
-    background: #ef4444;
-}
-
-.modal-btn-confirm.btn-success {
-    background: #22c55e;
-}
-
-.modal-btn-confirm.btn-warning {
-    background: #f97316;
-}
-
 .modal-btn-cancel {
     background: white;
     border: 1px solid #cbd5e1;
@@ -1039,19 +896,9 @@ body {
     gap: 20px;
 }
 
-.grid-responsive-3 {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 20px;
-}
-
 @media (max-width: 1200px) {
     .grid-responsive-5 {
         grid-template-columns: repeat(3, 1fr);
-    }
-
-    .grid-responsive-3 {
-        grid-template-columns: repeat(2, 1fr);
     }
 }
 
@@ -1062,18 +909,14 @@ body {
    debajo de 768px CSS y caia en el mismo cajon. A dos columnas siguen entrando de a pares
    y el formulario se lee de un vistazo. */
 @media (max-width: 768px) {
-
-    .grid-responsive-5,
-    .grid-responsive-3 {
+    .grid-responsive-5 {
         grid-template-columns: repeat(2, 1fr);
     }
 }
 
 /* Ya de verdad estrecho (telefono en vertical): una sola columna. */
 @media (max-width: 520px) {
-
-    .grid-responsive-5,
-    .grid-responsive-3 {
+    .grid-responsive-5 {
         grid-template-columns: 1fr;
     }
 }
@@ -1131,7 +974,8 @@ body {
     width: 100%;
     margin-bottom: 20px;
     flex-wrap: wrap;
-    /* Las media queries de mas abajo lo ajustan por ancho de pantalla. */
+    /* Por ancho de pantalla lo ajustan la media query de 768px (mas arriba: en columna) y la
+       de 1024px (justo debajo: en una sola linea). */
 }
 
 /* Force single line on Desktop */
@@ -1144,19 +988,6 @@ body {
 
 .filter-item form {
     width: 100%;
-}
-
-/* Responsive Filter Item for User Management */
-.user-filter-item {
-    width: 400px;
-    /* Reduced specific width */
-    min-width: 200px;
-}
-
-@media (max-width: 768px) {
-    .user-filter-item {
-        width: 100% !important;
-    }
 }
 
 /* Search Wrapper */
@@ -1203,58 +1034,6 @@ body {
     padding: 5px;
 }
 
-/* User Stats Badges */
-.stats-group {
-    display: flex;
-    gap: 15px;
-    margin-left: auto;
-    /* Push to right on desktop */
-    align-items: center;
-}
-
-.stat-badge {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 14px;
-    border-radius: 20px;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: default;
-    transition: transform 0.2s;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
-}
-
-.stat-badge:hover {
-    transform: translateY(-2px);
-}
-
-.stat-badge i {
-    font-size: 18px !important;
-    line-height: 1 !important;
-    vertical-align: middle;
-    margin-right: 2px;
-    display: inline-block;
-}
-
-.stat-badge.total {
-    background-color: #f7fafc;
-    color: #4a5568;
-    border: 1px solid #e2e8f0;
-}
-
-.stat-badge.active {
-    background-color: #f0fff4;
-    color: #2f855a;
-    border: 1px solid #c6f6d5;
-}
-
-.stat-badge.inactive {
-    background-color: #fff5f5;
-    color: #c53030;
-    border: 1px solid #fed7d7;
-}
-
 /* Pagination */
 .pagination {
     display: flex;
@@ -1263,40 +1042,6 @@ body {
     padding: 0;
     margin: 20px 0 0 0;
     gap: 5px;
-}
-
-.page-item .page-link {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 8px 12px;
-    font-size: 14px;
-    color: var(--maquinaria-blue);
-    background-color: #fff;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    text-decoration: none;
-    transition: all 0.2s;
-    min-width: 35px;
-    height: 35px;
-    font-weight: 600;
-}
-
-.dropdown-item {
-    padding: 8px 12px;
-    font-size: 14px;
-    color: #4a5568;
-    transition:
-        background 0.15s,
-        color 0.15s;
-    border-radius: 0px;
-    display: flex;
-    align-items: center;
-    text-decoration: none;
-    transition: all 0.2s;
-    min-width: 35px;
-    height: 35px;
-    font-weight: 600;
 }
 
 /* Filtro "Almacén" del header en el modulo Almacen (/admin/almacen, /admin/almacen/movimientos,
@@ -1343,26 +1088,6 @@ body {
     font-weight: 700;
 }
 
-.page-item.active .page-link {
-    background-color: var(--maquinaria-blue);
-    color: #fff;
-    border-color: var(--maquinaria-blue);
-    box-shadow: 0 4px 6px rgba(0, 103, 177, 0.2);
-}
-
-.page-item.disabled .page-link {
-    color: #cbd5e0;
-    pointer-events: none;
-    background-color: #f8fafc;
-    border-color: #edf2f7;
-}
-
-.page-item:not(.active):not(.disabled) .page-link:hover {
-    background-color: #ebf4ff;
-    border-color: #bee3f8;
-    transform: translateY(-1px);
-}
-
 /* Paginación de Movilizaciones SIEMPRE en una sola línea. La vista compartida
    custom-sliding trae flex-wrap:wrap inline en el <ul>, que en móvil partía la
    paginación («Anterior 1 2 3… Siguiente») en dos líneas. Lo anulamos SOLO aquí
@@ -1393,14 +1118,6 @@ nav[role="navigation"] {
 
 /* --- Responsive Table (Card View transformation) --- */
 @media (max-width: 768px) {
-
-    /* Filter responsive adjustments */
-    .filter-toolbar-container {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 15px;
-    }
-
     .filter-item,
     .filter-item form,
     .search-wrapper,
@@ -1414,19 +1131,6 @@ nav[role="navigation"] {
 
     .admin-card {
         padding: 20px 15px !important;
-    }
-
-    .stats-group {
-        margin-top: 10px;
-        width: 100%;
-        justify-content: center;
-        flex-wrap: wrap;
-    }
-
-    .stat-badge {
-        flex: 1;
-        justify-content: center;
-        min-width: 90px;
     }
 
     /* Table to Card Transformation logic */
@@ -1660,27 +1364,6 @@ nav[role="navigation"] {
         visibility: visible !important;
         white-space: normal !important;
         max-width: 78vw !important;
-    }
-}
-
-/* --- Search & Stats Container (Responsive) --- */
-.search-stats-container {
-    margin-bottom: 30px;
-    display: flex;
-    gap: 20px;
-    align-items: center;
-    justify-content: space-between;
-}
-
-@media (max-width: 768px) {
-    .search-stats-container {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 15px;
-    }
-
-    .search-stats-container>div:first-child {
-        width: 100%;
     }
 }
 
@@ -2037,14 +1720,8 @@ input[type="password"]::-ms-clear {
     }
 }
 
-/* Utility for vertical lines in tables */
-.table-cell-bordered {
-    border-right: 1px solid #cbd5e0 !important;
-}
-
 /* --- Responsive Page Titles --- */
 @media (max-width: 768px) {
-
     .page-title,
     .page-title .page-title-line2,
     .page-title span {
@@ -2288,7 +1965,6 @@ input:-webkit-autofill:active {
         width: 100% !important;
     }
 
-    .table-equipos-mobile tbody td:nth-child(5) .status-trigger,
     .table-equipos-mobile tbody td:nth-child(5) .status-trigger-lite {
         height: auto !important;
         min-height: 36px !important;
@@ -2377,90 +2053,6 @@ input:-webkit-autofill:active {
         /* Restore specific blue highlight */
         background-color: #f0f9ff !important;
         box-shadow: 0 4px 12px rgba(0, 103, 177, 0.15) !important;
-    }
-}
-
-/* ============================================
-   DASHBOARD ACTION BUTTONS
-   ============================================ */
-
-/* Botón RECIBIR (verde) */
-.btn-recibir-dashboard {
-    background: #10b981;
-    color: white;
-    border: none;
-    padding: 8px 14px;
-    border-radius: 6px;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 13px;
-    font-weight: 700;
-}
-
-.btn-recibir-dashboard .material-icons {
-    font-size: 16px;
-}
-
-/* Botón SIN ACCESO (gris) */
-.btn-sin-acceso-dashboard {
-    background: #f1f5f9;
-    color: #94a3b8;
-    border: 1px dashed #cbd5e0;
-    padding: 6px 10px;
-    border-radius: 6px;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 11px;
-    font-weight: 600;
-}
-
-.btn-sin-acceso-dashboard .material-icons {
-    font-size: 14px;
-    color: #ef4444;
-    /* Rojo para alerta visual - Global */
-}
-
-/* ============================================
-   MOBILE RESPONSIVE - DASHBOARD BUTTONS
-   ============================================ */
-@media (max-width: 768px) {
-
-    /* Botón RECIBIR - solo icono en móvil */
-    .btn-recibir-dashboard {
-        padding: 6px;
-        font-size: 10px;
-        gap: 0;
-        border-radius: 4px;
-    }
-
-    .btn-recibir-dashboard .material-icons {
-        font-size: 18px;
-    }
-
-    .btn-recibir-dashboard span {
-        display: none;
-        /* Ocultar texto en móvil */
-    }
-
-    /* Botón SIN ACCESO - solo icono en móvil */
-    .btn-sin-acceso-dashboard {
-        padding: 6px;
-        font-size: 9px;
-        gap: 0;
-        border-radius: 4px;
-    }
-
-    .btn-sin-acceso-dashboard .material-icons {
-        font-size: 16px;
-        color: #ef4444;
-        /* Rojo para alerta visual */
-    }
-
-    .btn-sin-acceso-dashboard span {
-        display: none;
-        /* Ocultar texto en móvil */
     }
 }
 
@@ -2644,7 +2236,6 @@ body:has(.mobile-menu.active) .selection-floating-bar {
 .detail-row-doc[hidden] { display: none !important; }
 
 @media (max-width: 768px) {
-
     /* Basic Rows: Stack vertically — compactado verticalmente para mobile */
     .detail-row-basic {
         display: flex !important;
@@ -2711,7 +2302,6 @@ body:has(.mobile-menu.active) .selection-floating-bar {
 
     /* --- PDF MODAL MOBILE OPTIMIZATION --- */
     /* Make buttons icon-only on mobile to save space */
-    #pdfEditMetaBtn,
     #pdfDownloadBtn {
         font-size: 0 !important;
         /* Hide text */
@@ -2720,7 +2310,6 @@ body:has(.mobile-menu.active) .selection-floating-bar {
         gap: 0 !important;
     }
 
-    #pdfEditMetaBtn i,
     #pdfDownloadBtn i {
         font-size: 18px !important;
         /* Ensure icon is visible */
@@ -2735,7 +2324,6 @@ body:has(.mobile-menu.active) .selection-floating-bar {
 
 /* --- GLOBAL MODAL FIX (Force Resizing on Mobile for Equipos Page) --- */
 @media (max-width: 768px) {
-
     /* El overlay del modal ocupa toda la pantalla */
     #detailsModal {
         box-sizing: border-box !important;
@@ -3035,7 +2623,6 @@ body:has(.mobile-menu.active) .selection-floating-bar {
    Clases .mv-* son exclusivas de esta sección
    ══════════════════════════════════════════════ */
 
-
 /* ── EQUIPOS PAGE LAYOUT (was inline style - moved here for SPA compat.) ── */
 /* Tooltip Burbuja para Subdivisión: aparece al hacer hover sobre la celda
    del frente Y TAMBIEN al hacer hover sobre cualquier parte de la fila
@@ -3271,7 +2858,6 @@ body:has(.mobile-menu.active) .selection-floating-bar {
 }
 
 @media (max-width: 1024px) {
-
     /* Layout colapsa a 1 columna */
     .movilizaciones-layout {
         grid-template-columns: 1fr;
@@ -3613,9 +3199,7 @@ body:has(.mobile-menu.active) .selection-floating-bar {
     #movilizacionesTable td.mv-td-trayecto { order: 2 !important; }
     #movilizacionesTable td.mv-td-fechas   { order: 4 !important; }
     #movilizacionesTable td.mv-col-op      { order: 5 !important; }
-
 }
-
 
 /* Toast Notifications */
 .toast-container {
@@ -3706,108 +3290,13 @@ body:has(.mobile-menu.active) .selection-floating-bar {
     }
 }
 
-/* ── TomSelect Overrides (Consumibles y globales) ── */
-.ts-wrapper.searchable-select .ts-control {
-    width: 100%;
-    min-height: 42px;
-    padding: 10px 14px;
-    border-radius: 10px;
-    border: 1px solid #cbd5e0;
-    background: #fbfcfd;
-    display: flex;
-    align-items: center;
-    font-size: 13px;
-    color: #1e293b;
-    box-shadow: none;
-    transition: all 0.3s;
-    font-family: inherit;
-}
-
-.ts-wrapper.searchable-select.focus .ts-control {
-    border-color: var(--maquinaria-blue);
-    background: white;
-    box-shadow: 0 0 0 3px rgba(0, 103, 177, 0.1);
-}
-
-.ts-wrapper.searchable-select .ts-dropdown {
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    margin-top: 5px;
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
-    background: white;
-    padding: 5px;
-    font-size: 14px;
-    z-index: 1000;
-}
-
-.ts-wrapper.searchable-select .ts-dropdown .option {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 15px;
-    cursor: default;
-    border-radius: 8px;
-    transition: background 0.2s;
-    font-weight: 600;
-    color: var(--maquinaria-dark-blue);
-    font-size: 14px;
-}
-
-.ts-wrapper.searchable-select .ts-dropdown .option:hover,
-.ts-wrapper.searchable-select .ts-dropdown .option.active {
-    background-color: #f1f5f9;
-    color: var(--maquinaria-blue);
-}
-
-.ts-wrapper.searchable-select .ts-dropdown .ts-dropdown-content {
-    max-height: 250px;
-    overflow-y: auto;
-}
-
 /* ── Equipos Mobile Stats (Consolidado compacto para móvil) ── */
 .equipos-mobile-stats {
     display: none;
     /* Oculto en desktop — el sidebar ya lo muestra */
 }
 
-.eq-mobile-stat-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 6px 12px;
-    border-radius: 20px;
-    font-size: 12px;
-    font-weight: 700;
-    white-space: nowrap;
-    cursor: default;
-    transition: transform 0.15s;
-}
-
-.eq-mobile-stat-pill:active {
-    transform: scale(0.96);
-}
-
-.eq-pill-total {
-    background: linear-gradient(135deg, #1a365d, #2c5282);
-    color: white;
-    box-shadow: 0 2px 6px rgba(26, 54, 93, 0.35);
-    gap: 6px;
-}
-
-.eq-pill-inop {
-    background: rgba(239, 68, 68, 0.12);
-    color: #b91c1c;
-    border: 1px solid rgba(239, 68, 68, 0.3);
-}
-
-.eq-pill-mant {
-    background: rgba(245, 158, 11, 0.12);
-    color: #92400e;
-    border: 1px solid rgba(245, 158, 11, 0.3);
-}
-
 @media (max-width: 900px) {
-
     /* El sidebar desaparece — mostramos el bloque compacto en su lugar */
     .equipos-mobile-stats {
         display: block;
@@ -3817,19 +3306,6 @@ body:has(.mobile-menu.active) .selection-floating-bar {
         margin-bottom: 10px;
         color: white;
         box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.15);
-    }
-
-    /* En móvil las pills inop y mant van sobre fondo azul — ajustar contraste */
-    .eq-pill-inop {
-        background: rgba(239, 68, 68, 0.2);
-        color: #fca5a5;
-        border-color: rgba(239, 68, 68, 0.4);
-    }
-
-    .eq-pill-mant {
-        background: rgba(245, 158, 11, 0.2);
-        color: #fcd34d;
-        border-color: rgba(245, 158, 11, 0.4);
     }
 
     /* Ocultar la sidebar de stats: sus CONSOLIDADOS (equipos y auxiliares) están repetidos
@@ -3951,7 +3427,7 @@ body:has(.mobile-menu.active) .selection-floating-bar {
        filtros) anclado a la derecha de la fila; por eso right:0/right:10px lo
        dejaba recostado/desbordado hacia la izquierda en teléfono. Solución
        única para TODOS los módulos (equipos, almacén movimientos/recepción/
-       notas, inventario, fallas, equipos_auxiliares, historial, movilizaciones,
+       notas, inventario, catálogo, fallas, historial, movilizaciones, usuarios,
        consumibles) — sin duplicar la regla en cada blade (los de Almacén, por su
        clase .panel-filtro-avanzado):
          1) Neutralizamos el wrapper (position:static) para que la caja de
@@ -3964,14 +3440,12 @@ body:has(.mobile-menu.active) .selection-floating-bar {
     div:has(> #advancedFilterPanel),
     div:has(> .panel-filtro-avanzado),
     div:has(> #fallasAdvPanel),
-    div:has(> #auxAdvPanel),
     div:has(> #hdAdvancedFilterPanel) {
         position: static !important;
     }
     #advancedFilterPanel,
     .panel-filtro-avanzado,
     #fallasAdvPanel,
-    #auxAdvPanel,
     #hdAdvancedFilterPanel {
         left: 8px !important;
         right: 8px !important;
@@ -3980,7 +3454,6 @@ body:has(.mobile-menu.active) .selection-floating-bar {
         max-width: none !important;
         box-sizing: border-box !important;
     }
-
 }
 
 /* ── Paginador "custom-sliding" en móvil (compartido por movilizaciones, almacén

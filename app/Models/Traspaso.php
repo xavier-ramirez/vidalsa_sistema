@@ -212,12 +212,6 @@ class Traspaso extends Model
         return $this->belongsTo(Usuario::class, 'ID_USUARIO_RECEPCION', 'ID_USUARIO');
     }
 
-    /** Kardex físico ligado a este traspaso (TRASPASO_SALIDA + TRASPASO_ENTRADA). */
-    public function movimientos()
-    {
-        return $this->hasMany(MovimientoInventario::class, 'ID_TRASPASO', 'ID_TRASPASO');
-    }
-
     // Sin scopeEstado(): nadie lo usaba. Los filtros por estado se escriben con
     // where('ESTADO', ...) / whereIn directo en TraspasoController y en el View Composer.
 

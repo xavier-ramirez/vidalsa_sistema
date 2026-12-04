@@ -391,7 +391,6 @@
     window.catalogPrev = prevMatch;
     window.catalogNext = nextMatch;
     window.searchCatalog = attemptSearch;
-    window.catalogCleanup = cleanup; // Expose cleanup for SPA
     window.catalogReset = resetFullState; // Expose full reset
 
     // Arranque: al cargar la página y en cada navegación SPA (abajo). Antes había además un

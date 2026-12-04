@@ -109,8 +109,7 @@
         if (buscar.value) window.almNvFrentesFilter(buscar);
     });
     function ROUTE_MIN(idAlm)   { return ROUTE_INDEX + '/almacenes/' + idAlm + '/minimo'; }
-    // Delega en window.toast (dom_helpers.js); aqui solo el default de esta pantalla.
-    function toast(msg, type) { if (!window.toast(msg, type || 'success') && type === 'error') alert(msg); }
+    var toast = window.toastOAlerta;   // dom_helpers.js
     function pre()  { if (typeof window.showPreloader === 'function') window.showPreloader(); }
     function unpre(){ if (typeof window.hidePreloader === 'function') window.hidePreloader(); }
     function el(id){ return document.getElementById(id); }

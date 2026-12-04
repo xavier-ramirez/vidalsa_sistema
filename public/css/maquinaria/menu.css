@@ -1,5 +1,5 @@
-/* Estilos Menú Dashboard - Inspirado en Magnifest (Glassmorphism + maquinaria Identity) */
 @charset "UTF-8";
+/* Estilos Menú Dashboard - Inspirado en Magnifest (Glassmorphism + maquinaria Identity) */
 /* @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap'); REMOVED FOR PERFORMANCE */
 
 :root {
@@ -446,10 +446,11 @@
         display: block !important;
     }
 
+    /* Logo a la izquierda; el grupo de acciones (hamburguesa) se va a la derecha con su
+       margin-left:auto (.header-actions, en el <style> de estructura_base). */
     .dashboard-header {
         padding: 0 20px;
-        justify-content: space-between;
-        /* Logo left, Menu right on mobile */
+        justify-content: flex-start;
     }
 
     /* Reducir tamaño del logo en móvil */

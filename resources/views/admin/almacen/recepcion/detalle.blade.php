@@ -282,8 +282,7 @@
     var ID_T   = {{ $traspaso->ID_TRASPASO }};
     var BASE   = @json(url('/admin/almacen/recepcion'));
 
-    // Delega en window.toast (dom_helpers.js); aqui solo el default de esta pantalla.
-    function toast(m, t) { if (!window.toast(m, t || 'success') && t === 'error') alert(m); }
+    var toast = window.toastOAlerta;   // dom_helpers.js
     function pre()  { if (window.showPreloader) window.showPreloader(); }
     function unp()  { if (window.hidePreloader) window.hidePreloader(); }
 

@@ -122,8 +122,7 @@ document.addEventListener('focusin', prepararSiVaAAbrir, true);
 
 // NOTE: selectOption is now in uicomponents.js (single source of truth)
 
-// --- RESTORED: Custom Form Autocomplete Logic (Requested by User) ---
-// --- RESTORED & UPGRADED: Custom Form Autocomplete Logic ---
+// --- Custom Form Autocomplete Logic ---
 window.showFormDropdown = function (input) {
     const container = input.closest('.custom-form-autocomplete');
     if (!container) return;
@@ -219,9 +218,6 @@ window.selectDropdownItem = function (element, value) {
         window.updateYearsList(value);
     }
 };
-
-
-// --- Dynamic Dropdown Data Loading (Consolidated from form_selects.js) ---
 
 
 // --- Dynamic Dropdown Data Loading (Consolidated from form_selects.js) ---
@@ -398,48 +394,19 @@ if (!window.tipoScopeListenerAttached) {
     window.tipoScopeListenerAttached = true;
 }
 
-// --- Initialization Logic ---
-function initFormItems() {
-    const form = document.getElementById('equipoForm') || document.getElementById('userForm');
-
-    // UNIVERSAL GUARD: Prevent multiple initializations
-    if (form && form.dataset.logicInitialized === 'true') {
-        return;
-    }
-
-    // 1. Initialize Dropdowns (Pre-fill years if model exists)
+// Si el formulario llega con un MODELO ya puesto (editar), la lista de años de ese modelo se
+// pide de entrada. La llama initFormLogic (abajo) en cada arranque.
+function prellenarAnios() {
     const modelInput = document.getElementById('MODELO') || document.getElementById('modelo');
-    if (modelInput && modelInput.value) {
-        const anioInput = document.getElementById('ANIO_ESPEC') || document.getElementById('anio') || document.getElementById('ANIO');
-        if (anioInput) {
-            const container = anioInput.closest('.custom-form-autocomplete');
-            const dropdown = container ? container.querySelector('.dropdown-list') : null;
-            if (dropdown && dropdown.children.length === 0) {
-                window.updateYearsList(modelInput.value);
-            }
-        }
-    }
-
-    // 2. Initialize PDF/Image logic if needed
-    // (Existing logic is handled by inline events or other bindings, but we can double check here)
-
-    // Mark as initialized
-    if (form) {
-        form.dataset.logicInitialized = 'true';
+    if (!modelInput || !modelInput.value) return;
+    const anioInput = document.getElementById('ANIO_ESPEC') || document.getElementById('anio') || document.getElementById('ANIO');
+    if (!anioInput) return;
+    const container = anioInput.closest('.custom-form-autocomplete');
+    const dropdown = container ? container.querySelector('.dropdown-list') : null;
+    if (dropdown && dropdown.children.length === 0) {
+        window.updateYearsList(modelInput.value);
     }
 }
-
-// ROBUST INITIALIZATION: Listen for SPA content changes via MutationObserver
-// This ensures that whenever the form is injected, we initialize it.
-const formObserver = new MutationObserver((mutations) => {
-    const form = document.getElementById('equipoForm') || document.getElementById('userForm'); // Check for main form
-    if (form && form.dataset.logicInitialized !== 'true') {
-        initFormItems();
-        form.dataset.logicInitialized = 'true';
-    }
-});
-
-formObserver.observe(document.body, { childList: true, subtree: true });
 
 // Global Click Listener for closing dropdowns (One-time setup)
 if (!window.dropdownClickListenerAttached) {
@@ -475,26 +442,6 @@ window.__mostrarSerialBrazo = function () {
 // selectDropdownItem también dispara 'input' al elegir un tipo de la lista.
 document.addEventListener('input', function (e) {
     if (e.target && e.target.id === 'input_tipo_equipo') window.__mostrarSerialBrazo();
-});
-
-// Standard Init
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initFormItems);
-} else {
-    initFormItems();
-}
-
-// Explicit SPA Event: Reset flags and re-init
-window.addEventListener('spa:contentLoaded', function () {
-
-    // Reset form flag so it can be re-initialized
-    const form = document.getElementById('equipoForm') || document.getElementById('userForm');
-    if (form) {
-        form.dataset.logicInitialized = 'false';
-    }
-
-    // Re-init after small delay
-    setTimeout(initFormItems, 100);
 });
 
 (function () {
@@ -546,8 +493,6 @@ window.addEventListener('spa:contentLoaded', function () {
         }
         if (window.validateDocPair) window.validateDocPair();
     };
-
-    window.updateFileName = window.updatePdfBtn; // Alias for backwards compatibility
 
     // Validation for document pairs (meta field + file input)
     window.validateDocPair = function () {
@@ -658,19 +603,14 @@ window.addEventListener('spa:contentLoaded', function () {
                 }, 300); // 300ms debounce
             });
         });
-
-        // Specs Search Listener (Programmatic Attachment)
-        const specsInput = document.getElementById('searchInputSpecs');
-        if (specsInput && !specsInput.dataset.searchAttached) {
-            specsInput.addEventListener('input', function () {
-                window.searchSpecs(this);
-            });
-            specsInput.dataset.searchAttached = 'true';
-        }
     }
 
-    // Initialize on page load
+    // Arranque del formulario (equipos, usuarios, catálogo): se puede repetir, cada enganche
+    // lleva su marca en el dataset y no se duplica.
     function initFormLogic() {
+        // Años del modelo ya puesto
+        prellenarAnios();
+
         // Attach PDF upload listeners
         attachPdfListeners();
 
@@ -697,74 +637,17 @@ window.addEventListener('spa:contentLoaded', function () {
         });
     }
 
-    // Execute when DOM is ready
+    // Carga directa: al estar el DOM. Navegación SPA: navegacion.js dispara spa:contentLoaded
+    // con el contenido ya puesto y sus scripts corridos; el setTimeout deja pasar antes a los
+    // demás oyentes de ese aviso, que también arman el formulario.
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', initFormLogic);
     } else {
         initFormLogic();
     }
-
-    // RE-INITIALIZE when SPA navigation loads new content
-    // This handles navigation via the "Nuevo" button from index page
     window.addEventListener('spa:contentLoaded', function () {
-        // Small delay to ensure DOM is fully updated
-        setTimeout(initFormLogic, 50);
+        setTimeout(initFormLogic, 0);
     });
-
-
-
-    let specsTimeout = null;
-    window.searchSpecs = function (input) {
-        const val = input.value;
-        const list = document.getElementById('specs_results_list');
-
-        if (!list) return;
-
-        if (val.length < 1) {
-            list.innerHTML = '<div class="dropdown-item" onclick="selectOption(\'specSelect\', \'\', \'Ninguno\', \'spec\')">Sin Ficha Técnica</div>';
-            return;
-        }
-
-        clearTimeout(specsTimeout);
-        specsTimeout = setTimeout(() => {
-            list.innerHTML = '<div style="padding:10px; color:#cbd5e0; font-size:12px; text-align:center;">Buscando...</div>';
-
-            window.apiFetch(`/admin/equipos/search-specs?query=${encodeURIComponent(val)}`)
-                .then(r => r.json())
-                .then(data => {
-                    list.innerHTML = '';
-                    // Always add 'None' option
-                    const noneDiv = document.createElement('div');
-                    noneDiv.className = 'dropdown-item';
-                    noneDiv.onclick = () => window.selectOption('specSelect', '', 'Ninguno', 'spec');
-                    noneDiv.innerText = 'Sin Ficha Técnica';
-                    list.appendChild(noneDiv);
-
-                    if (data.length === 0) {
-                        const empty = document.createElement('div');
-                        empty.style.padding = '10px';
-                        empty.style.color = '#718096';
-                        empty.style.fontSize = '12px';
-                        empty.innerText = 'No se encontraron resultados';
-                        list.appendChild(empty);
-                    }
-
-                    data.forEach(item => {
-                        const div = document.createElement('div');
-                        div.className = 'dropdown-item';
-                        div.onclick = () => window.selectOption('specSelect', item.ID_ESPEC, item.MODELO, 'spec');
-                        div.innerText = item.MODELO;
-                        list.appendChild(div);
-                    });
-                })
-                .catch(e => {
-                    console.error('Specs search error', e);
-                    list.innerHTML = '<div style="padding:10px; color:red; font-size:12px;">Error al buscar</div>';
-                });
-        }, 300);
-    };
-
-
 
     // --- User Form Logic (Centralized) ---
     document.addEventListener('submit', function (e) {

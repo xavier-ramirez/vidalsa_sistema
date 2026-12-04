@@ -271,16 +271,6 @@ class MovimientoInventario extends Model
 
     // ── Helpers ──────────────────────────────────────────────────
 
-    public function esEntrada(): bool
-    {
-        return in_array($this->TIPO, self::TIPOS_ENTRADA, true);
-    }
-
-    public function esSalida(): bool
-    {
-        return in_array($this->TIPO, self::TIPOS_SALIDA, true);
-    }
-
     // ── Devoluciones ─────────────────────────────────────────────
 
     /**

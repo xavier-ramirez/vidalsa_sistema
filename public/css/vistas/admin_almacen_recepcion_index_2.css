@@ -1,6 +1,6 @@
 /* Estilos de admin/almacen/recepcion/index.blade.php (antes en un <style> dentro de la vista: viajaban en el HTML de cada visita y no se cacheaban). El <link> ocupa EXACTAMENTE el sitio del <style>, asi que la cascada no cambia. */
-    .cdir-overlay { display:none; position:fixed; inset:0; z-index:99999; background:rgba(15,23,42,0.45); align-items:center; justify-content:center; padding:10px; }
-    .cdir-overlay.open { display:flex; }
+    /* El velo (.cdir-overlay), la barra superior (.cdir-title-row) y la ✕ (.cdir-close) comparten
+       regla con el modal de detalle (.dtm-*, en admin_almacen_recepcion_index.css). */
     /* 760px de ancho y 82vh de alto. Alto FIJO —no automático— para que el modal no cambie
        de tamaño al pasar de un paso a otro: lo único que se intercambia es el bloque de
        arriba. Los tres campos del paso 2 siguen entrando en fila a este ancho (≈263px para
@@ -20,14 +20,10 @@
         animation:dtmIn .2s ease-out; transition:max-width .3s cubic-bezier(.4,0,.2,1); }
     .cdir-box.cdir-en-paso1 { max-width:460px; height:auto; }
 
-    /* Barra superior: mismo slate #1e293b + icono azul del modal de detalle, para que los
-       dos modales del módulo se lean como la misma familia. */
-    .cdir-title-row { position:relative; display:flex; align-items:center; justify-content:center; gap:9px; background:#1e293b; padding:15px 48px; flex-shrink:0; }
+    /* Barra superior: el mismo slate #1e293b del modal de detalle (regla compartida) + icono
+       azul, para que los dos modales del módulo se lean como la misma familia. */
     .cdir-title-row .material-icons { color:#0067b1; font-size:20px; }
     .cdir-title { font-size:14.5px; font-weight:800; color:#fff; letter-spacing:.2px; }
-    .cdir-close { position:absolute; right:12px; top:50%; transform:translateY(-50%); background:transparent; border:none;
-        cursor:default; color:#fff; opacity:.75; padding:4px; border-radius:6px; transition:opacity .15s; }
-    .cdir-close:hover { opacity:1; }
     /* Simétrico a la ✕ pero a la izquierda. Mismo tratamiento visual: transparente sobre la
        barra oscura, y solo se enciende al pasar por encima. */
     .cdir-atras { position:absolute; left:12px; top:50%; transform:translateY(-50%); background:transparent;
@@ -155,13 +151,9 @@
     .cdir-table { width:100%; border-collapse:separate; border-spacing:0; font-size:14px; }
     .cdir-table thead th { position:sticky; top:0; z-index:1; background:#1e293b; color:#fff; font-size:13px; font-weight:700;
         text-transform:uppercase; letter-spacing:1px; padding:10px 15px; text-align:center; white-space:nowrap; border-right:1px solid #334155; }
-    .cdir-table thead th:last-child { border-right:none; }
     .cdir-table thead th.c-desc { text-align:left; }
     .cdir-table tbody td { padding:12px 15px; background:#fff; border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0;
         text-align:center; vertical-align:middle; color:#0f172a; }
-    .cdir-table tbody td:last-child { border-right:none; }
-    .cdir-table tbody tr:last-child td { border-bottom:none; }
-    .cdir-table tbody tr:hover td { background:#e0f2fe; }
     .cdir-table .c-num  { width:1%; white-space:nowrap; font-weight:800; color:#94a3b8; font-size:13px; }
     .cdir-table .c-foto { width:1%; }
     .cdir-table tbody .c-foto { padding:6px 4px 6px 8px; }

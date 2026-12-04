@@ -11,7 +11,7 @@
     'use strict';
 
     var mil = function (n) { return String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
-    var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+    var esc = window.escapeHtml;   // dom_helpers.js
 
     // Filtros de la pantalla (getParams de graficos.blade.php) + lo de aquí; la presentación es siempre de gasoil.
     function pedirDatos(url, filtros, extra) {

@@ -485,8 +485,8 @@ class TraspasoService
                             // muestre "—" en Destino como pasaba antes.
                             'id_frente'  => $lock->ID_FRENTE_DESTINO,
                             // Ligar la entrada de retorno al pedido y al destino frustrado, para
-                            // que Traspaso::movimientos() la incluya y el pedido cancelado muestre
-                            // el trazo COMPLETO (salida + retorno), como promete el docblock.
+                            // que el kardex del pedido (consultas por ID_TRASPASO) la incluya y el
+                            // pedido cancelado muestre el trazo COMPLETO (salida + retorno).
                             'id_traspaso'            => (int) $lock->ID_TRASPASO,
                             'id_almacen_contraparte' => (int) $lock->ID_ALMACEN_DESTINO,
                         ], $saldoOpts),

@@ -50,7 +50,7 @@ class LoginController extends Controller
         }
 
         try {
-            // 2. Auth::attempt (Estándar de Laravel)
+            // 1. Auth::attempt (Estándar de Laravel)
             // Busca usuario, hashea la clave y compara, todo en uno.
             // Mapeamos 'login_identifier' a 'CORREO_ELECTRONICO' que es tu columna real
             $authCredentials = [
@@ -61,7 +61,7 @@ class LoginController extends Controller
             if (Auth::attempt($authCredentials)) {
                 $user = Auth::user();
 
-                // 3. Verificación de Estatus (Lógica de Negocio)
+                // 2. Verificación de Estatus (Lógica de Negocio)
                 if ($user->ESTATUS === 'INACTIVO') {
                     Auth::logout(); // Cerramos la sesión que attempt acaba de abrir
                     BloqueoIp::registrarFallo($ip, $equipo, $cuenta); // Contamos como intento fallido para seguridad
@@ -69,7 +69,7 @@ class LoginController extends Controller
                     return $this->respuestaLogin($request, false, null, "Usuario inactivo.\nContacte al administrador.");
                 }
 
-                // 4. Éxito: la sesión queda abierta como en toda entrada (abrirSesion).
+                // 3. Éxito: la sesión queda abierta como en toda entrada (abrirSesion).
                 self::abrirSesion($request, $user);
 
                 BloqueoIp::registrarExito($ip, $equipo, $cuenta); // Descuenta los fallos de esta cuenta
@@ -86,7 +86,7 @@ class LoginController extends Controller
                 return $this->respuestaLogin($request, true, route('menu'));
             }
 
-            // 5. Fallo de Credenciales: cuenta para el equipo, la cuenta y la IP
+            // 4. Fallo de Credenciales: cuenta para el equipo, la cuenta y la IP
             $motivo = BloqueoIp::registrarFallo($ip, $equipo, $cuenta);
 
             return $this->respuestaLogin($request, false, null, $motivo ?? 'Usuario o clave incorrecta.');

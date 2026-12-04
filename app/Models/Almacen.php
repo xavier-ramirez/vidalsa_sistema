@@ -190,11 +190,6 @@ class Almacen extends Model
         return $this->hasMany(MovimientoInventario::class, 'ID_ALMACEN', 'ID_ALMACEN');
     }
 
-    public function creadoPor()
-    {
-        return $this->belongsTo(Usuario::class, 'CREADO_POR', 'ID_USUARIO');
-    }
-
     // ── Scopes ───────────────────────────────────────────────────
 
     public function scopeActivos(Builder $q): Builder

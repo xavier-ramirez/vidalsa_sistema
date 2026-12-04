@@ -27,7 +27,7 @@
     function mil(n) { var r = Math.round(n || 0); return (r < 0 ? '-' : '') + miles(Math.abs(r)); }
     function dec(x) { var p = Math.abs(x || 0).toFixed(2).split('.'); return (x < 0 ? '-' : '') + miles(p[0]) + ',' + p[1]; }
     function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
-    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+    var esc = window.escapeHtml;   // dom_helpers.js
     function may(s) { return esc(String(s || '').toUpperCase()); }
 
     // ── piezas comunes ──

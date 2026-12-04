@@ -12,6 +12,7 @@ use App\Models\Usuario;
 use App\Http\Middleware\OperacionUnica;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\MySqlTestCase;
 
 /**
@@ -233,7 +234,7 @@ class AlmacenOperacionesEncadenadasTest extends MySqlTestCase
         return array_map(fn ($s) => [$s], [11, 23, 37, 41, 59, 67, 73, 89]);
     }
 
-    /** @dataProvider semillas */
+    #[DataProvider('semillas')]
     public function test_operaciones_al_azar_en_cualquier_orden(int $semilla): void
     {
         mt_srand($semilla);

@@ -138,12 +138,11 @@
 
     // alTerminar: quien llama repinta lo suyo (el modal «Excel cargados» vuelve a pedir su lista).
     window.consImpDeshacer = function (url, n, archivos, alTerminar) {
-        var esc = window.escapeHtml || function (t) { return String(t).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
         window.confirmarAccion({
             type: 'error',
             title: 'Borrar la carga de Excel',
             message: 'Se borrarán los <b>' + Number(n).toLocaleString('es-VE') + '</b> consumos que entraron con '
-                + (archivos ? '<b>' + esc(archivos) + '</b>' : 'esta carga') + '. Después puedes volver a subir el archivo. Lo aprendido (equipos y proyectos) se conserva.',
+                + (archivos ? '<b>' + window.escapeHtml(archivos) + '</b>' : 'esta carga') + '. Después puedes volver a subir el archivo. Lo aprendido (equipos y proyectos) se conserva.',
             confirmText: 'Borrar carga',
         }, function () {
             conEspera(pedir(url, { method: 'POST' })).then(function (r) {

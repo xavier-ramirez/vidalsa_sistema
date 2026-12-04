@@ -7,9 +7,7 @@ use Illuminate\Http\Request;
 
 class FrenteTrabajoController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
+    /** Lista de frentes: no hay pantalla propia, el módulo es el formulario (ver abajo). */
     public function index(Request $request)
     {
         // El usuario prefiere trabajar exclusivamente desde el formulario de creación/edición
@@ -17,9 +15,7 @@ class FrenteTrabajoController extends Controller
         return redirect()->route('frentes.create');
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
+    /** Formulario de registro (con el buscador para editar uno existente). */
     public function create()
     {
         return $this->vistaFormulario(new FrenteTrabajo());
@@ -76,9 +72,8 @@ class FrenteTrabajoController extends Controller
         return response()->json($q->get());
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */    public function store(\App\Http\Requests\FrenteRequest $request)
+    /** Registra un frente nuevo. */
+    public function store(\App\Http\Requests\FrenteRequest $request)
     {
         $validated = $request->validated();
         // Un frente eliminado con el mismo nombre se revive con estos datos (y su historial).
@@ -106,9 +101,7 @@ class FrenteTrabajoController extends Controller
         return redirect()->route('frentes.create')->with('success', 'Frente de trabajo creado correctamente.');
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
+    /** Formulario de edición del frente (o sus datos en JSON, para el buscador). */
     public function edit(Request $request, string $id)
     {
         $frente = $this->buscar($request, $id);
@@ -120,9 +113,7 @@ class FrenteTrabajoController extends Controller
         return $this->vistaFormulario($frente);
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
+    /** Guarda los cambios del frente. */
     public function update(\App\Http\Requests\FrenteRequest $request, string $id)
     {
         $frente = $this->buscar($request, $id);

@@ -514,7 +514,7 @@ window.addEventListener('spa:contentLoaded', function () {
     if (form) {
         // Reset flag para permitir reinicialización.
         // Usar delete (no = null): el setter de dataset convierte null a la string "null", que es truthy
-        // y bloquea el early-return en initEquiposForm (línea ~177), dejando al form sin handler de submit.
+        // y bloquea el early-return de initEquiposForm, dejando al form sin handler de submit.
         delete form.dataset.handlerAttached;
         delete form.dataset.isSubmitting;
         initEquiposForm();

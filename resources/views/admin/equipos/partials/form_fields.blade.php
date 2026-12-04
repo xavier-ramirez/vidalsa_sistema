@@ -66,12 +66,11 @@
             z-index: 50;
             display: none;
         }
+        /* Sin acotar a propósito: pisa al .dropdown-item global en toda la página (de él hereda
+           letra, color y transición) con más aire y una raya entre opciones. */
         .dropdown-item {
             padding: 10px 16px;
             border-bottom: 1px solid #f1f5f9;
-            color: #4a5568;
-            font-size: 14px;
-            transition: all 0.2s;
         }
         .dropdown-item:last-child {
             border-bottom: none;

@@ -203,8 +203,6 @@ window.equiposAnclajesArrancar = function (EQANC_CFG) {
     // CAN_CREATE_EQUIPOS, CAN_ASSIGN_EQUIPOS, CAN_CHANGE_STATUS ya estan
     // definidos globalmente en layouts/estructura_base.blade.php — no se
     // redefinen aqui para evitar duplicidad.
-    // CAN_CREATE_INFO es un alias historico requerido por equipos_index.js.
-    window.CAN_CREATE_INFO = window.CAN_CREATE_EQUIPOS;
     window.CREATE_URL = EQANC_CFG.rutaEquiposCreate;
 
     // Estas funciones vivian sueltas en el <script> del HTML, asi que el navegador

@@ -253,11 +253,11 @@ if (typeof window.ModuleManager !== 'undefined') {
                         e.preventDefault();
                         var l = listaFrentes(), op = l.querySelectorAll('[data-frente-id]')[l._marcado || 0];
                         if (op) guardarFrente(id, op.dataset.frenteId, op.textContent);
-                    } else if (e.key === 'Escape') { e.preventDefault(); cancelarFrente(id); }
+                    } else if (e.key === 'Escape') { e.preventDefault(); consCancelarFrente(id); }
                 });
                 // Salir del campo sin elegir: queda como estaba (no mientras se guarda).
                 inp.addEventListener('blur', function() {
-                    setTimeout(function() { if (inp.isConnected && !inp.disabled) cancelarFrente(id); }, 150);
+                    setTimeout(function() { if (inp.isConnected && !inp.disabled) consCancelarFrente(id); }, 150);
                 });
                 inp.focus();
                 pintarListaFrentes(inp, id);
@@ -268,7 +268,7 @@ if (typeof window.ModuleManager !== 'undefined') {
                 listaFrentes().style.display = 'none';
                 if (!sel || !idFrente) return;
                 // El mismo que ya tenía: nada que guardar.
-                if (String(idFrente) === sel.dataset.actual) { cancelarFrente(id); return; }
+                if (String(idFrente) === sel.dataset.actual) { consCancelarFrente(id); return; }
                 sel.value = nombre || '';
                 sel.disabled = true;
 
@@ -301,7 +301,7 @@ if (typeof window.ModuleManager !== 'undefined') {
                 });
             };
 
-            window.cancelarFrente = function(id) {
+            window.consCancelarFrente = function(id) {
                 var l = document.getElementById('consFrenteLista');
                 if (l && l._id === id) l.style.display = 'none';
                 var celda = document.getElementById('frente-cell-' + id);

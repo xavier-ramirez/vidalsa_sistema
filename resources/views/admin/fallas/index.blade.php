@@ -365,7 +365,7 @@
                     </div>
 
                     <button type="button"
-                        onclick="{{ auth()->user() && (auth()->user()->can('equipos.edit') || auth()->user()->can('super.admin')) ? 'window.flNuevoReporte()' : 'window.flAccesoDenegado()' }}"
+                        onclick="{{ auth()->user()?->can('equipos.edit') ? 'window.flNuevoReporte()' : 'window.flAccesoDenegado()' }}"
                         class="falla-btn falla-btn-primary fallas-btn-new" style="height:45px;">
                         <i class="material-icons" style="font-size:18px;">add_circle</i> Reporte
                     </button>

@@ -242,7 +242,6 @@ const STATUS_CONFIG = {
         caja.append(titulo, resumen, texto);
         caja.title = desc;   // en el menú, el texto entero si pasa de 5 líneas
     }
-    window.eqPintarFallaAviso = pintarFallaAviso;
 
     // ── Aviso del reporte de falla al pasar el mouse por la fila ──
     // Sale con la fila entera, igual que la burbuja del detalle de ubicación (tr:hover), y se
@@ -3789,8 +3788,8 @@ if (!window._equiposWindowListenersReady) {
 window.handleCreateCheck = function (event) {
     // 1. Check Permission
     if (
-        typeof window.CAN_CREATE_INFO !== "undefined" &&
-        window.CAN_CREATE_INFO === false
+        typeof window.CAN_CREATE_EQUIPOS !== "undefined" &&
+        window.CAN_CREATE_EQUIPOS === false
     ) {
         if (event) {
             event.preventDefault();

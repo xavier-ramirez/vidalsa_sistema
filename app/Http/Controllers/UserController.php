@@ -64,9 +64,7 @@ class UserController extends Controller
     }
 
 
-    /**
-     * Display a listing of the resource.
-     */
+    /** Lista de usuarios con sus filtros. */
     public function index(Request $request)
     {
         // Start with base query
@@ -127,16 +125,6 @@ class UserController extends Controller
         // rol sin usuarios no tendría sentido (devolvería vacío) y ensuciaría la lista.
         $roles = Role::select('ID_ROL', 'NOMBRE_ROL')->has('usuarios')->orderBy('NOMBRE_ROL')->get();
 
-        // Statistics for info cards (Optimized to 1 query)
-        $stats = Usuario::selectRaw("
-            count(*) as total, 
-            count(case when ESTATUS = 'ACTIVO' then 1 end) as activos, 
-            count(case when ESTATUS = 'INACTIVO' then 1 end) as inactivos
-        ")->first();
-
-        $totalUsuarios = $stats->total;
-        $usuariosActivos = $stats->activos;
-        $usuariosInactivos = $stats->inactivos;
 
         // AJAX Response
         if ($request->wantsJson()) {
@@ -167,12 +155,10 @@ class UserController extends Controller
         // el JS global (unlockIp/filterBlockedIps) ya cargado en todas las páginas.
         $blockedIps = BloqueoIp::bloqueadas()->get();
 
-        return view('admin.usuarios.lista', compact('users', 'frentes', 'roles', 'totalUsuarios', 'usuariosActivos', 'usuariosInactivos', 'usuariosSugerencias', 'activeUsers', 'blockedIps'));
+        return view('admin.usuarios.lista', compact('users', 'frentes', 'roles', 'usuariosSugerencias', 'activeUsers', 'blockedIps'));
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
+    /** Formulario de registro de usuario. */
     public function create()
     {
         // Solo roles que YA tiene asignados algún usuario: los huérfanos (roles que
@@ -271,9 +257,7 @@ class UserController extends Controller
         ];
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
+    /** Registra un usuario nuevo. */
     public function store(\App\Http\Requests\UserRequest $request)
     {
         $validated = $request->validated();
@@ -299,9 +283,7 @@ class UserController extends Controller
     }
 
 
-    /**
-     * Show the form for editing the specified resource.
-     */
+    /** Formulario de edición de un usuario. */
     public function edit(Request $request, string $id)
     {
         $user = Usuario::findOrFail($id);
@@ -323,9 +305,7 @@ class UserController extends Controller
         return view('admin.usuarios.formulario', compact('user', 'roles', 'frentes', 'available_permissions', 'returnUrl'));
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
+    /** Guarda los cambios de un usuario. */
     public function update(\App\Http\Requests\UserRequest $request, string $id)
     {
         $user = Usuario::findOrFail($id);
@@ -426,9 +406,7 @@ class UserController extends Controller
         $user->PERMISOS = array_values(array_unique((array) $request->PERMISOS)) ?: null;
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
+    /** Elimina un usuario. */
     public function destroy(Request $request, string $id)
     {
         $user = Usuario::findOrFail($id);

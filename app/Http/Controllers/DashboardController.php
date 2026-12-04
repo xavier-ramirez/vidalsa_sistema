@@ -516,8 +516,6 @@ class DashboardController extends Controller
             // Get current user info
             $user = auth()->user();
             $nombreUsuario = $user->NOMBRE_COMPLETO ?? 'Sistema';
-            $nombreFrente = $user->frenteAsignado ? $user->frenteAsignado->NOMBRE_FRENTE : 'Sin Frente Asignado';
-            $fechaEmision = \Carbon\Carbon::now()->locale('es')->isoFormat('DD [de] MMMM [de] YYYY - HH:mm');
 
             // Filas ya acotadas por frente y ordenadas — mismas que el Excel (ver el método).
             [$alertsList, $vencidos, $proximos] = $this->alertasParaReporte();
@@ -548,9 +546,6 @@ class DashboardController extends Controller
             $html = view('reports.documentos_vencidos_pdf', compact(
                 'vencidos',
                 'proximos',
-                'nombreUsuario',
-                'nombreFrente',
-                'fechaEmision',
                 'totalVencidos',
                 'totalProximos',
                 'totalEquipos'

@@ -51,9 +51,9 @@
         max-height: 250px; overflow-y: auto; z-index: 50; display: none;
         box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06);
     }
+    /* Letra, color y transición vienen del .dropdown-item global. */
     .custom-form-autocomplete .dropdown-item {
-        padding: 10px 16px; border-bottom: 1px solid #f1f5f9;
-        color: #4a5568; font-size: 14px; transition: all 0.2s; cursor: pointer;
+        padding: 10px 16px; border-bottom: 1px solid #f1f5f9; cursor: pointer;
     }
     .custom-form-autocomplete .dropdown-item:last-child { border-bottom: none; }
     .custom-form-autocomplete .dropdown-item:hover { background: #f7fafc; color: #2b6cb0; padding-left: 20px; }

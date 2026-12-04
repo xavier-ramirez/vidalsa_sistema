@@ -72,11 +72,6 @@ class ProductoInventario extends Model
                     ->withTimestamps();
     }
 
-    public function creadoPor()
-    {
-        return $this->belongsTo(Usuario::class, 'CREADO_POR', 'ID_USUARIO');
-    }
-
     // ── Scopes ───────────────────────────────────────────────────
 
     public function scopeActivos(Builder $q): Builder

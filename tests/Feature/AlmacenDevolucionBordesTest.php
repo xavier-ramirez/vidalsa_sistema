@@ -11,6 +11,7 @@ use App\Models\Usuario;
 use App\Http\Middleware\OperacionUnica;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\MySqlTestCase;
 
 /**
@@ -286,8 +287,8 @@ class AlmacenDevolucionBordesTest extends MySqlTestCase
     /**
      * Todas las operaciones en cualquier orden. El deshacer se limita a SALIDAS: deshacer algo
      * que sumó stock ya consumido deja negativo a propósito (decisión pendiente del cliente).
-     * @dataProvider semillas
      */
+    #[DataProvider('semillas')]
     public function test_al_azar_en_almacen_por_proyecto(int $semilla): void
     {
         mt_srand($semilla);
