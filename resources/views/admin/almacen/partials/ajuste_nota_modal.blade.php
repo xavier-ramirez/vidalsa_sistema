@@ -49,11 +49,18 @@
 
                 <div id="ajNotaCampos" class="ajn-contenido" hidden>
                     <div>
-                        <label id="ajNotaCantLbl" class="ajn-label" for="ajNotaCant"></label>
+                        {{-- Rótulo y, a su derecha, «Todo: N UND» (solo en Devolución): llena la
+                             casilla con lo que queda por devolver. Debajo, ajNotaEfecto dice en
+                             vivo qué va a pasar (o por qué no se puede). Los pinta ajuste_nota.js. --}}
+                        <div class="ajn-label-fila">
+                            <label id="ajNotaCantLbl" class="ajn-label" for="ajNotaCant"></label>
+                            <button type="button" id="ajNotaTodo" class="ajn-todo" hidden></button>
+                        </div>
                         <div class="ajn-cant">
                             <input type="text" inputmode="decimal" class="ajn-input" id="ajNotaCant" autocomplete="off">
                             <span id="ajNotaUm" class="ajn-de"></span>
                         </div>
+                        <div id="ajNotaEfecto" class="ajn-efecto" hidden></div>
                     </div>
                     <div>
                         <label id="ajNotaMotivoLbl" class="ajn-label" for="ajNotaMotivo"></label>

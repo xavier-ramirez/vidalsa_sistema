@@ -56,6 +56,16 @@
     #ajNotaModal .ajn-cant .ajn-input { flex:1; min-width:0; height:100%; border:none; border-radius:0; padding:0 12px; text-align:center; font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; }
     #ajNotaModal .ajn-cant .ajn-input::placeholder { color:#cbd5e1; font-weight:600; }
     #ajNotaModal .ajn-de { display:flex; align-items:center; padding:0 14px; background:#f8fafc; border-left:1px solid #e2e8f0; font-size:13px; font-weight:700; white-space:nowrap; }
+    /* Rótulo de la cantidad con el atajo «Todo: N UND» a la derecha (solo en Devolución). */
+    #ajNotaModal .ajn-label-fila { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:6px; }
+    #ajNotaModal .ajn-label-fila label.ajn-label { margin-bottom:0; }
+    #ajNotaModal .ajn-todo { border:none; background:none; padding:0; font:inherit; font-size:12px; font-weight:700; color:#0067b1; cursor:pointer; white-space:nowrap; }
+    #ajNotaModal .ajn-todo:hover { text-decoration:underline; }
+    #ajNotaModal .ajn-todo:focus-visible { outline:2px solid #0067b1; outline-offset:2px; border-radius:3px; }
+    /* Qué va a pasar con lo escrito, en vivo; en rojo si no se puede (el botón queda apagado). */
+    #ajNotaModal .ajn-efecto { margin-top:6px; font-size:12px; font-weight:500; line-height:1.4; color:#475569; text-align:center; }
+    #ajNotaModal .ajn-efecto b { font-weight:700; color:#0f172a; }
+    #ajNotaModal .ajn-efecto.mal, #ajNotaModal .ajn-efecto.mal b { color:#b91c1c; }
 
     #ajNotaModal .ajn-historial { font-size:12.5px; font-weight:500; }
     #ajNotaModal .ajn-historial b { font-weight:700; }

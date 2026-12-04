@@ -212,6 +212,10 @@
             b.setAttribute('aria-checked', activa ? 'true' : 'false');
         });
         $('ajNotaCampos').hidden = !op;
+        // «Todo: N UND»: solo al devolver y si queda algo fuera del almacén.
+        var todo = $('ajNotaTodo'), l = estado.nota && estado.nota.linea;
+        todo.hidden = !(op === 'devolucion' && l && l.pendiente > EPS);
+        if (!todo.hidden) todo.textContent = 'Todo: ' + num(l.pendiente) + ' ' + (l.um || '');
         if (!op) { actualizarBoton(); return; }
 
         var cfg = OPS[op];
@@ -227,12 +231,14 @@
     }
 
     // ── Guardar ──────────────────────────────────────────────────────────────
-    // El botón se enciende con una cantidad válida. El motivo obligatorio NO lo apaga: un botón
-    // gris sin explicación deja al usuario sin saber qué falta; al pulsar, guardar() lo dice.
+    // El botón se enciende con una cantidad válida y posible: lo que no se puede (devolver de
+    // más, corregir por debajo de lo devuelto) ya lo dice en rojo ajNotaEfecto, debajo del
+    // campo. El motivo obligatorio NO lo apaga: un botón gris sin explicación deja al usuario
+    // sin saber qué falta; al pulsar, guardar() lo dice.
     function listo() {
         if (!estado.nota || !estado.op) return false;
         var cant = cantidad();
-        if (cant <= EPS) return false;
+        if (cant <= EPS || avisoPrevio(cant)) return false;
         // Corregir a la misma cantidad que ya dice la nota no cambia nada.
         return estado.op !== 'correccion' || Math.abs(cant - estado.nota.linea.entregado) > EPS;
     }
@@ -240,9 +246,35 @@
     function actualizarBoton() {
         var btn = $('ajNotaGuardar'); if (!btn) return;
         btn.disabled = estado.guardando || !listo();
+        pintarEfecto();
     }
 
-    // Aviso temprano de lo más común; el servidor lo vuelve a comprobar con la nota bloqueada.
+    // Debajo de la cantidad, en vivo: qué pasará al aceptar, o en rojo por qué no se puede.
+    function pintarEfecto() {
+        var e = $('ajNotaEfecto'); if (!e) return;
+        var cant = estado.nota && estado.op ? cantidad() : 0;
+        if (cant <= EPS) { e.hidden = true; e.innerHTML = ''; return; }
+        var l = estado.nota.linea, um = esc(l.um || '');
+        var u = function (n) { return '<b>' + num(n) + ' ' + um + '</b>'; };
+        var no = avisoPrevio(cant), txt;
+        if (no) {
+            txt = no;
+        } else if (estado.op === 'devolucion') {
+            var resta = l.pendiente - cant;
+            txt = 'Vuelven ' + u(cant) + ' al almacén' + (resta > EPS ? SEP + 'quedan ' + u(resta) + ' por devolver' : '');
+        } else {
+            var dif = cant - l.entregado;
+            txt = Math.abs(dif) <= EPS ? 'Es lo mismo que ya dice la nota.'
+                : 'La nota pasa de ' + u(l.entregado) + ' a ' + u(cant) + SEP
+                  + (dif < 0 ? 'vuelven ' + u(-dif) + ' al almacén' : 'salen ' + u(dif) + ' más del almacén');
+        }
+        e.className = 'ajn-efecto' + (no ? ' mal' : '');
+        e.innerHTML = txt;
+        e.hidden = false;
+    }
+
+    // Aviso temprano de lo más común (lo pinta pintarEfecto y apaga el botón); el servidor lo
+    // vuelve a comprobar con la nota bloqueada.
     function avisoPrevio(cant) {
         var l = estado.nota.linea, um = esc(l.um || '');
         if (estado.op === 'devolucion' && cant > l.pendiente + EPS) {
@@ -257,8 +289,6 @@
     function guardar() {
         if (estado.guardando || !listo()) return;
         var cant = cantidad();
-        var aviso = avisoPrevio(cant);
-        if (aviso) { mensaje(aviso); return; }
         if (OPS[estado.op].motivoObligatorio && $('ajNotaMotivo').value.trim() === '') {
             mensaje('<b>Escribe el motivo de la corrección.</b><br>Queda anotado en la nota original.');
             $('ajNotaMotivo').focus();
@@ -334,6 +364,13 @@
         if (!modal() || !modal().classList.contains('open')) return;
         var opcion = e.target.closest('#ajNotaModal .ajn-opcion');
         if (opcion && !opcion.disabled) { elegir(opcion.dataset.op); return; }
+        if (e.target.closest('#ajNotaTodo')) {
+            var cant = $('ajNotaCant');
+            cant.value = num(estado.nota.linea.pendiente);
+            actualizarBoton();
+            cant.focus();
+            return;
+        }
         if (e.target.closest('#ajNotaGuardar')) guardar();
     });
 
