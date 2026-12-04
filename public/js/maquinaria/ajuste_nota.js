@@ -214,8 +214,9 @@
         $('ajNotaCampos').hidden = !op;
         // «Todo: N UND»: solo al devolver y si queda algo fuera del almacén.
         var todo = $('ajNotaTodo'), l = estado.nota && estado.nota.linea;
-        todo.hidden = !(op === 'devolucion' && l && l.pendiente > EPS);
-        if (!todo.hidden) todo.textContent = 'Todo: ' + num(l.pendiente) + ' ' + (l.um || '');
+        // Sin el botón: una pestaña con el HTML de antes del deploy y el JS nuevo.
+        if (todo) todo.hidden = !(op === 'devolucion' && l && l.pendiente > EPS);
+        if (todo && !todo.hidden) todo.textContent = 'Todo: ' + num(l.pendiente) + ' ' + (l.um || '');
         if (!op) { actualizarBoton(); return; }
 
         var cfg = OPS[op];

@@ -40,22 +40,44 @@
     </div>
 
     <div>
-        @php $estadoVal = old('ESTADO_OPERATIVO', $auxiliar->ESTADO_OPERATIVO ?? 'OPERATIVO'); @endphp
+        @php
+            // Mismas reglas que update(): sin equipos.edit, o con un reporte de falla ABIERTO,
+            // el estado queda bloqueado (igual que en el formulario de Equipos). El hidden sigue
+            // enviando el actual: sin cambio, update() no pone reparos.
+            $estadoBloqueo = !($auxiliar->exists ?? false) ? null
+                : (!auth()->user()?->can('equipos.edit')
+                    ? 'No tienes permiso para cambiar el estado del equipo.'
+                    : ($auxiliar->fallaAbierta ? 'Tiene un reporte de falla abierto: su estado cambia al cerrar el reporte.' : null));
+            $estadoVal = $estadoBloqueo
+                ? ($auxiliar->ESTADO_OPERATIVO ?? 'OPERATIVO')
+                : old('ESTADO_OPERATIVO', $auxiliar->ESTADO_OPERATIVO ?? 'OPERATIVO');
+        @endphp
         <span id="lbl_estado_title" style="display: block; font-weight: 700; margin-bottom: 8px; color: var(--maquinaria-dark-blue);">
             Estado <span style="color: var(--maquinaria-red);">*</span>
         </span>
         <div class="custom-dropdown @error('ESTADO_OPERATIVO') is-invalid @enderror" id="auxEstadoSelect">
             <input type="hidden" name="ESTADO_OPERATIVO" id="input_aux_estado" data-filter-value value="{{ $estadoVal }}" aria-label="Estado Operativo">
-            <div class="dropdown-trigger" id="trigger_aux_estado" onclick="toggleDropdown('auxEstadoSelect', event)" tabindex="0" role="button" aria-haspopup="listbox" style="cursor: default;">
-                <span id="label_aux_estado" data-filter-label>{{ $estados[$estadoVal] ?? 'SELECCIONE' }}</span>
-                <i class="material-icons">expand_more</i>
-            </div>
-            <div class="dropdown-content">
-                @foreach($estados as $k => $label)
-                    <div class="dropdown-item" onclick="selectOption('auxEstadoSelect', '{{ $k }}', '{{ addslashes($label) }}', 'aux_estado')">{{ $label }}</div>
-                @endforeach
-            </div>
+            @if($estadoBloqueo)
+                <div class="dropdown-trigger" id="trigger_aux_estado" tabindex="-1" aria-disabled="true"
+                     title="{{ $estadoBloqueo }}" style="cursor: not-allowed; opacity: 0.75; background:#f1f5f9;">
+                    <span id="label_aux_estado" data-filter-label>{{ $estados[$estadoVal] ?? $estadoVal }}</span>
+                    <i class="material-icons" style="color:#94a3b8;">lock</i>
+                </div>
+            @else
+                <div class="dropdown-trigger" id="trigger_aux_estado" onclick="toggleDropdown('auxEstadoSelect', event)" tabindex="0" role="button" aria-haspopup="listbox" style="cursor: default;">
+                    <span id="label_aux_estado" data-filter-label>{{ $estados[$estadoVal] ?? 'SELECCIONE' }}</span>
+                    <i class="material-icons">expand_more</i>
+                </div>
+                <div class="dropdown-content">
+                    @foreach($estados as $k => $label)
+                        <div class="dropdown-item" onclick="selectOption('auxEstadoSelect', '{{ $k }}', '{{ addslashes($label) }}', 'aux_estado')">{{ $label }}</div>
+                    @endforeach
+                </div>
+            @endif
         </div>
+        @if($estadoBloqueo)
+            <span style="margin-top:4px; font-size:11px; color:#94a3b8; display:block; line-height:1.3;">{{ $estadoBloqueo }}</span>
+        @endif
     </div>
 
     <div>

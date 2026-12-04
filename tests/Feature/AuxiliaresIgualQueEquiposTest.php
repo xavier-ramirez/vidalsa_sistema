@@ -92,6 +92,29 @@ class AuxiliaresIgualQueEquiposTest extends MySqlTestCase
             ->assertStatus(422)->assertJsonValidationErrors('ESTADO_OPERATIVO');
     }
 
+    public function test_el_formulario_bloquea_el_estado_en_los_mismos_casos_que_el_servidor(): void
+    {
+        $a = $this->auxiliar();
+        $ruta = route('equipos-auxiliares.edit', $a->ID_AUXILIAR);
+
+        $this->actingAs($this->usuario('user.edit'))->get($ruta)->assertOk()
+            ->assertSee('No tienes permiso para cambiar el estado del equipo.')
+            ->assertDontSee("toggleDropdown('auxEstadoSelect'", false);
+
+        $u = $this->usuario('user.edit,equipos.edit');
+        $this->actingAs($u)->get($ruta)->assertOk()
+            ->assertSee("toggleDropdown('auxEstadoSelect'", false);
+
+        Falla::create([
+            'CODIGO_REPORTE' => 'TEST-' . uniqid(), 'ID_USUARIO_REPORTA' => $u->ID_USUARIO,
+            'ACTIVO_TIPO' => 'equipo_auxiliar', 'ACTIVO_ID' => $a->ID_AUXILIAR,
+            'TIPO_REPORTE' => 'corto', 'ESTADO_REPORTE' => 'abierto', 'FECHA_EMISION' => now(),
+        ]);
+        $this->actingAs($u)->get($ruta)->assertOk()
+            ->assertSee('Tiene un reporte de falla abierto')
+            ->assertDontSee("toggleDropdown('auxEstadoSelect'", false);
+    }
+
     public function test_borrar_para_siempre_manda_sus_pdf_a_la_papelera_de_drive_y_la_foto_compartida_se_queda(): void
     {
         Bus::fake([DeleteGoogleDriveFile::class]);

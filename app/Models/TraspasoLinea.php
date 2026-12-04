@@ -117,4 +117,14 @@ class TraspasoLinea extends Model
     {
         return $this->CANTIDAD_RECIBIDA !== null;
     }
+
+    /**
+     * Líneas todavía sin confirmar. Contraparte en consulta de estaConfirmada().
+     * La usa la migración 2026_08_04_100000_recalcular_traspasos_parciales: sin este scope,
+     * un migrate sobre una base vacía se cae.
+     */
+    public function scopePendiente($query)
+    {
+        return $query->whereNull('CANTIDAD_RECIBIDA');
+    }
 }
