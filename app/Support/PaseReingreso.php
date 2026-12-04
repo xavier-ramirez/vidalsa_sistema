@@ -17,6 +17,12 @@ use Illuminate\Support\Facades\DB;
  * Un solo uso (cada canje entrega uno nuevo), vence a los DIAS días y deja de servir si la
  * clave cambia, el usuario se desactiva o tiene que cambiar la clave. Aquí solo se guarda
  * el hash.
+ *
+ * El pase SIGUIENTE lo propone el equipo (`$propuesto`, 32 bytes al azar del navegador) y lo
+ * guarda ANTES de pedirlo: si la señal se corta cuando el servidor ya gastó el anterior y la
+ * respuesta no llega, el equipo ya tiene el que quedó vivo (reingreso.js prueba los dos). Antes
+ * el pase nuevo solo viajaba en la respuesta: perderla dejaba al equipo sin pase y, al volver la
+ * red, la barra «Vuelve a entrar» en vez de subir solo lo pendiente.
  */
 final class PaseReingreso
 {
@@ -27,11 +33,52 @@ final class PaseReingreso
     /** Equipos con pase por usuario: al emitir uno más se borran los más viejos. */
     public const MAX_POR_USUARIO = 10;
 
-    /** Emite un pase nuevo. `$anterior` (el que el equipo tenía) se borra. */
-    public static function emitir(Usuario $usuario, ?string $anterior = null): string
+    /**
+     * Emite un pase nuevo. `$anterior` (el que el equipo tenía) se borra. `$propuesto`: el que
+     * el equipo ya guardó; si ya está emitido a este usuario (el reintento de una respuesta que
+     * no llegó) se devuelve tal cual.
+     */
+    public static function emitir(Usuario $usuario, ?string $anterior = null, ?string $propuesto = null): string
     {
-        $pase = bin2hex(random_bytes(32));
+        $pase = $propuesto !== null && self::formatoValido($propuesto) ? $propuesto : bin2hex(random_bytes(32));
+        $yaEsta = self::reintento($usuario, $anterior, $pase);
+        if ($yaEsta === true) return $pase;
+        if ($yaEsta === false) $pase = bin2hex(random_bytes(32));
 
+        try {
+            self::insertar($usuario, $anterior, $pase);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            // Dos pedidos con el mismo propuesto a la vez (el primero seguía en curso cuando se
+            // reintentó): el otro ya lo dejó puesto.
+            if (self::reintento($usuario, $anterior, $pase) !== true) throw $e;
+        }
+
+        return $pase;
+    }
+
+    /**
+     * ¿El propuesto ya está emitido? null: no está. true: es de este usuario y SIGUE SIRVIENDO
+     * (el reintento de una respuesta que no llegó; el anterior se borra). false: no se puede
+     * usar (de otro usuario, vencido o de antes de un cambio de clave): se borra si es suyo y
+     * se emite uno al azar.
+     */
+    private static function reintento(Usuario $usuario, ?string $anterior, string $pase): ?bool
+    {
+        $fila = DB::table(self::TABLA)->where('HASH', self::hash($pase))->first(['ID_PASE', 'ID_USUARIO', 'VENCE', 'CLAVE_V']);
+        if (!$fila) return null;
+        if ((int) $fila->ID_USUARIO !== (int) $usuario->ID_USUARIO) return false;
+        if (now()->gte($fila->VENCE) || !hash_equals((string) $fila->CLAVE_V, $usuario->claveVersion())) {
+            DB::table(self::TABLA)->where('ID_PASE', $fila->ID_PASE)->delete();
+            return false;
+        }
+        if ($anterior !== null && $anterior !== '' && $anterior !== $pase) {
+            DB::table(self::TABLA)->where('ID_USUARIO', $usuario->ID_USUARIO)->where('HASH', self::hash($anterior))->delete();
+        }
+        return true;
+    }
+
+    private static function insertar(Usuario $usuario, ?string $anterior, string $pase): void
+    {
         DB::transaction(static function () use ($usuario, $anterior, $pase) {
             $suyos = static fn () => DB::table(self::TABLA)->where('ID_USUARIO', $usuario->ID_USUARIO);
 
@@ -55,8 +102,6 @@ final class PaseReingreso
                 DB::table(self::TABLA)->whereIn('ID_PASE', $sobran)->delete();
             }
         });
-
-        return $pase;
     }
 
     /**
@@ -65,7 +110,7 @@ final class PaseReingreso
      */
     public static function canjear(string $pase): ?Usuario
     {
-        if (!preg_match('/^[a-f0-9]{64}$/', $pase)) {
+        if (!self::formatoValido($pase)) {
             return null;
         }
 
@@ -85,6 +130,11 @@ final class PaseReingreso
 
             return $sirve ? $usuario : null;
         });
+    }
+
+    public static function formatoValido(string $pase): bool
+    {
+        return (bool) preg_match('/^[a-f0-9]{64}$/', $pase);
     }
 
     private static function hash(string $pase): string

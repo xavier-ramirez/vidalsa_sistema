@@ -93,6 +93,88 @@ class ReingresoTest extends MySqlTestCase
         $this->assertSame(PaseReingreso::MAX_POR_USUARIO, DB::table(PaseReingreso::TABLA)->where('ID_USUARIO', $usuario->ID_USUARIO)->count());
     }
 
+    /**
+     * La señal se corta cuando el servidor ya gastó el pase y la respuesta no llega: el equipo
+     * guardó antes el que propuso, y ese es el que quedó vivo. Al volver la red entra con él,
+     * sin barra ni clave.
+     */
+    public function test_si_la_respuesta_del_canje_se_pierde_el_propuesto_abre_la_sesion(): void
+    {
+        $usuario = $this->superAdminGlobal();
+        $pase = $this->paseDe($usuario);
+        $propuesto = bin2hex(random_bytes(32));
+
+        // El canje llegó y el servidor lo hizo; la respuesta se perdió en el camino.
+        $this->postJson('/sesion/reanudar', ['pase' => $pase, 'nuevo' => $propuesto])->assertOk()->assertJson(['pase' => $propuesto]);
+        $this->salir();
+
+        $this->postJson('/sesion/reanudar', ['pase' => $pase])->assertStatus(422);   // el viejo ya no
+        $this->salir();
+        $this->postJson('/sesion/reanudar', ['pase' => $propuesto, 'nuevo' => bin2hex(random_bytes(32))])->assertOk();
+        $this->assertAuthenticatedAs($usuario);
+    }
+
+    /** Lo mismo al renovar el pase cada día: el reintento con el mismo propuesto no duplica nada. */
+    public function test_renovar_con_el_mismo_propuesto_es_un_reintento(): void
+    {
+        $usuario = $this->superAdminGlobal();
+        DB::table(PaseReingreso::TABLA)->where('ID_USUARIO', $usuario->ID_USUARIO)->delete();
+        $viejo = PaseReingreso::emitir($usuario);
+        $propuesto = bin2hex(random_bytes(32));
+
+        $this->actingAs($usuario);
+        $this->postJson('/sesion/pase', ['anterior' => $viejo, 'nuevo' => $propuesto])->assertOk()->assertJson(['pase' => $propuesto]);
+        // La respuesta no llegó: el equipo reintenta igual, con el viejo (ya gastado) y el mismo propuesto.
+        $this->postJson('/sesion/pase', ['anterior' => $viejo, 'nuevo' => $propuesto])->assertOk()->assertJson(['pase' => $propuesto]);
+        $this->assertSame(1, DB::table(PaseReingreso::TABLA)->where('ID_USUARIO', $usuario->ID_USUARIO)->count());
+        $this->salir();
+
+        $this->assertNull(PaseReingreso::canjear($viejo));
+        $this->assertSame($usuario->ID_USUARIO, PaseReingreso::canjear($propuesto)?->ID_USUARIO);
+    }
+
+    /** El reintento no devuelve un pase que ya no serviría (la clave cambió entre medias). */
+    public function test_el_reintento_no_devuelve_un_propuesto_de_antes_de_cambiar_la_clave(): void
+    {
+        $usuario = $this->superAdminGlobal();
+        $propuesto = bin2hex(random_bytes(32));
+        $this->assertSame($propuesto, PaseReingreso::emitir($usuario, null, $propuesto));
+        DB::table('usuarios')->where('ID_USUARIO', $usuario->ID_USUARIO)->update(['PASSWORD_HASH' => bcrypt('otra-clave')]);
+        $usuario = $usuario->fresh();
+
+        $otro = PaseReingreso::emitir($usuario, null, $propuesto);
+        $this->assertNotSame($propuesto, $otro, 'uno nuevo, con la clave de ahora');
+        $this->assertNull(PaseReingreso::canjear($propuesto));
+        $this->assertSame($usuario->ID_USUARIO, PaseReingreso::canjear($otro)?->ID_USUARIO);
+    }
+
+    /** Un IP bloqueado no gasta ni invalida el pase: 403 (reingreso.js no lo borra) y sirve después. */
+    public function test_con_el_ip_bloqueado_el_pase_no_se_toca(): void
+    {
+        $usuario = $this->superAdminGlobal();
+        $pase = $this->paseDe($usuario);
+        $bloqueo = \App\Models\BloqueoIp::create(['TIPO' => \App\Models\BloqueoIp::TIPO_IP, 'DIRECCION_IP' => '127.0.0.1', 'BLOQUEO_PERMANENTE' => true]);
+
+        $this->postJson('/sesion/reanudar', ['pase' => $pase])->assertStatus(403)->assertJson(['motivo' => 'bloqueado']);
+        $this->assertGuest();
+
+        $bloqueo->delete();
+        $this->postJson('/sesion/reanudar', ['pase' => $pase])->assertOk();
+        $this->assertAuthenticatedAs($usuario);
+    }
+
+    public function test_un_propuesto_mal_formado_se_rechaza_y_uno_de_otro_usuario_no_se_adopta(): void
+    {
+        $usuario = $this->superAdminGlobal();
+        $this->actingAs($usuario)->postJson('/sesion/pase', ['nuevo' => 'corto'])->assertStatus(422);
+        $this->assertNotSame(str_repeat('z', 64), PaseReingreso::emitir($usuario, null, str_repeat('z', 64)), 'sin formato: uno al azar');
+
+        $otro = \App\Models\Usuario::where('ID_USUARIO', '!=', $usuario->ID_USUARIO)->firstOrFail();
+        $suyo = PaseReingreso::emitir($otro);
+        $this->assertNotSame($suyo, PaseReingreso::emitir($usuario, null, $suyo), 'el pase de otro no pasa a ser de este');
+        $this->assertSame($otro->ID_USUARIO, PaseReingreso::canjear($suyo)?->ID_USUARIO, 'y el del otro sigue siendo suyo');
+    }
+
     public function test_el_login_con_clave_abre_la_sesion_igual_que_el_pase(): void
     {
         $usuario = $this->superAdminGlobal();

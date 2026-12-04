@@ -101,11 +101,20 @@ window.irAlInicioDeSesion = async function (response) {
  * suben al volver a entrar. Lo usan irAlInicioDeSesion y window.salirDelSistema.
  */
 window.avisoConPendientes = function (aviso) {
-    var hay = window.Bandeja && window.Bandeja.pendientes().some(function (it) { return it.estado === 'pendiente'; });
-    return hay ? aviso + '_pendientes' : aviso;
+    return hayPendientes() ? aviso + '_pendientes' : aviso;
 };
 
-/** La barra "volvió la conexión: vuelve a entrar" (con la huella o la clave), una sola aunque fallen varias peticiones. */
+/** ¿Queda en la bandeja algo sin subir? */
+function hayPendientes() {
+    return !!(window.Bandeja && window.Bandeja.pendientes().some(function (it) { return it.estado === 'pendiente'; }));
+}
+
+/**
+ * La barra "volvió la conexión: vuelve a entrar" (con la huella o la clave), una sola aunque fallen
+ * varias peticiones. Sale SOLO cuando el pase de reingreso no sirvió (venció, cambió la clave,
+ * otra persona entró en este equipo): con el pase al día todo sube solo, sin barra. Dice "subir
+ * tus cambios" solo si la bandeja tiene algo pendiente; si no, que es para seguir trabajando.
+ */
 function avisoEntrar(destino) {
     var barra = document.getElementById('avisoEntrarConClave');
     if (!barra) {
@@ -116,7 +125,7 @@ function avisoEntrar(destino) {
             + 'justify-content:center;flex-wrap:wrap;padding:12px max(16px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));'
             + 'background:#0b3d91;color:#fff;font:600 14px/1.35 Inter,system-ui,sans-serif;box-shadow:0 -4px 16px rgba(0,0,0,.25)';
         var texto = document.createElement('span');
-        texto.textContent = 'Volvió la conexión. Vuelve a entrar para subir tus cambios.';
+        texto.className = 'aviso-entrar-texto';
         var boton = document.createElement('button');
         boton.type = 'button';
         boton.textContent = 'Entrar';
@@ -124,8 +133,18 @@ function avisoEntrar(destino) {
         barra.appendChild(texto);
         barra.appendChild(boton);
         (document.body || document.documentElement).appendChild(barra);
+        // Lo que se guarde en la bandeja con la barra ya puesta cambia su texto (bandeja.js avisa).
+        window.addEventListener('bandeja', textoAvisoEntrar);
     }
+    textoAvisoEntrar();
     barra.querySelector('button').onclick = function () { window.location.href = destino; };
+}
+
+function textoAvisoEntrar() {
+    var texto = document.querySelector('#avisoEntrarConClave .aviso-entrar-texto');
+    if (texto) texto.textContent = hayPendientes()
+        ? 'Volvió la conexión. Vuelve a entrar para subir tus cambios (siguen guardados en este equipo).'
+        : 'Volvió la conexión. Vuelve a entrar para seguir trabajando con el servidor.';
 }
 window.fetch = async function (...args) {
     try {
