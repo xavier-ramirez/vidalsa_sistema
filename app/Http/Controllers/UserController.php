@@ -211,20 +211,24 @@ class UserController extends Controller
             //
             // Se va sola de cada usuario la primera vez que se le guarde: al guardar se
             // reemplaza PERMISOS entero con las casillas marcadas, y esta ya no se pinta.
+            //
+            // Orden = el de la lista de Usuarios (grupo Equipos): registrar, editar, asignar,
+            // eliminar. user.edit edita la ficha de equipos y auxiliares (el prefijo user. es
+            // histórico; el formulario lo agrupa en Equipos).
+            'equipos.create'      => 'Registrar Equipos',
             'user.edit'           => 'Actualizar Información',
+            'equipos.edit'        => 'Actualizar Equipos',
+            'equipos.assign'      => 'Asignar Equipos',
             // user.delete es EXCLUSIVA (PERMISOS_EXPLICITOS): ni super.admin
             // la hereda. Borra equipos via soft-delete (bulkDelete) y abre
             // las papeleras en /admin/historial-documentos.
             'user.delete'         => 'Eliminar Equipos',
-            'equipos.create'      => 'Registrar Equipos',
-            'equipos.edit'        => 'Actualizar Equipos',
-            'equipos.assign'      => 'Asignar Equipos',
             // Fotos, una clave por módulo (24-11-2026). EXCLUSIVAS (PERMISOS_EXPLICITOS): ni
             // super.admin las hereda; se dan a dedo.
             //   catalogo.foto → subir/cambiar/eliminar la foto de las fichas del Catálogo (vehículos y
             //                   auxiliares), la de la ficha desde «Vincular a una ficha» y la
             //                   foto que llegue en el alta/edición de un equipo.
-            //   almacen.foto  → subir, cambiar y eliminar la foto de los productos del Inventario.
+            //   almacen.foto  → subir, cambiar y eliminar la foto del producto del Inventario.
             'catalogo.foto'       => 'Subir, cambiar y eliminar fotos del catálogo',
             // La visibilidad de almacenes depende solo de usuarios.NIVEL_ACCESO_ALMACEN
             // (1=GLOBAL ve todo, 2=LOCAL solo sus frentes), no de permisos. Es un nivel
@@ -246,7 +250,7 @@ class UserController extends Controller
             //
             // Solo el literal en PERMISOS otorga acceso. No hay alias ni atajos.
             'almacen.productos'  => 'Registrar y editar productos del catálogo',
-            'almacen.foto'       => 'Subir, cambiar y eliminar la foto de los productos',
+            'almacen.foto'       => 'Subir, cambiar y eliminar la foto del producto',
             'almacen.movimiento' => 'Registrar entradas, salidas, ajustes, traspasos y confirmar recepciones',
             'almacen.nota.eliminar' => 'Eliminar notas y productos',
             'almacen.nota.corregir' => 'Corregir cantidades de una Nota de Entrega',

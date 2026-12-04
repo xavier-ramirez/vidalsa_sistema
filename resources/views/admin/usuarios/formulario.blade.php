@@ -286,17 +286,19 @@
                             // presentacion: availablePermissions() sigue siendo la fuente plana
                             // (validacion intacta) y cada checkbox conserva su name/value = la clave.
                             $gruposDef = [
-                                'user'    => 'Usuarios',
                                 'equipos' => 'Equipos',
-                                'catalogo' => 'Catálogo',
                                 'almacen' => 'Almacén / Inventario',
                                 'alertas' => 'Alertas de Documentos',
                                 'sistema' => 'Sistema',
                             ];
+                            // Claves cuyo prefijo NO dice su módulo: user.edit (editar la ficha) y
+                            // user.delete (papelera) son de Equipos y Auxiliares, y la foto del
+                            // catálogo es la de las fichas de equipos.
+                            $grupoPorClave = ['user.edit' => 'equipos', 'user.delete' => 'equipos', 'catalogo.foto' => 'equipos'];
                             $permisosAgrupados = array_fill_keys(array_keys($gruposDef), []);
                             foreach ($available_permissions as $permKey => $permLabel) {
-                                $prefijo = explode('.', $permKey)[0]; // user / equipos / almacen / alertas / super…
-                                $grupo = array_key_exists($prefijo, $gruposDef) ? $prefijo : 'sistema';
+                                $prefijo = explode('.', $permKey)[0]; // equipos / almacen / alertas / super…
+                                $grupo = $grupoPorClave[$permKey] ?? (array_key_exists($prefijo, $gruposDef) ? $prefijo : 'sistema');
                                 $permisosAgrupados[$grupo][$permKey] = $permLabel;
                             }
                             $permIdx = 0;
