@@ -76,6 +76,14 @@ class DriveFalso extends GoogleDriveService
         return $drive;
     }
 
+    /** Instala un DriveFalso ya creado (una subclase que anota algo de más, por ejemplo). */
+    public static function usar(self $drive): self
+    {
+        self::ponerSingleton($drive);
+
+        return $drive;
+    }
+
     /** Llamarlo en tearDown: el singleton es estático y contaminaría el resto de tests. */
     public static function quitar(): void
     {

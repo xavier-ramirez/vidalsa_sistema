@@ -35,6 +35,18 @@ abstract class TestCase extends BaseTestCase
         return $app;
     }
 
+    /**
+     * Varios controladores ponen set_time_limit(120/150/...) para una exportación pesada. En el
+     * servidor vale para esa petición; aquí todos los casos comparten un proceso y el límite
+     * seguía corriendo (en Windows cuenta tiempo real): 120 s después cortaba la batería en
+     * cualquier caso que estuviera a mitad.
+     */
+    protected function tearDown(): void
+    {
+        parent::tearDown();
+        set_time_limit(0);
+    }
+
     protected function prohibirBaseReal(): void
     {
         $conexion = config('database.default');

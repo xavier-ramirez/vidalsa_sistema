@@ -237,6 +237,156 @@ class DocsEquipoEnDriveTest extends MySqlTestCase
         Bus::assertNotDispatched(DeleteGoogleDriveFile::class);
     }
 
+    /**
+     * Foto y PDF se suben ANTES de abrir la transacción (subir tarda segundos y, dentro, dejaba
+     * la fila del equipo bloqueada); si el guardado falla después, lo recién subido se retira.
+     */
+    public function test_editar_equipo_sube_antes_de_guardar_y_si_falla_retira_lo_subido(): void
+    {
+        $equipo = $this->equipoConRotc();
+        $this->drive = new class extends DriveFalso {
+            public array $niveles = [];
+            public function uploadFile($folderId, $file, $name = null, $mimeType = null)
+            {
+                $this->niveles[] = \Illuminate\Support\Facades\DB::transactionLevel();
+                return parent::uploadFile($folderId, $file, $name, $mimeType);
+            }
+        };
+        DriveFalso::usar($this->drive);
+        // El caso corre dentro de una transacción (MySqlTestCase): ese es el nivel "afuera".
+        $afuera = \Illuminate\Support\Facades\DB::transactionLevel();
+
+        Equipo::updating(function () { throw new \RuntimeException('falla al guardar (simulada)'); });
+        $r = $this->actingAs($this->usuario())->put(route('equipos.update', $equipo->ID_EQUIPO), [
+            'TIPO_EQUIPO' => 'CAMIONETA', 'CATEGORIA_FLOTA' => 'FLOTA LIVIANA',
+            'MARCA' => $equipo->MARCA, 'MODELO' => $equipo->MODELO, 'ANIO' => $equipo->ANIO,
+            'SERIAL_CHASIS' => $equipo->SERIAL_CHASIS, 'ESTADO_OPERATIVO' => 'OPERATIVO',
+            'documentacion' => ['PLACA' => '', 'FECHA_ROTC' => now()->addYear()->toDateString()],
+            'doc_rotc' => $this->pdf(),
+            'foto_equipo' => UploadedFile::fake()->image('foto.jpg', 40, 40),
+        ], ['Accept' => 'application/json']);
+        Equipo::flushEventListeners();
+
+        $this->assertSame(500, $r->status());
+        $this->assertSame([$afuera], array_unique($this->drive->niveles), 'la foto se sube fuera de la transacción del guardado');
+        $subidos = $this->retirados();
+        $this->assertCount(2, $subidos, 'la foto y el PDF recién subidos se retiran: ' . json_encode($subidos));
+        $this->assertNotContains('rotc-viejo', $subidos, 'el documento viejo sigue vivo');
+        $this->assertSame('/storage/google/rotc-viejo?v=1', Documentacion::where('ID_EQUIPO', $equipo->ID_EQUIPO)->value('LINK_ROTC'));
+    }
+
+    /** Editar equipo con solo una foto nueva. */
+    private function editarConFoto(Equipo $equipo)
+    {
+        return $this->actingAs($this->usuario())->put(route('equipos.update', $equipo->ID_EQUIPO), [
+            'TIPO_EQUIPO' => 'CAMIONETA', 'CATEGORIA_FLOTA' => 'FLOTA LIVIANA',
+            'MARCA' => $equipo->MARCA, 'MODELO' => $equipo->MODELO, 'ANIO' => $equipo->ANIO,
+            'SERIAL_CHASIS' => $equipo->SERIAL_CHASIS, 'ESTADO_OPERATIVO' => 'OPERATIVO',
+            'foto_equipo' => UploadedFile::fake()->image('foto.jpg', 40, 40),
+        ], ['Accept' => 'application/json']);
+    }
+
+    private function retirados(): array
+    {
+        return Bus::dispatchedAfterResponse(DeleteGoogleDriveFile::class)->map(fn ($j) => (fn () => $this->fileId)->call($j))->values()->all();
+    }
+
+    /** Lo que hace el servidor después de responder: corre los jobs y devuelve la papelera de Drive. */
+    private function papeleraTrasResponder(): array
+    {
+        config(['services.drive.es_servidor' => true]);
+        Bus::dispatchedAfterResponse(DeleteGoogleDriveFile::class)->each(fn ($j) => $j->handle());
+
+        return $this->drive->papelera();
+    }
+
+    public function test_la_foto_vieja_de_la_unidad_se_retira_si_nadie_mas_la_usa(): void
+    {
+        $equipo = $this->equipoConRotc();
+        $equipo->update(['FOTO_EQUIPO' => '/storage/google/foto-vieja-' . $equipo->ID_EQUIPO . '?v=1']);
+
+        $this->editarConFoto($equipo)->assertOk();
+
+        $nueva = $equipo->fresh()->FOTO_EQUIPO;
+        $this->assertStringStartsWith('/storage/google/falso-', $nueva);
+        $this->assertSame(['foto-vieja-' . $equipo->ID_EQUIPO], $this->papeleraTrasResponder());
+    }
+
+    public function test_la_foto_vieja_que_otra_ficha_usa_se_queda(): void
+    {
+        $equipo = $this->equipoConRotc();
+        $otro = $this->equipoConRotc();
+        $foto = 'foto-compartida-' . $equipo->ID_EQUIPO;
+        $equipo->update(['FOTO_EQUIPO' => "/storage/google/$foto?v=1"]);
+        $otro->update(['FOTO_EQUIPO' => "/storage/google/$foto?v=7"]);
+
+        $this->editarConFoto($equipo)->assertOk();
+
+        $this->assertSame([], $this->papeleraTrasResponder(), 'otra unidad la muestra: no va a la papelera');
+        $this->assertSame("/storage/google/$foto?v=7", $otro->fresh()->FOTO_EQUIPO);
+    }
+
+    /** La foto del catálogo que también es la de una unidad se queda aunque el catálogo la cambie. */
+    public function test_la_foto_vieja_del_catalogo_que_una_unidad_muestra_se_queda(): void
+    {
+        $espec = \App\Models\CaracteristicaModelo::query()->whereNull('FOTO_REFERENCIAL')->first()
+            ?? \App\Models\CaracteristicaModelo::query()->first();
+        $this->assertNotNull($espec, 'hace falta un modelo en el catálogo');
+        $foto = 'foto-modelo-' . $espec->ID_ESPEC;
+        $espec->update(['FOTO_REFERENCIAL' => "/storage/google/$foto"]);
+        $equipo = $this->equipoConRotc();
+        $equipo->update(['FOTO_EQUIPO' => "/storage/google/$foto?v=3", 'COLOR' => null]);
+
+        $this->actingAs($this->usuario())->put(route('equipos.update', $equipo->ID_EQUIPO), [
+            'TIPO_EQUIPO' => 'CAMIONETA', 'CATEGORIA_FLOTA' => 'FLOTA LIVIANA',
+            'MARCA' => $equipo->MARCA, 'MODELO' => $equipo->MODELO, 'ANIO' => $equipo->ANIO,
+            'SERIAL_CHASIS' => $equipo->SERIAL_CHASIS, 'ESTADO_OPERATIVO' => 'OPERATIVO',
+            'ID_ESPEC' => $espec->ID_ESPEC,
+            'foto_referencial' => UploadedFile::fake()->image('modelo.jpg', 40, 40),
+        ], ['Accept' => 'application/json'])->assertOk();
+
+        $this->assertStringStartsWith('/storage/google/falso-', $espec->fresh()->FOTO_REFERENCIAL);
+        $this->assertSame([], $this->papeleraTrasResponder(), 'la unidad la sigue mostrando');
+    }
+
+    /** Quitar la foto de un modelo en el Catálogo no tira el archivo si una unidad lo muestra. */
+    public function test_quitar_la_foto_del_catalogo_respeta_la_de_una_unidad(): void
+    {
+        config(['services.drive.es_servidor' => true]);
+        $this->withoutDefer();
+        $espec = \App\Models\CaracteristicaModelo::query()->first();
+        $this->assertNotNull($espec, 'hace falta un modelo en el catálogo');
+        $equipo = $this->equipoConRotc();
+
+        $foto = 'foto-compartida-cat-' . $espec->ID_ESPEC;
+        $espec->update(['FOTO_REFERENCIAL' => "/storage/google/$foto"]);
+        $equipo->update(['FOTO_EQUIPO' => "/storage/google/$foto?v=2"]);
+        $this->actingAs($this->usuario())->deleteJson(route('catalogo.deleteFoto', $espec->ID_ESPEC))->assertOk();
+        $this->assertNull($espec->fresh()->FOTO_REFERENCIAL);
+        $this->assertSame([], $this->drive->papelera(), 'la unidad la sigue mostrando');
+
+        // Control: la que nadie más usa sí va a la papelera.
+        $sola = 'foto-sola-cat-' . $espec->ID_ESPEC;
+        $espec->update(['FOTO_REFERENCIAL' => "/storage/google/$sola"]);
+        $this->actingAs($this->usuario())->deleteJson(route('catalogo.deleteFoto', $espec->ID_ESPEC))->assertOk();
+        $this->assertSame([$sola], $this->drive->papelera());
+    }
+
+    /** Un fallo DESPUÉS del commit (un observador afterCommit) no retira la foto que ya quedó en la ficha. */
+    public function test_un_fallo_despues_de_guardar_no_retira_la_foto_nueva(): void
+    {
+        $equipo = $this->equipoConRotc();
+        Equipo::saved(function () { \Illuminate\Support\Facades\DB::afterCommit(fn () => throw new \RuntimeException('falla tras el commit (simulada)')); });
+
+        $r = $this->editarConFoto($equipo);
+        Equipo::flushEventListeners();
+
+        $this->assertSame(500, $r->status());
+        $nueva = $equipo->fresh()->FOTO_EQUIPO;
+        $this->assertStringStartsWith('/storage/google/falso-', $nueva, 'la ficha quedó guardada con la foto nueva');
+        $this->assertNotContains(\App\Models\DocumentoAnexo::driveIdDeLink($nueva), $this->retirados(), 'y esa foto no se retira');
+    }
+
     public function test_el_panel_responde_aunque_el_equipo_no_tenga_ningun_documento(): void
     {
         // Un equipo al que nunca se le cargó nada no tiene fila en `documentacion`. El panel

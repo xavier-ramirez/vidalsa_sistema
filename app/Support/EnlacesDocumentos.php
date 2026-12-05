@@ -98,6 +98,18 @@ class EnlacesDocumentos
     }
 
     /**
+     * ¿Alguna ficha o el catalogo muestra esta foto? La de una unidad, la de un auxiliar
+     * (tambien en la papelera del sistema) o la de un modelo o color del catalogo: el mismo
+     * archivo puede ser la de varias. Aparte de sigueEnUso, que cuenta documentos.
+     */
+    public static function esFotoEnUso(string $id): bool
+    {
+        return DB::table('equipos')->whereRaw(self::idEn('FOTO_EQUIPO') . ' = ?', [$id])->exists()
+            || DB::table('equipos_auxiliares')->whereRaw(self::idEn('FOTO') . ' = ?', [$id])->exists()
+            || \App\Models\CaracteristicaModelo::fotoSigueEnUso($id);
+    }
+
+    /**
      * ¿Es el PDF de una propuesta de la carga masiva que todavía espera a una persona (por
      * enlazar, sin ficha, otro documento)? Su fila lo nombra solo por DRIVE_ID: si se retira,
      * enlazarlo después pondría en una ficha un archivo de la papelera. Aparte de sigueEnUso

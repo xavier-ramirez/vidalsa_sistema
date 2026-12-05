@@ -229,11 +229,10 @@ class GoogleDriveController extends Controller
         return str_starts_with((string) $mime, 'image/') ? 'Sec-Fetch-Dest' : null;
     }
 
-    /** ¿El archivo es la foto de un equipo o de una ficha del catalogo (modelo o color)? */
+    /** ¿El archivo es la foto de un equipo, de un auxiliar o de una ficha del catalogo (modelo o color)? */
     private static function esFotoProtegida(string $fileId): bool
     {
-        return \DB::table('equipos')->where('FOTO_EQUIPO', 'like', '%/storage/google/' . $fileId . '%')->exists()
-            || \App\Models\CaracteristicaModelo::fotoSigueEnUso($fileId);
+        return \App\Support\EnlacesDocumentos::esFotoEnUso($fileId);
     }
 
     private static function noDisponible()

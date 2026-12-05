@@ -48,7 +48,9 @@ class CaracteristicaModelo extends Model
             return $anterior;
         }
 
-        $fila = $this->colores()->firstOrNew(['COLOR' => $color]);
+        // Bloqueada: dentro de una transaccion, una lectura normal ve la foto de cuando empezo
+        // (y otra edicion pudo cambiarla) y la nueva de esa otra quedaba suelta en Drive.
+        $fila = $this->colores()->lockForUpdate()->firstOrNew(['COLOR' => $color]);
         $anterior = $fila->FOTO;
         $fila->FOTO = $ruta;
         $fila->save();

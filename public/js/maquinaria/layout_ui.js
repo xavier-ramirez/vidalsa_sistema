@@ -224,6 +224,25 @@ window.cancelModal = function () {
     if (cb) cb();
 }
 
+// Escape = «Cancelar» del modal de confirmación/aviso. En captura y cortando la propagación:
+// está ENCIMA de todo, y el modal de abajo (detalles, Fallas…) no se cierra con el mismo golpe.
+if (!window.__escModalEstandar) {
+    window.__escModalEstandar = true;
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') return;
+        const modalEl = document.getElementById('standardModal');
+        if (!modalEl || !modalEl.classList.contains('active')) return;
+        // Immediate: los demás Escape también escuchan en document; los que corren antes que
+        // este ven la confirmación abierta y no hacen nada, los de después ni se enteran.
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        // Un aviso sin «Cancelar» (hideCancel) se cierra igual que con su único botón.
+        const cancelBtn = document.getElementById('modalCancelBtn');
+        if (cancelBtn && cancelBtn.style.display === 'none') document.getElementById('modalConfirmBtn').click();
+        else window.cancelModal();
+    }, true);
+}
+
 
 // --- Custom UI Components (SPA Friendly) ---
 // Moved to js/maquinaria/uicomponents.js to ensure availability before other scripts

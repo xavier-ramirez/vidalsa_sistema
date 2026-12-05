@@ -49,6 +49,10 @@ class DeleteGoogleDriveFile implements ShouldQueue
             \Illuminate\Support\Facades\Log::info("Background Job: NO se retira el archivo de Drive {$this->fileId}: otra fila lo sigue usando.");
             return;
         }
+        if (\App\Support\EnlacesDocumentos::esFotoEnUso($this->fileId)) {
+            \Illuminate\Support\Facades\Log::info("Background Job: NO se retira el archivo de Drive {$this->fileId}: es la foto de una ficha o del catalogo.");
+            return;
+        }
         if (\App\Support\EnlacesDocumentos::esPropuestaPendiente($this->fileId)) {
             \Illuminate\Support\Facades\Log::info("Background Job: NO se retira el archivo de Drive {$this->fileId}: espera en Revisión de documentos.");
             return;

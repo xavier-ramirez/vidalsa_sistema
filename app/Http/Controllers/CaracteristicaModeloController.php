@@ -1093,7 +1093,7 @@ class CaracteristicaModeloController extends Controller
         // Borrar la anterior solo tras subir + persistir la nueva, y solo si ninguna otra foto
         // del catálogo la usa (la del modelo y la de un color pueden ser el mismo archivo).
         $idAnterior = CaracteristicaModelo::idDrive($anterior);
-        if ($idAnterior && $idAnterior !== $driveFile->id && !CaracteristicaModelo::fotoSigueEnUso($idAnterior)) {
+        if ($idAnterior && $idAnterior !== $driveFile->id && !\App\Support\EnlacesDocumentos::esFotoEnUso($idAnterior)) {
             try {
                 $driveService->enviarAPapelera($idAnterior);
                 \App\Services\GoogleDriveService::olvidarCopiaLocal($idAnterior);
@@ -1217,8 +1217,8 @@ class CaracteristicaModeloController extends Controller
             );
 
             // Drive + caché: diferido para que la respuesta sea inmediata. No si otra foto
-            // del catálogo es el mismo archivo.
-            if ($fileId && !CaracteristicaModelo::fotoSigueEnUso($fileId)) {
+            // del catálogo, una unidad o un auxiliar muestra el mismo archivo.
+            if ($fileId && !\App\Support\EnlacesDocumentos::esFotoEnUso($fileId)) {
                 defer(function () use ($fileId) {
                     try {
                         GoogleDriveService::getInstance()->enviarAPapelera($fileId);
@@ -1269,7 +1269,7 @@ class CaracteristicaModeloController extends Controller
             // 2) Solo si la transacción BD fue exitosa: borrar Drive (operación irreversible),
             //    y solo los archivos que ninguna otra ficha use.
             foreach ($fileIds as $fileId) {
-                if (CaracteristicaModelo::fotoSigueEnUso($fileId)) {
+                if (\App\Support\EnlacesDocumentos::esFotoEnUso($fileId)) {
                     continue;
                 }
                 try {

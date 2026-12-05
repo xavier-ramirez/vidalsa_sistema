@@ -1416,156 +1416,216 @@ class EquipoController extends Controller
         });
         $validator->validate();
 
-        DB::transaction(function () use ($request, $equipo) {
-            $tipoName = strtoupper($request->input('TIPO_EQUIPO'));
-            $tipo = TipoEquipo::firstOrCreate(['nombre' => $tipoName]);
-            $data = $request->except(['specs', 'responsable', 'documentacion', 'TIPO_EQUIPO', 'doc_propiedad', 'poliza_seguro', 'doc_rotc', 'doc_racda', 'foto_equipo', 'foto_referencial',
-                // Fuera del formulario, cada uno con su flujo y su permiso: ubicación y
-                // confirmación (equipos.assign), foto (se sube como archivo, abajo), quién lo
-                // creó o borró. Antes un PUT a mano podía escribirlos.
-                'CONFIRMADO_EN_SITIO', 'DETALLE_UBICACION_ACTUAL', 'FOTO_EQUIPO', 'CREADO_POR', 'deleted_by']);
-            // La etiqueta solo la cambia quien tiene equipos.edit (el formulario se la muestra
-            // de solo lectura y sin name a los demás; esto lo cumple también en el servidor).
-            if (!$request->user()->can('equipos.edit')) {
-                unset($data['NUMERO_ETIQUETA']);
-            }
-            $data['id_tipo_equipo'] = $tipo->id;
-            // NO se asigna $data['TIPO_EQUIPO']: esa columna se eliminó de `equipos` (la
-            // reemplazó id_tipo_equipo, migración 2026_01_12_044330) y no está en $fillable,
-            // así que Eloquent la descartaba en silencio. El tipo vive en la relación tipo().
-            $data['CODIGO_PATIO'] = (trim($data['CODIGO_PATIO'] ?? '') === '') ? null : strtoupper($data['CODIGO_PATIO']);
-            $data['MARCA'] = strtoupper(trim($data['MARCA'] ?? ''));
-            $data['MODELO'] = strtoupper(trim($data['MODELO'] ?? ''));
-            $data['CAPACIDAD'] = (trim($data['CAPACIDAD'] ?? '') === '') ? null : strtoupper(trim($data['CAPACIDAD']));
-            $data['SERIAL_CHASIS'] = strtoupper(trim($data['SERIAL_CHASIS'] ?? ''));
-            $data['SERIAL_DE_MOTOR'] = (trim($data['SERIAL_DE_MOTOR'] ?? '') === '') ? null : strtoupper(trim($data['SERIAL_DE_MOTOR']));
-            // El frente NO se cambia por edición de datos: reasignar es trabajo de
-            // MOVILIZACIÓN (que deja CONFIRMADO_EN_SITIO=0). El selector va bloqueado en
-            // edición; lo descartamos aquí para conservar SIEMPRE el frente y su confirmación.
-            unset($data['ID_FRENTE_ACTUAL']);
-            $equipo->update($data);
-
-            // Drive PEREZOSO: getInstance() conecta con Google para refrescar el token y, si la
-            // red esta lenta, lanza (cURL 28: SSL timeout) y hace rollback de TODA la edicion.
-            // Al instanciarlo aqui de entrada, guardar cambios de texto —sin tocar una sola foto
-            // ni PDF— tambien fallaba por internet. Ahora solo conecta cuando hay archivo.
-            $driveService = null;
-            $drive = function () use (&$driveService) {
-                if ($driveService === null) {
-                    try {
-                        $driveService = \App\Services\GoogleDriveService::getInstance();
-                    } catch (\Throwable $e) {
-                        Log::error('Edicion de equipo: sin conexion con Google Drive: ' . $e->getMessage());
-                        abort(503, 'No hay conexión con Google Drive: los archivos no se pudieron subir y los cambios NO se guardaron. Reintente en un momento.');
-                    }
-                }
-                return $driveService;
-            };
-
-            if ($request->filled('ID_ESPEC')) {
-                $equipo->ID_ESPEC = $request->input('ID_ESPEC');
-                $equipo->save();
-                if ($request->hasFile('foto_referencial')) {
-                    $espec = CaracteristicaModelo::find($equipo->ID_ESPEC);
-                    if ($espec) {
-                        $catalogFolderId = config('filesystems.disks.google.catalog_folder'); // Specific folder for model photos
-                        $file = $request->file('foto_referencial');
-                        $filename = 'catalog_ref_' . time() . '.' . $file->getClientOriginalExtension();
-                        $driveFile = $drive()->uploadFile($catalogFolderId, $file, $filename, $file->getMimeType());
-                        if ($driveFile && isset($driveFile->id)) {
-                            // Del color de la unidad si lo tiene; si no, la del modelo.
-                            $espec->guardarFoto('/storage/google/' . $driveFile->id, $equipo->COLOR);
-                        }
-                    }
+        // Drive PEREZOSO: getInstance() conecta con Google para refrescar el token y, si la
+        // red esta lenta, lanza (cURL 28: SSL timeout). Al instanciarlo de entrada, guardar
+        // cambios de texto —sin tocar una sola foto ni PDF— tambien fallaba por internet.
+        // Ahora solo conecta cuando hay archivo.
+        $driveService = null;
+        $drive = function () use (&$driveService) {
+            if ($driveService === null) {
+                try {
+                    $driveService = \App\Services\GoogleDriveService::getInstance();
+                } catch (\Throwable $e) {
+                    Log::error('Edicion de equipo: sin conexion con Google Drive: ' . $e->getMessage());
+                    abort(503, 'No hay conexión con Google Drive: los archivos no se pudieron subir y los cambios NO se guardaron. Reintente en un momento.');
                 }
             }
+            return $driveService;
+        };
 
+        // Los archivos se suben ANTES de la transaccion: subir a Drive tarda segundos y, hecho
+        // dentro, dejaba la fila del equipo bloqueada todo ese rato (otra persona que lo
+        // movilizaba o editaba se quedaba esperando). Si despues el guardado falla, lo recien
+        // subido se retira (abajo): no quedan archivos sueltos en Drive.
+        $subidos = [];   // ids nuevos en Drive
+        $retirarSubidos = function () use (&$subidos) {
+            array_map([\App\Services\GoogleDriveService::class, 'borrarTrasResponder'], array_filter($subidos));
+            $subidos = [];
+        };
+        $fotoReferencial = null;
+        $especFoto = $request->filled('ID_ESPEC') && $request->hasFile('foto_referencial')
+            ? CaracteristicaModelo::find($request->input('ID_ESPEC')) : null;
+        $fotoEquipo = null;
+        $pdfs = [];      // columna de documentacion => enlace nuevo
+        try {
+            if ($especFoto) {
+                $file = $request->file('foto_referencial');
+                $driveFile = $drive()->uploadFile(config('filesystems.disks.google.catalog_folder'), $file,
+                    'catalog_ref_' . time() . '.' . $file->getClientOriginalExtension(), $file->getMimeType());
+                if (!$driveFile || !isset($driveFile->id)) throw new \RuntimeException('Drive no devolvió el id de la foto del catálogo');
+                $subidos[] = $driveFile->id;
+                $fotoReferencial = '/storage/google/' . $driveFile->id;
+            }
             if ($request->hasFile('foto_equipo')) {
                 $file = $request->file('foto_equipo');
-                $photoFolderId = config('filesystems.disks.google.equipment_folder'); // Specific folder for equipment photos
-                $driveFile = $drive()->uploadFile($photoFolderId, $file, 'foto_unidad_' . time() . '.' . $file->getClientOriginalExtension(), $file->getMimeType());
-                if ($driveFile && isset($driveFile->id)) {
-                    $timestamp = time();
-                    $equipo->update(['FOTO_EQUIPO' => '/storage/google/' . $driveFile->id . '?v=' . $timestamp]);
+                $driveFile = $drive()->uploadFile(config('filesystems.disks.google.equipment_folder'), $file,
+                    'foto_unidad_' . time() . '.' . $file->getClientOriginalExtension(), $file->getMimeType());
+                if (!$driveFile || !isset($driveFile->id)) throw new \RuntimeException('Drive no devolvió el id de la foto de la unidad');
+                $subidos[] = $driveFile->id;
+                $fotoEquipo = '/storage/google/' . $driveFile->id . '?v=' . time();
+            }
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $retirarSubidos();
+            throw $e;
+        } catch (\Throwable $e) {
+            $retirarSubidos();
+            Log::error('Edicion de equipo: fallo subiendo una foto a Google Drive: ' . $e->getMessage());
+            abort(503, 'No se pudo subir la foto a Google Drive, así que los cambios NO se guardaron. Reintente en un momento.');
+        }
+
+        if ($request->has('documentacion')) {
+            foreach (['doc_propiedad' => 'LINK_DOC_PROPIEDAD', 'poliza_seguro' => 'LINK_POLIZA_SEGURO', 'doc_rotc' => 'LINK_ROTC', 'doc_racda' => 'LINK_RACDA'] as $fileKey => $dbCol) {
+                if (!$request->hasFile($fileKey)) continue;
+                // Se resuelve FUERA del try de abajo: si no, el catch se tragaria el
+                // abort(503) de "sin conexion" que lanza $drive().
+                try {
+                    $svc = $drive();
+                } catch (\Throwable $e) {
+                    $retirarSubidos();
+                    throw $e;
+                }
+                try {
+                    $pdfs[$dbCol] = $svc->subirPdf($request->file($fileKey), $fileKey . '_' . time() . '.pdf');
+                    $subidos[] = \App\Models\DocumentoAnexo::driveIdDeLink($pdfs[$dbCol]);
+                } catch (\App\Exceptions\PdfNoValido $e) {
+                    // Lo que rechaza el ARCHIVO (PDF cortado a medias, vacío, o que no
+                    // es un PDF): no es la conexión. Decir "reintente" haría subir el
+                    // mismo archivo roto otra vez; va su mensaje, que dice qué hacer.
+                    $retirarSubidos();
+                    Log::warning("Edicion de equipo: {$fileKey} no se pudo aceptar: " . $e->getMessage());
+                    abort(422, $e->getMessage() . ' Los cambios NO se guardaron.');
+                } catch (\Throwable $e) {
+                    $retirarSubidos();
+                    Log::error("Edicion de equipo: fallo subiendo {$fileKey} a Google Drive: " . $e->getMessage());
+                    abort(503, "No se pudo subir «{$fileKey}» a Google Drive, así que los cambios NO se guardaron. Reintente en un momento.");
                 }
             }
+        }
 
-            if ($request->has('documentacion')) {
-                $docData = \Illuminate\Support\Arr::only((array) $request->input('documentacion'), self::DOC_CAMPOS_FORMULARIO);
-                if (!empty($docData['NOMBRE_SEGURO'])) {
-                    $seguro = CatalogoSeguro::firstOrCreate(['NOMBRE_ASEGURADORA' => strtoupper($docData['NOMBRE_SEGURO'])]);
-                    $docData['ID_SEGURO'] = $seguro->ID_SEGURO;
+        // ¿Llego al COMMIT? Los observadores de Equipo y Documentacion corren DESPUES del
+        // commit (afterCommit) y aun pueden lanzar: entonces lo subido ya esta en la ficha y no
+        // se toca. Este se registra primero, asi corre antes que ellos.
+        $guardado = false;
+        $reemplazados = [];   // ids en Drive de la foto y los PDF que esta edicion deja sin usar
+        try {
+            DB::transaction(function () use ($request, $equipo, $especFoto, $fotoReferencial, $fotoEquipo, $pdfs, &$guardado, &$reemplazados) {
+                DB::afterCommit(function () use (&$guardado) { $guardado = true; });
+                // Primero, la fila del equipo bloqueada: dos ediciones del mismo equipo van en fila.
+                // Sin esto, sin fila de documentacion las dos tomaban el mismo hueco al releerla
+                // (abajo) y se trababan al crearla (deadlock: una salia con error).
+                DB::table('equipos')->where('ID_EQUIPO', $equipo->ID_EQUIPO)->lockForUpdate()->value('ID_EQUIPO');
+                $tipoName = strtoupper($request->input('TIPO_EQUIPO'));
+                $tipo = TipoEquipo::firstOrCreate(['nombre' => $tipoName]);
+                $data = $request->except(['specs', 'responsable', 'documentacion', 'TIPO_EQUIPO', 'doc_propiedad', 'poliza_seguro', 'doc_rotc', 'doc_racda', 'foto_equipo', 'foto_referencial',
+                    // Fuera del formulario, cada uno con su flujo y su permiso: ubicación y
+                    // confirmación (equipos.assign), foto (se sube como archivo, abajo), quién lo
+                    // creó o borró. Antes un PUT a mano podía escribirlos.
+                    'CONFIRMADO_EN_SITIO', 'DETALLE_UBICACION_ACTUAL', 'FOTO_EQUIPO', 'CREADO_POR', 'deleted_by']);
+                // La etiqueta solo la cambia quien tiene equipos.edit (el formulario se la muestra
+                // de solo lectura y sin name a los demás; esto lo cumple también en el servidor).
+                if (!$request->user()->can('equipos.edit')) {
+                    unset($data['NUMERO_ETIQUETA']);
                 }
-                unset($docData['NOMBRE_SEGURO']);
+                $data['id_tipo_equipo'] = $tipo->id;
+                // NO se asigna $data['TIPO_EQUIPO']: esa columna se eliminó de `equipos` (la
+                // reemplazó id_tipo_equipo, migración 2026_01_12_044330) y no está en $fillable,
+                // así que Eloquent la descartaba en silencio. El tipo vive en la relación tipo().
+                $data['CODIGO_PATIO'] = (trim($data['CODIGO_PATIO'] ?? '') === '') ? null : strtoupper($data['CODIGO_PATIO']);
+                $data['MARCA'] = strtoupper(trim($data['MARCA'] ?? ''));
+                $data['MODELO'] = strtoupper(trim($data['MODELO'] ?? ''));
+                $data['CAPACIDAD'] = (trim($data['CAPACIDAD'] ?? '') === '') ? null : strtoupper(trim($data['CAPACIDAD']));
+                $data['SERIAL_CHASIS'] = strtoupper(trim($data['SERIAL_CHASIS'] ?? ''));
+                $data['SERIAL_DE_MOTOR'] = (trim($data['SERIAL_DE_MOTOR'] ?? '') === '') ? null : strtoupper(trim($data['SERIAL_DE_MOTOR']));
+                // El frente NO se cambia por edición de datos: reasignar es trabajo de
+                // MOVILIZACIÓN (que deja CONFIRMADO_EN_SITIO=0). El selector va bloqueado en
+                // edición; lo descartamos aquí para conservar SIEMPRE el frente y su confirmación.
+                unset($data['ID_FRENTE_ACTUAL']);
+                $equipo->update($data);
 
-                // Normalize PLACA BEFORE array_filter so that an intentionally
-                // cleared plate (empty string → null) is preserved and saved.
-                // array_key_exists is used instead of isset to detect the key even
-                // when its value is null (field was present in the request).
-                $placaWasSubmitted = array_key_exists('PLACA', $docData);
-                if ($placaWasSubmitted) {
-                    $placaVal = trim($docData['PLACA'] ?? '');
-                    $docData['PLACA'] = ($placaVal === '') ? null : strtoupper($placaVal);
-                }
-
-                // mb_strtoupper, como en updateMetadata: strtoupper va byte a byte y un titular
-                // con Ñ o acentos salía a medias ("SEñOR"). La placa y el número son ASCII.
-                if (isset($docData['NOMBRE_DEL_TITULAR']))
-                    $docData['NOMBRE_DEL_TITULAR'] = mb_strtoupper($docData['NOMBRE_DEL_TITULAR']);
-                if (isset($docData['NRO_DE_DOCUMENTO']))
-                    $docData['NRO_DE_DOCUMENTO'] = strtoupper($docData['NRO_DE_DOCUMENTO']);
-
-                // Strip empty/null values from OTHER fields, but keep PLACA
-                // even when null so that clearing the field actually saves null.
-                $docData = array_filter($docData, function ($value, $key) use ($placaWasSubmitted) {
-                    if ($key === 'PLACA' && $placaWasSubmitted) {
-                        return true; // Always keep PLACA when it was explicitly submitted
+                if ($request->filled('ID_ESPEC')) {
+                    $equipo->ID_ESPEC = $request->input('ID_ESPEC');
+                    $equipo->save();
+                    // Del color de la unidad si lo tiene; si no, la del modelo (ya subida, arriba).
+                    if ($especFoto && $fotoReferencial) {
+                        // Releido BLOQUEADO: la foto anterior es la de ahora, no la de antes de subir.
+                        $espec = CaracteristicaModelo::lockForUpdate()->find($especFoto->ID_ESPEC);
+                        // Si el modelo se borro mientras subia, la foto nueva no queda en ningun
+                        // lado: se retira con lo reemplazado.
+                        $reemplazados[] = $espec ? $espec->guardarFoto($fotoReferencial, $equipo->COLOR) : $fotoReferencial;
                     }
-                    return !is_null($value) && $value !== '';
-                }, ARRAY_FILTER_USE_BOTH);
+                }
 
-                $docTypes = ['doc_propiedad' => 'LINK_DOC_PROPIEDAD', 'poliza_seguro' => 'LINK_POLIZA_SEGURO', 'doc_rotc' => 'LINK_ROTC', 'doc_racda' => 'LINK_RACDA'];
-                $subidos = [];   // ids nuevos en Drive: si falla otra subida, no quedan huerfanos
-                foreach ($docTypes as $fileKey => $dbCol) {
-                    if ($request->hasFile($fileKey)) {
-                        // Se resuelve FUERA del try de abajo: si no, el catch se tragaria el
-                        // abort(503) de "sin conexion" que lanza $drive().
-                        $svc = $drive();
-                        try {
-                            $docData[$dbCol] = $svc->subirPdf($request->file($fileKey), $fileKey . '_' . time() . '.pdf');
-                            $subidos[] = \App\Models\DocumentoAnexo::driveIdDeLink($docData[$dbCol]);
-                        } catch (\App\Exceptions\PdfNoValido $e) {
-                            // Lo que rechaza el ARCHIVO (PDF cortado a medias, vacío, o que no
-                            // es un PDF): no es la conexión. Decir "reintente" haría subir el
-                            // mismo archivo roto otra vez; va su mensaje, que dice qué hacer.
-                            array_map([\App\Services\GoogleDriveService::class, 'borrarTrasResponder'], $subidos);
-                            Log::warning("Edicion de equipo: {$fileKey} no se pudo aceptar: " . $e->getMessage());
-                            abort(422, $e->getMessage() . ' Los cambios NO se guardaron.');
-                        } catch (\Throwable $e) {
-                            array_map([\App\Services\GoogleDriveService::class, 'borrarTrasResponder'], $subidos);
-                            Log::error("Edicion de equipo: fallo subiendo {$fileKey} a Google Drive: " . $e->getMessage());
-                            abort(503, "No se pudo subir «{$fileKey}» a Google Drive, así que los cambios NO se guardaron. Reintente en un momento.");
+                if ($fotoEquipo) {
+                    // La de AHORA, bloqueada (la de $equipo se leyo antes de subir: otra edicion
+                    // pudo cambiarla en ese rato y la suya quedaria suelta).
+                    $reemplazados[] = DB::table('equipos')->where('ID_EQUIPO', $equipo->ID_EQUIPO)->lockForUpdate()->value('FOTO_EQUIPO');
+                    $equipo->update(['FOTO_EQUIPO' => $fotoEquipo]);
+                }
+
+                if ($request->has('documentacion')) {
+                    $docData = \Illuminate\Support\Arr::only((array) $request->input('documentacion'), self::DOC_CAMPOS_FORMULARIO);
+                    if (!empty($docData['NOMBRE_SEGURO'])) {
+                        $seguro = CatalogoSeguro::firstOrCreate(['NOMBRE_ASEGURADORA' => strtoupper($docData['NOMBRE_SEGURO'])]);
+                        $docData['ID_SEGURO'] = $seguro->ID_SEGURO;
+                    }
+                    unset($docData['NOMBRE_SEGURO']);
+
+                    // Normalize PLACA BEFORE array_filter so that an intentionally
+                    // cleared plate (empty string → null) is preserved and saved.
+                    // array_key_exists is used instead of isset to detect the key even
+                    // when its value is null (field was present in the request).
+                    $placaWasSubmitted = array_key_exists('PLACA', $docData);
+                    if ($placaWasSubmitted) {
+                        $placaVal = trim($docData['PLACA'] ?? '');
+                        $docData['PLACA'] = ($placaVal === '') ? null : strtoupper($placaVal);
+                    }
+
+                    // mb_strtoupper, como en updateMetadata: strtoupper va byte a byte y un titular
+                    // con Ñ o acentos salía a medias ("SEñOR"). La placa y el número son ASCII.
+                    if (isset($docData['NOMBRE_DEL_TITULAR']))
+                        $docData['NOMBRE_DEL_TITULAR'] = mb_strtoupper($docData['NOMBRE_DEL_TITULAR']);
+                    if (isset($docData['NRO_DE_DOCUMENTO']))
+                        $docData['NRO_DE_DOCUMENTO'] = strtoupper($docData['NRO_DE_DOCUMENTO']);
+
+                    // Strip empty/null values from OTHER fields, but keep PLACA
+                    // even when null so that clearing the field actually saves null.
+                    $docData = array_filter($docData, function ($value, $key) use ($placaWasSubmitted) {
+                        if ($key === 'PLACA' && $placaWasSubmitted) {
+                            return true; // Always keep PLACA when it was explicitly submitted
                         }
+                        return !is_null($value) && $value !== '';
+                    }, ARRAY_FILTER_USE_BOTH);
 
+                    // Los PDF ya se subieron (antes de la transaccion): aqui solo van sus enlaces.
+                    // La documentacion se relee BLOQUEADA: se cargo antes de subir, y en ese rato
+                    // otra edicion pudo cambiar un documento (los dos retiraban el mismo viejo y el
+                    // PDF de una quedaba suelto) o crear la fila (salia una segunda).
+                    $equipo->setRelation('documentacion', Documentacion::where('ID_EQUIPO', $equipo->ID_EQUIPO)->lockForUpdate()->first());
+                    foreach ($pdfs as $dbCol => $enlace) {
+                        $docData[$dbCol] = $enlace;
                         // El viejo se borra SOLO si la edicion llega a guardarse (afterCommit: si
                         // la transaccion se revierte, no corre) y despues de responder, igual que
-                        // en auxiliares. Antes se borraba AQUI, ANTES de subir el nuevo: si la
-                        // subida fallaba, el documento se perdia y la BD apuntaba a un archivo
-                        // que ya no existia.
-                        if ($viejo = \App\Models\DocumentoAnexo::driveIdDeLink(optional($equipo->documentacion)->$dbCol)) {
-                            DB::afterCommit(fn () => \App\Services\GoogleDriveService::borrarTrasResponder($viejo));
-                        }
+                        // en auxiliares. Antes se borraba ANTES de subir el nuevo: si la subida
+                        // fallaba, el documento se perdia y la BD apuntaba a un archivo que ya no
+                        // existia.
+                        $reemplazados[] = optional($equipo->documentacion)->$dbCol;
+                    }
+
+                    if ($equipo->documentacion)
+                        $equipo->documentacion->update($docData);
+                    else {
+                        $docData['ID_EQUIPO'] = $equipo->ID_EQUIPO;
+                        Documentacion::create($docData);
                     }
                 }
-
-                if ($equipo->documentacion)
-                    $equipo->documentacion->update($docData);
-                else {
-                    $docData['ID_EQUIPO'] = $equipo->ID_EQUIPO;
-                    Documentacion::create($docData);
-                }
-            }
-        });
+            });
+        } catch (\Throwable $e) {
+            // El guardado no llegó: lo recién subido a Drive no lo usa nadie. Si llegó y falló un
+            // observador después, lo reemplazado ya no lo usa nadie.
+            $guardado ? self::retirarReemplazados($reemplazados) : $retirarSubidos();
+            throw $e;
+        }
+        self::retirarReemplazados($reemplazados);
 
         // Invalidar caché SIEMPRE (antes del return, aplique a JSON o redirect).
         // El dashboard de /menu se invalida solo: los observers de Equipo y
@@ -1587,6 +1647,17 @@ class EquipoController extends Controller
         }
 
         return redirect()->to($backUrl)->with('success', 'Equipo actualizado.');
+    }
+
+    /**
+     * Lo que una edicion reemplazo (foto de la unidad o del catalogo, PDF) a la papelera de
+     * Drive, despues de responder y una vez cada archivo. El job no lo retira si otra ficha,
+     * el catalogo o una propuesta lo sigue usando (lo comprueba justo antes).
+     */
+    private static function retirarReemplazados(array $enlaces): void
+    {
+        $ids = array_unique(array_filter(array_map([\App\Models\DocumentoAnexo::class, 'driveIdDeLink'], $enlaces)));
+        array_map([\App\Services\GoogleDriveService::class, 'borrarTrasResponder'], $ids);
     }
 
     public function destroy($id)

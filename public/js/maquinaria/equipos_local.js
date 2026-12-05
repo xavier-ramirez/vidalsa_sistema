@@ -138,7 +138,7 @@
         // Última opción: el serial del brazo (equipos de izaje).
         return porBrazo(e, s);
     }
-    // La búsqueda dio con el equipo por el serial de su brazo (la fila lo muestra en «B:»).
+    // La búsqueda dio con el equipo por el serial de su brazo (la fila siempre lo muestra en «B:»).
     const porBrazo = (e, texto) => lleno(texto) && como(e.serialBrazoReal, txt(texto));
 
     // `sin`: ejes que no cuentan (para que una lista no se recorte por su propio filtro).
@@ -451,8 +451,7 @@
     const finalizado = (frente) => (frente && frente.estatus === 'FINALIZADO');
     const burbuja = (detalle) => (lleno(detalle) ? '<div class="tooltip-bubble">📍 ' + h(detalle) + '<div class="eq-tip-flecha"></div></div>' : '');
 
-    // `busqueda`: el texto del buscador; si dio con el serial del brazo, la fila lo enseña.
-    function filaEquipo(e, ctx, puede, busqueda) {
+    function filaEquipo(e, ctx, puede) {
         const est = ESTADO_EQ[e.estado] || ESTADO_EQ.DESINCORPORADO;
         const frente = ctx.frentes.get(e.frenteId);
         const cfd = e.confirmado ? 1 : 0;
@@ -496,7 +495,8 @@
             + '<td class="table-cell-custom eq-td-serial">'
             + '<div class="eq-ser-linea"><strong class="eq-lbl">S:</strong> <span class="eq-val">' + h(e.chasis || '—') + '</span></div>'
             + (lleno(e.motorSerial) ? '<div class="eq-ser-linea eq-ser-sep"><strong class="eq-lbl">M:</strong> <span class="eq-val">' + h(e.motorSerial) + '</span></div>' : '')
-            + (porBrazo(e, busqueda) ? '<div class="eq-ser-linea eq-ser-sep"><strong class="eq-lbl">B:</strong> <span class="eq-val">' + h(e.serialBrazoReal) + '</span></div>' : '')
+            // El serial del brazo (camiones con brazo, grúas) siempre a la vista, no solo al buscarlo.
+            + (lleno(e.serialBrazoReal) ? '<div class="eq-ser-linea eq-ser-sep"><strong class="eq-lbl">B:</strong> <span class="eq-val">' + h(e.serialBrazoReal) + '</span></div>' : '')
             + (placa ? '<div class="eq-ser-corta eq-ser-sep"><strong class="eq-lbl">P:</strong> <span class="eq-val-placa">' + h(placa) + '</span></div>'
                 : '<div class="eq-ser-simple eq-ser-sep"><strong class="eq-lbl">P:</strong> <span class="eq-val-vacio">Sin Placa</span></div>')
             + (lleno(e.codigo) ? '<div class="eq-id-line eq-ser-corta eq-ser-sep"><strong class="eq-lbl">ID:</strong> <span class="eq-val-id">#' + h(e.codigo) + '</span></div>' : '')
@@ -638,7 +638,7 @@
             const lista = ordenarEquipos(todos.filter(filtroEquipos(f, ctx)), ctx);
             const pagina = lote(lista);
             pagina.forEach((e) => { r.equiposData[e.id] = e; });
-            let filas = pagina.map((e) => filaEquipo(e, ctx, puede, f.search_query));
+            let filas = pagina.map((e) => filaEquipo(e, ctx, puede));
             // Los auxiliares que coinciden van al final del último lote.
             if (!r.hasMore && !soloEquipos(f) && ejeCompartido(f)) {
                 filas = filas.concat(conAux(ordenarAux(aux.filter(filtroAux(auxCompartido(f), ctx)))));

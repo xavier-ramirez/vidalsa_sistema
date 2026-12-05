@@ -233,6 +233,11 @@
         _cierreId = null;
         _cierreActivo = null;
     };
+    // Un envio en curso (vista previa, crear o cerrar un reporte): Escape no toca los modales mientras tanto.
+    // Si no, la vista previa volvia al formulario lleno (y se podia mandar dos veces) o el
+    // cierre perdia el equipo que tenia que repintar.
+    let _enviando = false;
+
     window.flConfirmarCierre = function () {
         if (!_cierreId) return;
         const btn = document.getElementById('flBtnConfirmarCierre');
@@ -252,6 +257,7 @@
             return;
         }
         if (btn) btn.disabled = true;
+        _enviando = true;
         if (window.showPreloader) window.showPreloader();
         window.apiFetch(CFG().urlBase + '/' + _cierreId + '/close', { headers: { 'Accept': 'application/json' },
             method: 'POST',
@@ -274,7 +280,7 @@
             }
         })
         .catch(() => { window.toast('Error de red al cerrar el reporte.', 'error'); })
-        .finally(() => { if (btn) btn.disabled = false; if (window.hidePreloader) window.hidePreloader(); });
+        .finally(() => { _enviando = false; if (btn) btn.disabled = false; if (window.hidePreloader) window.hidePreloader(); });
     };
 
     // Guarda el reporte (POST store). opts.onSuccess(falla) corre tras crear.
@@ -305,6 +311,7 @@
                 : 'Reporte guardado. Se registra al volver internet.', 'success');
             return;
         }
+        _enviando = true;
         if (window.showPreloader) window.showPreloader();
         window.apiFetch(CFG().urlStore, { headers: { 'Accept': 'application/json' },
             method: 'POST',
@@ -324,7 +331,7 @@
             }
         })
         .catch(e => { console.error(e); window.toast('Error de red', 'error'); })
-        .finally(() => { if (window.hidePreloader) window.hidePreloader(); });
+        .finally(() => { _enviando = false; if (window.hidePreloader) window.hidePreloader(); });
     };
 
     // ════════════════════════════════════════════════════════════════════
@@ -356,6 +363,7 @@
     // Pide el PDF de PREVIEW al backend (SIN guardar) y lo muestra en el visor.
     window.flPreviewActa = function () {
         const fd = new FormData(document.getElementById('nuevoReporteForm'));
+        _enviando = true;
         if (window.showPreloader) window.showPreloader();
         window.apiFetch(CFG().urlBase + '/preview', {
             method: 'POST',
@@ -379,7 +387,7 @@
             document.getElementById('flActaPreviewOverlay').classList.add('active');
         })
         .catch(e => { window.toast(e.message || 'Error al generar la vista previa.', 'error'); })
-        .finally(() => { if (window.hidePreloader) window.hidePreloader(); });
+        .finally(() => { _enviando = false; if (window.hidePreloader) window.hidePreloader(); });
     };
 
     // "Editar": vuelve al formulario (los datos siguen cargados).
@@ -410,4 +418,39 @@
             }
         });
     };
+
+    // Escape cierra el modal de Fallas de ARRIBA, como su X. La vista previa del acta vuelve al
+    // formulario (Editar): nada de lo escrito se pierde. Si encima está una confirmación
+    // (standardModal), esa la atiende layout_ui.js y este no hace nada.
+    if (!window.__escFallas) {
+        window.__escFallas = true;
+        const CIERRES = [   // de arriba hacia abajo
+            ['flActaPreviewOverlay', 'flEditarPreviewActa'],
+            ['flCierreOverlay', 'flCerrarCierreModal'],
+            ['cierreReporteOverlay', 'closeCierreModal'],
+            ['nuevoReporteOverlay', 'closeNuevoReporteModal'],
+        ];
+        document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Escape' || e.defaultPrevented || _enviando) return;
+            const conf = document.getElementById('standardModal');
+            if (conf && conf.classList.contains('active')) return;
+            // Con una lista desplegada en el formulario (tipo de mantenimiento, resultados de la
+            // búsqueda del equipo), Escape solo la recoge: cerrar el formulario lo perdería todo.
+            const form = document.getElementById('nuevoReporteOverlay');
+            if (form && form.classList.contains('active')) {
+                const listas = [document.querySelector('#flMantenimientoDD .dropdown-content'), document.getElementById('fl_search_results')];
+                const abierta = listas.find((l) => l && l.style.display === 'block');
+                if (abierta) { e.stopPropagation(); e.preventDefault(); abierta.style.display = 'none'; return; }
+            }
+            for (const [id, fn] of CIERRES) {
+                const el = document.getElementById(id);
+                if (el && el.classList.contains('active') && typeof window[fn] === 'function') {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    window[fn]();
+                    return;
+                }
+            }
+        }, true);
+    }
 })();

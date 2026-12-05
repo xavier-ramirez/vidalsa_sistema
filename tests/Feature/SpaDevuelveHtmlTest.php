@@ -77,6 +77,10 @@ class SpaDevuelveHtmlTest extends MySqlTestCase
             $this->assertStringNotContainsString('js/maquinaria/layout_ui.js?v=', $html, "{$ruta} volvio a mandar los scripts del layout");
             $this->assertStringContainsString('X-SPA-Navigate', (string) $res->headers->get('Vary'),
                 "{$ruta} sin Vary: una cache podria servir la respuesta corta como pagina completa");
+            // Y SIN Accept: el service worker guarda la pagina bajo la URL sola y la busca con la
+            // peticion del navegador; con Vary: Accept no la encontraria sin conexion.
+            $this->assertStringNotContainsString('Accept', (string) $res->headers->get('Vary'),
+                "{$ruta}: Vary: Accept en el HTML rompe las paginas guardadas sin conexion");
         }
     }
 
@@ -109,6 +113,10 @@ class SpaDevuelveHtmlTest extends MySqlTestCase
                 strtolower((string) $res->headers->get('content-type')),
                 "{$ruta} dejo de devolver JSON: se romperia la paginacion y los filtros"
             );
+            // Atras: sin Vary, el navegador guardaba este JSON como la pagina de esa URL.
+            $vary = (string) $res->headers->get('Vary');
+            $this->assertStringContainsString('Accept', $vary, "{$ruta}: el JSON sin Vary: Accept se veia como texto al volver con Atras");
+            $this->assertStringContainsString('X-Requested-With', $vary);
         }
     }
 }

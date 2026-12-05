@@ -473,6 +473,9 @@
         // quitaba la clase .open y dejaba el MediaStream vivo.
         document.addEventListener('keydown', function (e) {
             if (e.key !== 'Escape') return;
+            // Una confirmacion encima (standardModal) se cierra primero: la atiende layout_ui.js.
+            var conf = document.getElementById('standardModal');
+            if (conf && conf.classList.contains('active')) return;
             var m = el('lbrModal');
             if (m && m.classList.contains('open')) { e.stopPropagation(); cerrar(); }
         }, true);

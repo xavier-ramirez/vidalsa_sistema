@@ -1867,6 +1867,9 @@ window.toggleConfirmacionSitioAux = function (el) {
     // detalles y se cerrarian los dos de un golpe.
     document.addEventListener('keydown', function (e) {
         if (e.key !== 'Escape') return;
+        // Una confirmacion encima (standardModal) se cierra primero: la atiende layout_ui.js.
+        var conf = document.getElementById('standardModal');
+        if (conf && conf.classList.contains('active')) return;
         var modal = $(ID_MODAL);
         if (modal && modal.classList.contains('active')) {
             e.stopPropagation();

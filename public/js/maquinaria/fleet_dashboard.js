@@ -640,3 +640,26 @@ window.descargarPanelHtmlFDM = async function(panelId, nombre) {
         alert('No se pudo generar la imagen: ' + (err && err.message ? err.message : err));
     });
 };
+
+// Escape cierra el Dashboard de Flota, como su X; no si otro ya lo usó (defaultPrevented) ni con
+// otra capa encima (esa la cierra su propio Escape).
+if (!window.__escFleetDashboard) {
+    window.__escFleetDashboard = true;
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape' || e.defaultPrevented) return;
+        const modal = document.getElementById('fleetDashboardModal');
+        if (!modal || !modal.classList.contains('active')) return;
+        // Lo que esta ENCIMA se cierra primero (cada uno con su Escape): la confirmacion, el
+        // detalle de un equipo, el visor de PDF.
+        for (const id of ['standardModal', 'detailsModal', 'pdfPreviewModal']) {
+            const capa = document.getElementById(id);
+            if (capa && capa.classList.contains('active')) return;
+        }
+        if (document.querySelector('.fl-modal-overlay.active')) return;   // un modal de Fallas
+        e.preventDefault();
+        // Con la lista de frentes desplegada, Escape solo la recoge.
+        const lista = document.getElementById('dashboardFrenteList');
+        if (lista && lista.style.display === 'block') { lista.style.display = 'none'; return; }
+        window.closeFleetDashboard();
+    }, true);   // captura: corre ANTES que el Escape de menu.js, que cierra el detalle de encima
+}
