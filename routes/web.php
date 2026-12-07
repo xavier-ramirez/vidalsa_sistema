@@ -73,11 +73,16 @@ Route::get('/foto-login/{nombre}', function (Illuminate\Http\Request $request, s
             && is_file($ruta),
         404
     );
-    return response()->file($ruta, [
+    // no-cache + ETag del contenido: el navegador pregunta cada vez y, si la foto no cambio, recibe
+    // un 304 sin la imagen. Con max-age de 7 dias, una foto reemplazada con el mismo nombre seguia
+    // saliendo vieja: el login que guarda el Service Worker pide el enlace de antes del despliegue.
+    $respuesta = response()->file($ruta, [
         'Content-Type'  => 'image/webp',
-        'Cache-Control' => 'max-age=604800',
+        'Cache-Control' => 'no-cache',
         'Vary'          => 'Sec-Fetch-Dest, Sec-Fetch-Site',
-    ])->setPrivate();
+    ])->setPrivate()->setAutoEtag();
+    $respuesta->isNotModified($request);
+    return $respuesta;
 })->where('nombre', '[a-z0-9_]+')->withoutMiddleware('web');
 
 Route::post('/', [App\Http\Controllers\Auth\LoginController::class, 'login'])->name('login.post');
