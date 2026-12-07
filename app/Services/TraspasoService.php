@@ -102,7 +102,7 @@ class TraspasoService
                 // Verificamos que el producto exista y esté activo — falla fuerte si no.
                 $producto = ProductoInventario::withTrashed()->find($idProducto);
                 if ($producto?->trashed()) {
-                    throw new InvalidArgumentException("El producto \"{$producto->NOMBRE}\" está en la papelera: restáuralo para usarlo.");
+                    throw new InvalidArgumentException($producto->avisoPapelera());
                 }
                 if (!$producto || $producto->ESTATUS !== 'ACTIVO') {
                     throw new InvalidArgumentException("Producto #{$idProducto} no existe o está inactivo.");

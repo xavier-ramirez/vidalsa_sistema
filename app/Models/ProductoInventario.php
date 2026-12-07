@@ -132,4 +132,10 @@ class ProductoInventario extends Model
                 return $p;
             });
     }
+
+    /** Lo que se le dice a quien intenta usar en una operación nueva un producto de la papelera. */
+    public function avisoPapelera(): string
+    {
+        return "El producto \"{$this->NOMBRE}\" está en la papelera: restáuralo para usarlo.";
+    }
 }

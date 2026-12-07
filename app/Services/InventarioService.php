@@ -1348,7 +1348,7 @@ class InventarioService
             return $producto;
         }
         if ($producto->trashed()) {
-            throw new RuntimeException("El producto \"{$producto->NOMBRE}\" está en la papelera: restáuralo para usarlo.");
+            throw new RuntimeException($producto->avisoPapelera());
         }
         if ($producto->ESTATUS !== 'ACTIVO') {
             throw new RuntimeException("El producto \"{$producto->NOMBRE}\" está inactivo.");
