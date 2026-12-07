@@ -25,8 +25,8 @@ const RUNTIME_CACHE = 'vidalsa-runtime-' + CACHE_VERSION;
 //
 // NO se precachean las fotos de /foto-login/ a propósito: el CSS esconde esa zona por
 // debajo de 769px, o sea que el login de un TELÉFONO —el caso que importa para arrancar rápido—
-// no las pide, y en escritorio deja lista la siguiente. Precacharlas serían más de
-// 2 MB por dispositivo y por versión de caché a cambio de nada.
+// no las pide. Precacharlas serían más de 2 MB por dispositivo y por versión de caché a cambio
+// de nada; en escritorio se guarda cada una al verla (fetch, más abajo) para el login sin red.
 const PRECACHE_URLS = [
     '/img/app-iconos/icon-192.png',
     '/img/app-iconos/icon-512.png',
@@ -132,7 +132,7 @@ const DUENO = '/__dueno-paginas';
 
 function esPagina(req) {
     const ruta = new URL(req.url).pathname;
-    return ruta !== '/' && ruta !== DUENO && !/^\/(js|css|fonts|images|img|icons)\//.test(ruta);
+    return ruta !== '/' && ruta !== DUENO && !/^\/(js|css|fonts|images|img|icons|foto-login)\//.test(ruta);
 }
 
 function olvidarPaginas() {
@@ -341,9 +341,26 @@ self.addEventListener('fetch', (event) => {
     const url = new URL(request.url);
     if (url.origin !== self.location.origin) return;
 
+    // Fotos del login: red primero (el servidor las da con no-cache: una foto reemplazada con
+    // el mismo nombre sale nueva al instante) y, sin red, la última copia de ESA foto, guardada
+    // sin el ?v= para no juntar versiones. Solo para un <img>: abrir el enlace directo
+    // (destination 'document') no lo atiende el SW y la ruta lo rechaza.
+    if (url.pathname.startsWith('/foto-login/')) {
+        if (request.destination !== 'image') return;
+        event.respondWith(
+            fetch(request).then((response) => {
+                if (response && response.status === 200) {
+                    const copy = response.clone();
+                    caches.open(RUNTIME_CACHE).then((cache) => cache.put(url.pathname, copy)).catch(() => {});
+                }
+                return response;
+            }).catch(() => caches.match(url.pathname, { ignoreVary: true }).then((m) => m || Response.error()))
+        );
+        return;
+    }
+
     // Nunca cachear API/acciones, la sincronización de la copia local (/sync/: una respuesta
-    // vieja pisaría datos más nuevos), el sondeo de conexión (/up), las fotos del login (una
-    // copia aquí saldría al abrir su enlace directo, que la ruta rechaza), ni el manifest (el manifest
+    // vieja pisaría datos más nuevos), el sondeo de conexión (/up), ni el manifest (el manifest
     // debe leerse fresco siempre: si cachea uno viejo, el navegador no detecta cambios
     // en display_override / tab_strip y nunca activa el modo pestañas aunque reinstales
     // el PWA). OJO: /admin/ y /dashboard/ YA NO se excluyen — sus navegaciones se
@@ -353,7 +370,6 @@ self.addEventListener('fetch', (event) => {
         url.pathname.startsWith('/webauthn/') ||
         url.pathname.startsWith('/api/') ||
         url.pathname === '/up' ||
-        url.pathname.startsWith('/foto-login/') ||
         url.pathname.startsWith('/sync/') ||
         url.pathname.startsWith('/storage/') ||
         url.pathname.includes('/export') ||

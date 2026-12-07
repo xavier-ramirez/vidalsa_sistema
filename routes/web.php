@@ -65,21 +65,24 @@ Route::get('/sw.js', function () {
 // Fotos del login: solo se entregan a un <img> de esta misma web. Abrir el enlace directo en el
 // navegador (Sec-Fetch-Dest: document) da 404. Vary para que esa visita no salga de la cache del
 // navegador. Sin el grupo web: es una foto, no necesita sesion ni cookies.
+// El <img> llega como 'image' o, reenviado por el Service Worker, como 'empty' en modo no-cors
+// (un fetch() escrito en la consola va en modo cors y sigue rechazado).
 Route::get('/foto-login/{nombre}', function (Illuminate\Http\Request $request, string $nombre) {
     $ruta = resource_path("fotos_login/{$nombre}.webp");
+    $destino = $request->header('Sec-Fetch-Dest');
     abort_unless(
-        $request->header('Sec-Fetch-Dest') === 'image'
+        ($destino === 'image' || ($destino === 'empty' && $request->header('Sec-Fetch-Mode') === 'no-cors'))
             && $request->header('Sec-Fetch-Site') === 'same-origin'
             && is_file($ruta),
         404
     );
     // no-cache + ETag del contenido: el navegador pregunta cada vez y, si la foto no cambio, recibe
-    // un 304 sin la imagen. Con max-age de 7 dias, una foto reemplazada con el mismo nombre seguia
-    // saliendo vieja: el login que guarda el Service Worker pide el enlace de antes del despliegue.
+    // un 304 sin la imagen; asi una foto reemplazada con el mismo nombre sale nueva al instante.
+    // Sin red, la da el Service Worker (resources/sw.js guarda la ultima copia de cada una).
     $respuesta = response()->file($ruta, [
         'Content-Type'  => 'image/webp',
         'Cache-Control' => 'no-cache',
-        'Vary'          => 'Sec-Fetch-Dest, Sec-Fetch-Site',
+        'Vary'          => 'Sec-Fetch-Dest, Sec-Fetch-Site, Sec-Fetch-Mode',
     ])->setPrivate()->setAutoEtag();
     $respuesta->isNotModified($request);
     return $respuesta;
