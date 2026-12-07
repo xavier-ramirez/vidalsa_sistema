@@ -21,9 +21,13 @@ use RuntimeException;
 class NotasReservadas
 {
     public const TABLA = 'notas_reservadas';
-    /** Cuántos se apartan de una vez, y con cuántos libres se pide otro bloque. */
-    public const BLOQUE = 20;
-    public const MINIMO = 5;
+    /**
+     * Cuántos se apartan de una vez, y con cuántos libres se pide otro bloque. Un equipo que
+     * se conecta queda con 20 a 59 libres: más de dos días del almacén más movido (24 Notas en
+     * un día, medido el 07-12-2026) sin internet. Los que nunca se usen quedan como huecos.
+     */
+    public const BLOQUE = 40;
+    public const MINIMO = 20;
 
     /** @return list<string> los números libres del dispositivo (aparta otro bloque si quedan pocos). */
     public static function paraDispositivo(int $idUsuario, string $dispositivo): array
