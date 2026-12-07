@@ -110,6 +110,52 @@ class TraspasoCancelacionBolsaTest extends MySqlTestCase
             'El retorno debe registrar la bolsa a la que entró.');
     }
 
+    /**
+     * Un envío que no cabía en el proyecto elegido sale en TRAMOS: lo que tenía ese proyecto y
+     * el resto prestado de otro. Cancelar devuelve cada tramo a su proyecto; antes todo volvía
+     * al primero (la línea solo guarda el movimiento del primer tramo) y el que prestó quedaba corto.
+     */
+    public function test_cancelar_un_envio_en_tramos_devuelve_cada_parte_a_su_proyecto(): void
+    {
+        $frentes = DB::table('frentes_trabajo')
+            ->whereNotIn('ID_FRENTE', DB::table('almacen_frentes')->select('ID_FRENTE'))
+            ->orderBy('ID_FRENTE')->limit(2)->pluck('ID_FRENTE')->map(fn ($v) => (int) $v)->all();
+        if (count($frentes) < 2) {
+            $this->markTestSkipped('Hacen falta dos frentes sin almacén asignado.');
+        }
+        [$a, $b] = $frentes;
+        $origen = Almacen::forceCreate(['NOMBRE' => 'TRAMOS ' . uniqid(), 'TIPO' => Almacen::TIPO_PROYECTO, 'ESTATUS' => 'ACTIVO']);
+        DB::table('almacen_frentes')->insert([
+            ['ID_ALMACEN' => $origen->ID_ALMACEN, 'ID_FRENTE' => $a],
+            ['ID_ALMACEN' => $origen->ID_ALMACEN, 'ID_FRENTE' => $b],
+        ]);
+        $this->assertTrue($origen->fresh()->separaPorProyecto());
+        $destino = Almacen::forceCreate(['NOMBRE' => 'DESTINO ' . uniqid(), 'TIPO' => Almacen::TIPO_GENERAL, 'ESTATUS' => 'ACTIVO']);
+        $producto = (int) ProductoInventario::create(['CODIGO' => 'T' . uniqid(), 'NOMBRE' => 'PRUEBA TRAMOS', 'UM' => 'UND'])->ID_PRODUCTO;
+
+        $inv = app(\App\Services\InventarioService::class);
+        $inv->registrarEntrada($origen->ID_ALMACEN, $producto, 3, ['id_frente' => $a]);
+        $inv->registrarEntrada($origen->ID_ALMACEN, $producto, 4, ['id_frente' => $b]);
+        $leer = fn (int $f) => (float) DB::table('almacen_stock')->where('ID_ALMACEN', $origen->ID_ALMACEN)
+            ->where('ID_PRODUCTO', $producto)->where('ID_FRENTE', $f)->value('CANTIDAD');
+
+        $svc = app(TraspasoService::class);
+        $u = $this->superAdminGlobal();
+        $tr = $svc->crearBorrador([
+            'id_almacen_origen' => $origen->ID_ALMACEN, 'id_almacen_destino' => $destino->ID_ALMACEN, 'id_usuario' => $u->ID_USUARIO,
+        ], [['id_producto' => $producto, 'cantidad' => 5]]);
+        // Sale de A (3) y, como no alcanza, 2 de B.
+        $svc->enviar($tr, ['id_usuario_envio' => $u->ID_USUARIO, 'bolsa_por_producto' => [$producto => $a]]);
+        $this->assertEqualsWithDelta(0, $leer($a), 0.001);
+        $this->assertEqualsWithDelta(2, $leer($b), 0.001);
+
+        $svc->cancelar($tr->fresh(), ['id_usuario' => $u->ID_USUARIO]);
+
+        $this->assertEqualsWithDelta(3, $leer($a), 0.001, 'A recupera solo lo suyo.');
+        $this->assertEqualsWithDelta(4, $leer($b), 0.001, 'B recupera lo que prestó.');
+        $this->assertEqualsWithDelta(0, $leer(0), 0.001, 'La común no se queda con nada.');
+    }
+
     /** Un traspaso nuevo solo va a un proyecto ACTIVO, como la salida (no a uno FINALIZADO). */
     public function test_un_traspaso_nuevo_a_un_proyecto_finalizado_se_rechaza(): void
     {

@@ -100,7 +100,10 @@ class TraspasoService
                     throw new InvalidArgumentException('Cada línea necesita id_producto y cantidad > 0.');
                 }
                 // Verificamos que el producto exista y esté activo — falla fuerte si no.
-                $producto = ProductoInventario::find($idProducto);
+                $producto = ProductoInventario::withTrashed()->find($idProducto);
+                if ($producto?->trashed()) {
+                    throw new InvalidArgumentException("El producto \"{$producto->NOMBRE}\" está en la papelera: restáuralo para usarlo.");
+                }
                 if (!$producto || $producto->ESTATUS !== 'ACTIVO') {
                     throw new InvalidArgumentException("Producto #{$idProducto} no existe o está inactivo.");
                 }
@@ -444,37 +447,64 @@ class TraspasoService
             $opUser = (int) ($opts['id_usuario'] ?? 0);
 
             if ($lock->esEnviado()) {
-                // Reversa: por cada línea no recibida, ENTRADA de retorno al origen.
+                // Reversa: ENTRADA de retorno al origen por lo que sigue en camino, A LA MISMA
+                // BOLSA de la que salió.
                 //
-                // El retorno vuelve A LA MISMA BOLSA de la que salio. La salida guarda en su
-                // movimiento el ID_FRENTE_SALDO del que descontó (lo elige el modal de proyecto
-                // de cada fila, ver enviar()), y la linea guarda el ID de ese movimiento, asi
-                // que aqui se lee de ahi y se devuelve con `_frente_saldo`.
-                //
-                // Sin esto el retorno caia SIEMPRE en la bolsa comun (frenteDelSaldo cae ahi
-                // cuando no le pasan la clave): en un almacen que separa por proyecto, el
-                // proyecto que despacho quedaba corto para siempre y la comun inflada. El total
-                // del almacen cuadraba y el desglose no, que es la peor forma de estar mal.
-                $lineas  = $lock->lineas()->lockForUpdate()->get();
-                $bolsas  = MovimientoInventario::whereIn(
-                        'ID_MOVIMIENTO',
-                        $lineas->pluck('ID_MOVIMIENTO_SALIDA')->filter()->all()
-                    )->pluck('ID_FRENTE_SALDO', 'ID_MOVIMIENTO');
+                // CUÁNTO vuelve lo dice la línea (CANTIDAD_ENVIADA): las devoluciones y las
+                // correcciones de la nota ya la rebajan. A DÓNDE vuelve, los movimientos: en un
+                // almacén que separa por proyecto la salida de UNA línea puede haberse partido
+                // en tramos (InventarioService::aplicarSalidaConCascada) —lo que tenía el
+                // proyecto y el resto prestado de la común o de otro—, un movimiento por bolsa.
+                // La línea solo guarda el ID del PRIMER tramo, y antes TODO volvía a esa bolsa:
+                // el proyecto que prestó quedaba corto para siempre. Ahora se reparte por bolsa
+                // según lo que salió de cada una menos lo ya devuelto a ella; si algo no cuadra
+                // (envíos viejos sin tramos), el resto va a la bolsa del primer tramo.
+                $lineas = $lock->lineas()->lockForUpdate()->get();
+                $salidas = MovimientoInventario::where('ID_TRASPASO', $lock->ID_TRASPASO)
+                    ->where('ID_ALMACEN', $lock->ID_ALMACEN_ORIGEN)
+                    ->where('TIPO', MovimientoInventario::TIPO_TRASPASO_SALIDA)
+                    ->orderBy('ID_MOVIMIENTO')
+                    ->get(['ID_MOVIMIENTO', 'ID_PRODUCTO', 'ID_FRENTE_SALDO', 'CANTIDAD']);
+                $devuelto = MovimientoInventario::whereIn('ID_MOVIMIENTO_RELACIONADO', $salidas->pluck('ID_MOVIMIENTO')->all() ?: [0])
+                    ->where('TIPO', MovimientoInventario::TIPO_DEVOLUCION)
+                    ->selectRaw('ID_MOVIMIENTO_RELACIONADO AS ID, SUM(CANTIDAD) AS CANT')
+                    ->groupBy('ID_MOVIMIENTO_RELACIONADO')
+                    ->pluck('CANT', 'ID');
 
-                foreach ($lineas as $linea) {
-                    $cant = (float) $linea->CANTIDAD_ENVIADA;
+                $retornos = [];   // [id_producto, cantidad, opts de bolsa]
+                foreach ($lineas->groupBy('ID_PRODUCTO') as $idProducto => $delProducto) {
+                    $pendiente = round((float) $delProducto->sum('CANTIDAD_ENVIADA'), 3);
+                    // Bolsa => lo que salió de ella y aún no volvió. null = sin bolsa (fila vieja).
+                    $porBolsa = [];
+                    foreach ($salidas->where('ID_PRODUCTO', (int) $idProducto) as $m) {
+                        $clave = $m->ID_FRENTE_SALDO === null ? '' : (string) (int) $m->ID_FRENTE_SALDO;
+                        $porBolsa[$clave] = ($porBolsa[$clave] ?? 0) + max(0.0, (float) $m->CANTIDAD - (float) ($devuelto[$m->ID_MOVIMIENTO] ?? 0));
+                    }
+                    if (!$porBolsa) {
+                        $porBolsa = ['' => $pendiente];
+                    }
+                    $primera = array_key_first($porBolsa);
+                    foreach ($porBolsa as $clave => $cant) {
+                        $tramo = round(min($pendiente, $cant), 3);
+                        if ($tramo > self::EPS) {
+                            $retornos[] = [(int) $idProducto, $tramo, (string) $clave];
+                            $pendiente = round($pendiente - $tramo, 3);
+                        }
+                    }
+                    if ($pendiente > self::EPS) {
+                        $retornos[] = [(int) $idProducto, $pendiente, (string) $primera];
+                    }
+                }
+                // array_key_exists, no ??: mandar `_frente_saldo` en null significa "bolsa
+                // común", y no pasarlo significa "no se eligió". Sin bolsa no se pasa.
+                $retornos = array_map(fn ($r) => [$r[0], $r[1], $r[2] === '' ? [] : ['_frente_saldo' => (int) $r[2]]], $retornos);
+
+                foreach ($retornos as [$idProducto, $cant, $saldoOpts]) {
                     if ($cant <= self::EPS) continue;
-
-                    // array_key_exists, no ??: mandar la clave en null significa "bolsa comun",
-                    // y no pasarla significa "no se eligio". Solo se pasa si la salida la tiene.
-                    $idMovSalida = (int) ($linea->ID_MOVIMIENTO_SALIDA ?? 0);
-                    $saldoOpts   = ($idMovSalida && $bolsas->has($idMovSalida) && $bolsas[$idMovSalida] !== null)
-                        ? ['_frente_saldo' => (int) $bolsas[$idMovSalida]]
-                        : [];
 
                     $this->inventario->registrarEntrada(
                         (int) $lock->ID_ALMACEN_ORIGEN,
-                        (int) $linea->ID_PRODUCTO,
+                        $idProducto,
                         $cant,
                         array_merge([
                             'id_usuario' => $opUser ?: null,
@@ -489,6 +519,8 @@ class TraspasoService
                             // pedido cancelado muestre el trazo COMPLETO (salida + retorno).
                             'id_traspaso'            => (int) $lock->ID_TRASPASO,
                             'id_almacen_contraparte' => (int) $lock->ID_ALMACEN_DESTINO,
+                            // Devuelve lo que ya salió: vale aunque el producto esté en la papelera.
+                            InventarioService::SIGUE_LO_MOVIDO => true,
                         ], $saldoOpts),
                     );
                 }

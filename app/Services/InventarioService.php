@@ -138,6 +138,8 @@ class InventarioService
             'id_almacen_contraparte'    => $idAlmacenOrigen,
             'id_traspaso'               => $idTraspaso,
             'id_movimiento_relacionado' => $idMovimientoSalida,
+            // Recibir lo que ya salió: vale aunque el producto pasara después a la papelera.
+            self::SIGUE_LO_MOVIDO       => true,
         ];
         return DB::transaction(function () use ($idAlmacen, $idProducto, $cantidad, $optsCompletas) {
             return $this->aplicarMovimiento($idAlmacen, $idProducto, MovimientoInventario::TIPO_TRASPASO_ENTRADA, $cantidad, $optsCompletas);
@@ -172,6 +174,7 @@ class InventarioService
             '_frente_saldo'             => (int) $bolsa,
             'id_movimiento_relacionado' => (int) $salida->ID_MOVIMIENTO,
             'referencia'                => $salida->NUMERO_NOTA,
+            self::SIGUE_LO_MOVIDO       => true,
         ] + $opts;
 
         return DB::transaction(function () use ($salida, $cantidad, $optsDevolucion) {
@@ -212,6 +215,7 @@ class InventarioService
                 '_frente_saldo'             => (int) $bolsa,
                 'id_almacen_contraparte'    => (int) $devolucion->ID_ALMACEN,
                 'id_movimiento_relacionado' => (int) $devolucion->ID_MOVIMIENTO,
+                self::SIGUE_LO_MOVIDO       => true,
                 'referencia'                => $devolucion->REFERENCIA,
                 // Sin motivo escrito, el de siempre: $opts trae la clave 'motivo' aunque sea null,
                 // y en la unión de arrays gana la izquierda.
@@ -873,6 +877,12 @@ class InventarioService
     public const FRENTE_BOLSA_COMUN = 0;
 
     /**
+     * Clave de $opts para lo que termina o devuelve material ya movido (recibir, cancelar o
+     * devolver): deja pasar un producto que después fue a la papelera. Ver cargarProducto().
+     */
+    public const SIGUE_LO_MOVIDO = '_sigue_lo_movido';
+
+    /**
      * Bolsas PROPIAS de una salida: la de $bolsaPreferente y la común, en el orden en que
      * se consumen. De ahí sale material sin tocar el de nadie más.
      *
@@ -1161,7 +1171,7 @@ class InventarioService
     protected function aplicarMovimiento(int $idAlmacen, int $idProducto, string $tipo, float $cantidad, array $opts): MovimientoInventario
     {
         $almacen  = $this->cargarAlmacen($idAlmacen);
-        $producto = $this->cargarProducto($idProducto);
+        $producto = $this->cargarProducto($idProducto, !empty($opts[self::SIGUE_LO_MOVIDO]));
         $idFrente = $this->frenteDelSaldo($almacen, $opts);
 
         // Garantizar que exista la fila de stock SIN romper en carreras.
@@ -1320,11 +1330,25 @@ class InventarioService
         return $almacen;
     }
 
-    private function cargarProducto(int $id): ProductoInventario
+    /**
+     * El producto de un movimiento. Uno en la papelera o inactivo no entra en operaciones
+     * NUEVAS, con un mensaje que lo dice (antes "no existe", y la persona lo veía en el
+     * kardex). Lo que solo TERMINA o DEVUELVE algo ya movido ($sigueLoMovido: recibir un
+     * envío, cancelarlo, devolver material) sí pasa: si no, un envío en camino de un producto
+     * que se mandó a la papelera quedaba en tránsito para siempre, sin poder recibirse ni
+     * cancelarse.
+     */
+    private function cargarProducto(int $id, bool $sigueLoMovido = false): ProductoInventario
     {
-        $producto = $this->productosLeidos[$id] ??= ProductoInventario::find($id);
+        $producto = $this->productosLeidos[$id] ??= ProductoInventario::withTrashed()->find($id);
         if (!$producto) {
             throw new InvalidArgumentException("El producto #{$id} no existe.");
+        }
+        if ($sigueLoMovido) {
+            return $producto;
+        }
+        if ($producto->trashed()) {
+            throw new RuntimeException("El producto \"{$producto->NOMBRE}\" está en la papelera: restáuralo para usarlo.");
         }
         if ($producto->ESTATUS !== 'ACTIVO') {
             throw new RuntimeException("El producto \"{$producto->NOMBRE}\" está inactivo.");

@@ -693,12 +693,13 @@ class AlmacenController extends Controller
             ], 403);
         }
 
-        // El código lo pone SIEMPRE el sistema (numérico de 6 dígitos, ver
-        // generarCodigoProducto): no se acepta uno escrito por la persona.
-        $data['CODIGO'] = $this->generarCodigoProducto();
         $data['CREADO_POR'] = optional($request->user())->ID_USUARIO;
 
         $producto = DB::transaction(function () use ($data, $idAlmacen, $cantInicial, $request) {
+            // El código lo pone SIEMPRE el sistema (numérico de 6 dígitos, ver
+            // generarCodigoProducto): no se acepta uno escrito por la persona. Dentro de la
+            // transacción: si el alta falla, el número vuelve al contador.
+            $data['CODIGO'] = $this->generarCodigoProducto();
             $producto = ProductoInventario::create($data);
 
             // INVARIANTE DEL SISTEMA (pedido del cliente 2026-05-19): todo producto del
@@ -772,11 +773,11 @@ class AlmacenController extends Controller
     /**
      * Genera el siguiente código automático para un producto: cadena de SOLO
      * dígitos con padding a 6 cifras (formato del catálogo: 000001..000992).
-     * Toma el mayor número usado en códigos puramente numéricos + 1. Incluye
-     * soft-deleted en la verificación porque el índice UNIQUE de CODIGO también
-     * los ocupa. Es la ÚNICA fuente de códigos de producto: nadie los escribe a mano
-     * (ni al crear ni al editar). Antes generaba "PRD-####" (con letras), fuera de la
-     * convención numérica del catálogo.
+     * Lo da App\Support\Contador, con el mayor código numérico usado como mínimo:
+     * antes era "el mayor + 1" sin candado y dos altas a la vez chocaban en el UNIQUE.
+     * Incluye la papelera porque el índice UNIQUE de CODIGO también la ocupa. Es la
+     * ÚNICA fuente de códigos de producto: nadie los escribe a mano (ni al crear ni al
+     * editar). Va dentro de la transacción del alta.
      */
     private function generarCodigoProducto(): string
     {
@@ -788,13 +789,8 @@ class AlmacenController extends Controller
             ->whereRaw("CODIGO REGEXP '^[0-9]+$'")
             ->max(DB::raw('CAST(CODIGO AS UNSIGNED)'));
 
-        $n = $maxNum + 1;
-        do {
-            $codigo = str_pad((string) $n, 6, '0', STR_PAD_LEFT);
-            $n++;
-        } while (ProductoInventario::withTrashed()->where('CODIGO', $codigo)->exists());
-
-        return $codigo;
+        // El contador nunca baja del mayor usado, así que el código sale libre siempre.
+        return str_pad((string) \App\Support\Contador::siguiente('PRODUCTO', $maxNum), 6, '0', STR_PAD_LEFT);
     }
 
     public function destroyProducto(int $id)
@@ -883,9 +879,12 @@ class AlmacenController extends Controller
     public function actualizarMinimo(Request $request, int $idAlmacen)
     {
         $request->validate([
-            'id_producto'     => 'required|integer|exists:productos_inventario,ID_PRODUCTO',
+            // Sin los de la papelera: asegurarStock los rechaza y antes eso era un error 500.
+            'id_producto'     => 'required|integer|exists:productos_inventario,ID_PRODUCTO,deleted_at,NULL',
             // El mínimo de alerta debe ser > 0 si se especifica. Para "sin alerta" se manda null.
             'cantidad_minima' => 'nullable|numeric|gt:0',
+        ], [
+            'id_producto.exists' => 'El producto no existe o está en la papelera.',
         ]);
         $this->assertPuedeVerAlmacen($request, $idAlmacen);
 

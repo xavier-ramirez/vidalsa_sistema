@@ -243,35 +243,24 @@ class Traspaso extends Model
 
     /**
      * Genera el siguiente folio (TR-YYYY-NNNN). Debe llamarse dentro de la misma
-     * transacción que crea el registro para evitar choques en el índice único.
+     * transacción que crea el registro: así un alta fallida devuelve el número.
      * El año va embebido en el folio porque el contador NO se reinicia anualmente
      * (es global) — el año solo indica la cohorte, así nunca chocan.
      *
-     * El withTrashed() de abajo NO significa que el módulo tenga papelera: eliminar un
-     * borrador borra la fila de verdad (TraspasoController@destroy usa forceDelete). Se
-     * mantiene como red de seguridad — si alguna vez quedara una fila con deleted_at, su
-     * NUMERO sigue ocupando el UNIQUE y reusarlo reventaría el INSERT.
+     * El número lo da App\Support\Contador: antes era "el mayor + 1" leído sin candado, y
+     * dos despachos a la vez salían con el mismo TR (el segundo reventaba en el UNIQUE).
+     * El mayor real se le pasa igual, por si hay folios que no salieron del contador.
+     *
+     * El withTrashed() NO significa que el módulo tenga papelera: eliminar un borrador
+     * borra la fila de verdad (TraspasoController@destroy usa forceDelete). Es red de
+     * seguridad: una fila con deleted_at sigue ocupando su NUMERO en el UNIQUE.
      */
     public static function generarNumero(): string
     {
-        $anio = now()->year;
-        // Busca el mayor consecutivo histórico (de cualquier año) con el formato esperado.
-        $max = 0;
-        static::withTrashed()
-            ->where('NUMERO', 'like', 'TR-%')
-            ->pluck('NUMERO')
-            ->each(function ($num) use (&$max) {
-                if (preg_match('/^TR-\d{4}-(\d{4,})$/', (string) $num, $m)) {
-                    $max = max($max, (int) $m[1]);
-                }
-            });
-        $siguiente = $max + 1;
+        $max = (int) static::withTrashed()
+            ->whereRaw("NUMERO REGEXP '^TR-[0-9]{4}-[0-9]{4,}$'")
+            ->max(\DB::raw("CAST(SUBSTRING_INDEX(NUMERO, '-', -1) AS UNSIGNED)"));
 
-        // Defensa contra colisión (raro: dos procesos asignan el mismo nº). El UNIQUE de
-        // la BD igual nos protege, pero así devolvemos el siguiente libre al primer intento.
-        while (static::withTrashed()->where('NUMERO', sprintf('TR-%d-%04d', $anio, $siguiente))->exists()) {
-            $siguiente++;
-        }
-        return sprintf('TR-%d-%04d', $anio, $siguiente);
+        return sprintf('TR-%d-%04d', now()->year, \App\Support\Contador::siguiente('TRASPASO', $max));
     }
 }
