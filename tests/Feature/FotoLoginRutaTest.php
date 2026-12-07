@@ -31,7 +31,7 @@ class FotoLoginRutaTest extends TestCase
         $this->pedir('empty', 'no-cors')->assertOk();
     }
 
-    public function test_rechaza_enlace_directo_otro_sitio_y_fetch_de_consola(): void
+    public function test_rechaza_enlace_directo_otro_sitio_y_fetch_en_modo_cors(): void
     {
         $this->pedir('document', 'navigate')->assertNotFound();
         $this->pedir('image', 'no-cors', 'cross-site')->assertNotFound();

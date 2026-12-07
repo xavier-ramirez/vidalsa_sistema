@@ -33,6 +33,9 @@ class NotasReservadas
     public static function paraDispositivo(int $idUsuario, string $dispositivo): array
     {
         return DB::transaction(function () use ($idUsuario, $dispositivo) {
+            // Uno a la vez por usuario: dos pestañas que piden juntas veían las dos menos del
+            // MINIMO y apartaban un bloque cada una (números de más que acaban en huecos).
+            DB::table('usuarios')->where('ID_USUARIO', $idUsuario)->lockForUpdate()->value('ID_USUARIO');
             $libres = self::libres($idUsuario, $dispositivo);
             if (count($libres) < self::MINIMO) {
                 $nuevos = MovimientoInventario::apartarNumerosNota(self::BLOQUE);

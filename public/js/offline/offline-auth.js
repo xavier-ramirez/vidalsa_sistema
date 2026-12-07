@@ -396,9 +396,13 @@
     // ¿Se intenta el inicio de sesión normal? Lo preguntan el submit y la huella.
     //   · La pantalla cree que SÍ hay servidor y no hay sondeo en vuelo: no se pregunta; el
     //     propio inicio de sesión lo descubre (y si no llega, entrarSinServidor).
-    //   · Un sondeo de hace menos de MS_NO_VIGENTE ya dijo que NO hay (o el navegador está sin
-    //     red): se entra con lo guardado AL INSTANTE, sin volver a esperar. El re-sondeo de
-    //     fondo sigue y, si el servidor vuelve, reingreso.js canjea el pase.
+    //   · Hay acceso guardado en el equipo y un sondeo de hace menos de MS_NO_VIGENTE ya dijo
+    //     que NO hay (o el navegador está sin red): se entra con lo guardado AL INSTANTE, sin
+    //     volver a esperar. El re-sondeo de fondo sigue y, si el servidor vuelve (o solo estaba
+    //     lento: el sondeo sin respuesta en 4 s también cuenta como «no»), reingreso.js canjea
+    //     el pase. Sin acceso guardado no se toma el atajo: lo único que sirve es el servidor.
+    //     Solo lo marca un sondeo (preguntar), no un intento fallido: si no, cada clic lo
+    //     renovaba y, con la red de vuelta, nunca se volvía a probar el servidor.
     //   · El sondeo de la carga todavía no contestó (se pulsó enseguida), o el «no» es viejo:
     //     se espera ese sondeo o se pregunta otra vez. Solo si contesta se intenta el inicio
     //     normal; si falla o no contesta en 4 s, se entra con lo guardado. Sin esperarlo, con
@@ -407,14 +411,15 @@
     //     local no deja a nadie fuera.
     window.OfflineAuth.conServidor = function () {
         if (!sinServidor && !sondeo) return Promise.resolve(true);
-        if (!navigator.onLine || (sinServidor && ultimoNo && Date.now() - ultimoNo < MS_NO_VIGENTE)) return Promise.resolve(false);
+        if (window.OfflineAuth.tieneOffline()
+            && (!navigator.onLine || (sinServidor && ultimoNo && Date.now() - ultimoNo < MS_NO_VIGENTE))) return Promise.resolve(false);
         return preguntar().then(function (hay) { return hay === true; });
     };
 
     // Un intento no llegó al servidor (el inicio de sesión o la huella): desde aquí cuenta
     // como sin servidor —sale la nota, la huella queda solo si abre sin servidor y se vuelve a sondear—.
     window.OfflineAuth.noContesto = function () {
-        sinServidor = true; ultimoNo = Date.now();
+        sinServidor = true;
         refrescarAccesos();
     };
 
@@ -510,7 +515,7 @@
     // mientras no hay red el tic no gasta nada, pero recupera el caso en que
     // navigator.onLine vuelve a true sin disparar 'online' (algunos teléfonos).
     window.addEventListener('online', sondearServidor);
-    window.addEventListener('offline', function () { sinServidor = true; ultimoNo = Date.now(); refrescarAccesos(); });
+    window.addEventListener('offline', function () { sinServidor = true; refrescarAccesos(); });
     // Un solo arranque: sondearServidor() ya pinta al resolverse. Si se salta por no haber
     // nada que decidir, tampoco hay que pintar: el blade ya trae la nota y la huella con
     // display:none, que es el estado de un equipo sin acceso local ni huella registrada.

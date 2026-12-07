@@ -249,6 +249,9 @@ function sePuedeConservar(req, res) {
     // las claves ?__spa=1): pasarla abriria la app sin menu ni scripts. Fuera.
     if (req.headers.get('X-SPA-Navigate') === '1') return false;
     if (u.search.includes('v=') && u.pathname.match(/^\/(js|css|fonts|images|img|icons)\//)) return true;
+    // Las fotos del login (sin ?v=: una por nombre): sin esto, cada despliegue las tiraba y el
+    // login sin red se quedaba sin foto hasta volver a verlas con red.
+    if (u.pathname.startsWith('/foto-login/')) return true;
     return (res.headers.get('Content-Type') || '').includes('text/html') || u.pathname === '/dashboard/alerts-html';
 }
 
@@ -345,16 +348,19 @@ self.addEventListener('fetch', (event) => {
     // el mismo nombre sale nueva al instante) y, sin red, la última copia de ESA foto, guardada
     // sin el ?v= para no juntar versiones. Solo para un <img>: abrir el enlace directo
     // (destination 'document') no lo atiende el SW y la ruta lo rechaza.
+    // Con tope (redConTope): con el wifi sin salida el fetch no falla, se cuelga. Un error del
+    // servidor (503 al desplegar, 500) también da la copia, si la hay.
     if (url.pathname.startsWith('/foto-login/')) {
         if (request.destination !== 'image') return;
+        const guardada = () => caches.match(url.pathname, { ignoreVary: true });
         event.respondWith(
-            fetch(request).then((response) => {
-                if (response && response.status === 200) {
+            redConTope(fetch(request)).then((response) => {
+                if (response.status === 200) {
                     const copy = response.clone();
                     caches.open(RUNTIME_CACHE).then((cache) => cache.put(url.pathname, copy)).catch(() => {});
                 }
-                return response;
-            }).catch(() => caches.match(url.pathname, { ignoreVary: true }).then((m) => m || Response.error()))
+                return response.ok ? response : guardada().then((m) => m || response);
+            }).catch(() => guardada().then((m) => m || Response.error()))
         );
         return;
     }
