@@ -387,6 +387,64 @@ class DocsEquipoEnDriveTest extends MySqlTestCase
         $this->assertNotContains(\App\Models\DocumentoAnexo::driveIdDeLink($nueva), $this->retirados(), 'y esa foto no se retira');
     }
 
+    /** Registrar un equipo nuevo con foto y PDF (el formulario de alta). */
+    private function registrar(array $extra = [])
+    {
+        return $this->actingAs($this->usuario())->post(route('equipos.storeUnified'), $extra + ['__modo' => 'equipo',
+            'TIPO_EQUIPO' => 'CAMIONETA', 'CATEGORIA_FLOTA' => 'FLOTA LIVIANA',
+            'MARCA' => 'PRUEBA', 'MODELO' => 'ALTA-DRIVE', 'ANIO' => 2026,
+            'SERIAL_CHASIS' => 'TEST-ALTA-' . strtoupper(uniqid()), 'ESTADO_OPERATIVO' => 'OPERATIVO',
+            'documentacion' => ['PLACA' => '', 'FECHA_ROTC' => now()->addYear()->toDateString()],
+            'doc_rotc' => $this->pdf(),
+            'foto_equipo' => UploadedFile::fake()->image('foto.jpg', 40, 40),
+        ], ['Accept' => 'application/json']);
+    }
+
+    /** Si el alta no llega a guardarse, la foto y el PDF ya subidos a Drive se retiran. */
+    public function test_registrar_equipo_si_falla_retira_lo_subido(): void
+    {
+        Documentacion::creating(function () { throw new \RuntimeException('falla al guardar (simulada)'); });
+        $r = $this->registrar(['SERIAL_CHASIS' => $serial = 'TEST-ALTA-FALLA-' . strtoupper(uniqid())]);
+        Documentacion::flushEventListeners();
+
+        $this->assertSame(500, $r->status());
+        $this->assertFalse(Equipo::where('SERIAL_CHASIS', $serial)->exists(), 'el equipo no se registró');
+        $retirados = $this->retirados();
+        $this->assertCount(2, $retirados, 'la foto y el PDF subidos se retiran: ' . json_encode($retirados));
+        foreach ($retirados as $id) {
+            $this->assertStringStartsWith('falso-', $id);
+        }
+    }
+
+    /** Un fallo DESPUÉS del commit no retira lo subido: el equipo quedó registrado con eso. */
+    public function test_registrar_equipo_con_fallo_tras_guardar_no_retira_lo_subido(): void
+    {
+        Equipo::saved(function () { \Illuminate\Support\Facades\DB::afterCommit(fn () => throw new \RuntimeException('falla tras el commit (simulada)')); });
+        $r = $this->registrar(['SERIAL_CHASIS' => $serial = 'TEST-ALTA-TRAS-' . strtoupper(uniqid())]);
+        Equipo::flushEventListeners();
+
+        $this->assertSame(500, $r->status());
+        $equipo = Equipo::where('SERIAL_CHASIS', $serial)->first();
+        $this->assertNotNull($equipo, 'el equipo quedó registrado');
+        $this->assertStringStartsWith('/storage/google/falso-', $equipo->FOTO_EQUIPO);
+        $this->assertSame([], $this->retirados(), 'nada de lo subido se retira');
+    }
+
+    /** La foto del catálogo que el alta reemplaza va a la papelera si nadie más la usa. */
+    public function test_registrar_equipo_retira_la_foto_vieja_del_catalogo(): void
+    {
+        $espec = \App\Models\CaracteristicaModelo::query()->first();
+        $this->assertNotNull($espec, 'hace falta un modelo en el catálogo');
+        $vieja = 'foto-cat-alta-' . $espec->ID_ESPEC;
+        $espec->update(['FOTO_REFERENCIAL' => "/storage/google/$vieja"]);
+
+        $this->registrar(['ID_ESPEC' => $espec->ID_ESPEC, 'COLOR' => '',
+            'foto_referencial' => UploadedFile::fake()->image('modelo.jpg', 40, 40)])->assertOk();
+
+        $this->assertStringStartsWith('/storage/google/falso-', $espec->fresh()->FOTO_REFERENCIAL);
+        $this->assertSame([$vieja], $this->papeleraTrasResponder());
+    }
+
     public function test_el_panel_responde_aunque_el_equipo_no_tenga_ningun_documento(): void
     {
         // Un equipo al que nunca se le cargó nada no tiene fila en `documentacion`. El panel

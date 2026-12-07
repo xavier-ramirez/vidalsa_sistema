@@ -975,7 +975,14 @@ class EquipoController extends Controller
         }
 
         // NOW start DB transaction
-        $registrar = function () use ($request, $filesToProcess) {
+        // Lo subido a Drive y las fotos del catalogo que lo nuevo reemplaza: si el registro no
+        // llega a guardarse, lo subido se retira (antes quedaba suelto en Drive); si se guarda,
+        // la foto vieja del catalogo va a la papelera salvo que algo mas la use (job).
+        $subidos = [];
+        $reemplazados = [];
+        $guardado = false;
+        $registrar = function () use ($request, $filesToProcess, &$subidos, &$reemplazados, &$guardado) {
+            DB::afterCommit(function () use (&$guardado) { $guardado = true; });
             $tipoName = strtoupper($request->input('TIPO_EQUIPO'));
             $tipo = TipoEquipo::firstOrCreate(['nombre' => $tipoName]);
             $data = $request->except(['specs', 'responsable', 'documentacion', 'TIPO_EQUIPO', 'doc_propiedad', 'poliza_seguro', 'doc_rotc', 'doc_racda', 'foto_equipo', 'foto_referencial',
@@ -1091,6 +1098,7 @@ class EquipoController extends Controller
                         );
 
                         if ($driveFile && isset($driveFile->id)) {
+                            $subidos[] = $driveFile->id;
                             // Cache Busting: Add version timestamp to URL
                             $timestamp = time();
                             $publicUrl = '/storage/google/' . $driveFile->id . '?v=' . $timestamp;
@@ -1099,10 +1107,10 @@ class EquipoController extends Controller
                             if ($type === 'foto_equipo') {
                                 $equipo->update(['FOTO_EQUIPO' => $publicUrl]);
                             } elseif ($type === 'foto_referencial' && $equipo->ID_ESPEC) {
-                                $espec = CaracteristicaModelo::find($equipo->ID_ESPEC);
+                                $espec = CaracteristicaModelo::lockForUpdate()->find($equipo->ID_ESPEC);
                                 // Del color de la unidad si lo tiene; si no, la del modelo.
                                 if ($espec)
-                                    $espec->guardarFoto($publicUrl, $equipo->COLOR);
+                                    $reemplazados[] = $espec->guardarFoto($publicUrl, $equipo->COLOR);
                             } elseif (in_array($type, ['doc_propiedad', 'poliza_seguro', 'doc_rotc', 'doc_racda'])) {
                                 $colMap = [
                                     'doc_propiedad' => 'LINK_DOC_PROPIEDAD',
@@ -1163,8 +1171,16 @@ class EquipoController extends Controller
             foreach ($filesToProcess as $fileData) {
                 Storage::disk('local')->delete($fileData['path']);
             }
+            // Si ya se guardo (fallo algo despues del commit), lo subido es del equipo y se
+            // queda; si no, se retira de Drive.
+            if ($guardado) {
+                self::retirarReemplazados($reemplazados);
+            } else {
+                array_map([\App\Services\GoogleDriveService::class, 'borrarTrasResponder'], array_filter($subidos));
+            }
             throw $e;
         }
+        self::retirarReemplazados($reemplazados);
 
         $this->olvidarCachesListasEquipos();
 

@@ -64,6 +64,46 @@ PEM;
         ]);
     }
 
+    /**
+     * El teléfono firma si comprobó a la persona (bit UV) y para qué sitio es (rpIdHash). Una
+     * firma válida sin UV (llave que solo pide tocarla) o de otro sitio no entra.
+     */
+    public function test_sin_huella_comprobada_o_de_otro_sitio_no_entra(): void
+    {
+        $privada = openssl_pkey_get_private(self::LLAVE_PRIVADA);
+        $pem = openssl_pkey_get_details($privada)['key'];
+        $u = $this->usuario();
+        $cred = 'PRUEBA-' . Str::random(16);
+        WebAuthnCredential::create([
+            'ID_USUARIO' => $u->ID_USUARIO, 'credential_id' => $cred, 'public_key_pem' => $pem,
+            'nombre_dispositivo' => 'Android', 'counter' => 0, 'created_at' => now(),
+        ]);
+
+        $intentar = function (callable $authData) use ($cred, $privada) {
+            $opciones = $this->postJson('/webauthn/login-options', ['credential_ids' => [$cred]])->assertOk()->json();
+            $clientData = json_encode([
+                'type'      => 'webauthn.get',
+                'challenge' => rtrim(strtr($opciones['challenge'], '+/', '-_'), '='),
+                'origin'    => rtrim(url('/'), '/'),
+            ]);
+            $datos = $authData($opciones['rpId']);
+            openssl_sign($datos . hash('sha256', $clientData, true), $firma, $privada, OPENSSL_ALGO_SHA256);
+
+            return $this->postJson('/webauthn/login', [
+                'credential_id'      => $cred,
+                'authenticator_data' => base64_encode($datos),
+                'client_data_json'   => base64_encode($clientData),
+                'signature'          => base64_encode($firma),
+            ]);
+        };
+
+        $intentar(fn ($rp) => hash('sha256', $rp, true) . chr(0x01) . pack('N', 1))->assertStatus(401);       // solo tocó
+        $intentar(fn ($rp) => hash('sha256', 'otro.sitio', true) . chr(0x05) . pack('N', 2))->assertStatus(401); // otro sitio
+        $this->assertGuest();
+        $intentar(fn ($rp) => hash('sha256', $rp, true) . chr(0x05) . pack('N', 3))->assertOk();                // huella comprobada
+        $this->assertAuthenticatedAs($u);
+    }
+
     /** Usuario de prueba creado DESDE CERO (nunca replicate) y solo dentro de la transacción. */
     private function usuario(): Usuario
     {

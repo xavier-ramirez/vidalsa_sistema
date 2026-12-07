@@ -251,6 +251,17 @@ class WebAuthnController extends Controller
 
         // Verificar firma
         $authenticatorData = base64_decode($request->input('authenticator_data'));
+
+        // El teléfono dice en estos datos (firmados) para qué sitio es y si comprobó a la
+        // persona: bit UP (tocó) y bit UV (huella, cara o PIN del teléfono). Se pide UV
+        // ('required') pero hasta aquí no se miraba: una llave que solo pide tocarla, sin
+        // comprobar quién, también entraba.
+        if (strlen($authenticatorData) < 37
+            || ! hash_equals(hash('sha256', $this->getRpId($request), true), substr($authenticatorData, 0, 32))
+            || (ord($authenticatorData[32]) & 0x05) !== 0x05) {
+            RateLimiter::hit($throttleKey);
+            return response()->json(['error' => 'Verificación biométrica no válida.'], 401);
+        }
         $clientDataHash    = hash('sha256', $clientDataJson, true);
         $signedData        = $authenticatorData . $clientDataHash;
         $signature         = base64_decode($request->input('signature'));
