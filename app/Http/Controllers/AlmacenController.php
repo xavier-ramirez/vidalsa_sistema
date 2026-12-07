@@ -891,7 +891,16 @@ class AlmacenController extends Controller
         // asegurarStock() crea (si no existe) la fila y aplica el mínimo en la misma transacción.
         // Pasar null borra el mínimo; pasar un float lo fija.
         $minimo = $request->filled('cantidad_minima') ? (float) $request->input('cantidad_minima') : null;
-        $stock  = $this->inventario->asegurarStock($idAlmacen, $request->integer('id_producto'), $minimo, /*forzarMinimo*/ true);
+        try {
+            $stock = $this->inventario->asegurarStock($idAlmacen, $request->integer('id_producto'), $minimo, /*forzarMinimo*/ true);
+        } catch (\RuntimeException|\InvalidArgumentException $e) {
+            // Producto o almacén inactivo o inexistente: se dice, en vez de un error 500.
+            // Un fallo de la base (QueryException, deadlock, conexión) sigue siendo un 500.
+            if (! MensajeError::esNuestro($e)) {
+                throw $e;
+            }
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         return response()->json(['message' => 'Stock mínimo actualizado.', 'stock' => $stock->load('producto')]);
     }
@@ -2208,10 +2217,6 @@ class AlmacenController extends Controller
                     return $idAlmDestino;
                 }
             }
-            $consumoInterno = $idAlmDestino === null && $this->esConsumoInterno($almacenLote, $idFrenteDest);
-            if ($error = $this->errorMovilizacionIncompleta($data, $almacenLote, $consumoInterno)) {
-                return $error;
-            }
             if ($idAlmDestino !== null) {
                 // SALIDA hacia un almacén distinto → vía traspaso.
                 if ($error = $this->errorRepartoEnTraspaso($bolsasPorProducto, $sinEleccion)) {
@@ -2531,6 +2536,10 @@ class AlmacenController extends Controller
 
         try {
             $resultado = DB::transaction(function () use ($idAlmacen, $idFrente, $idAlmDestino, $data, $lineas, $optsEntrada, $bolsa, $idUsuario, $transporte, $consumoInterno) {
+                // Primero los números (nota y, si va a otro almacén, envío) y después el stock: el
+                // mismo orden que cualquier salida, para no trabarse con un despacho simultáneo.
+                $tandas    = TandasNota::partir($lineas);
+                $apartados = $this->apartarNumeros($data, $tandas, $idUsuario, $idAlmDestino !== null);
                 // Las filas de saldo, todas de una vez y en el orden de siempre: la entrada y la
                 // salida en cascada de abajo las tocan en otro orden (ver bloquearSaldos).
                 $this->inventario->bloquearSaldos($idAlmacen, array_values(array_unique(array_column($lineas, 'id_producto'))), $bolsa);
@@ -2548,7 +2557,7 @@ class AlmacenController extends Controller
                 if ($idAlmDestino !== null) {
                     // El proyecto tiene almacén propio: traspaso enviado, como la salida normal.
                     return $this->enviarEnTraspasos($data, $idFrente, $idAlmDestino, $idUsuario, $lineas,
-                        array_fill_keys(array_column($lineas, 'id_producto'), $bolsa), $transporte);
+                        array_fill_keys(array_column($lineas, 'id_producto'), $bolsa), $transporte, $apartados);
                 }
 
                 // El proyecto se atiende desde este almacén: salida (consumo) con su nota, o sus
@@ -2562,8 +2571,7 @@ class AlmacenController extends Controller
                     '_frente_saldo'     => $bolsa,
                     'consumo_interno'   => $consumoInterno,
                 ] + $this->datosNotaSalida($data) + $transporte;
-                $tandas  = TandasNota::partir($lineas);
-                $numeros = NotasReservadas::tomarVarias(count($tandas), $data, $idUsuario);
+                [$numeros] = $apartados;
                 foreach ($tandas as $i => $tanda) {
                     foreach ($tanda as $l) {
                         // Destino del renglón (nota horizontal): sale en su columna DESTINO.
@@ -2641,11 +2649,6 @@ class AlmacenController extends Controller
         if ($idAlmDestino instanceof \Illuminate\Http\JsonResponse) {
             return $idAlmDestino;
         }
-        $origen = Almacen::with('frentes:ID_FRENTE')->find((int) $data['id_almacen']);
-        $consumoInterno = $idAlmDestino === null && $this->esConsumoInterno($origen, (int) $data['id_frente_destino']);
-        if ($error = $this->errorMovilizacionIncompleta($data, $origen, $consumoInterno)) {
-            return $error;
-        }
 
         $porClave = [];
         foreach ($data['lineas'] as $l) {
@@ -2685,13 +2688,16 @@ class AlmacenController extends Controller
      * (registrarRecepcionConDespacho), que corre dentro de su propia transacción: ahí esta
      * queda anidada (savepoint) y, si algo falla después, se deshace con todo lo demás.
      *
+     * $apartados: los números [notas, envíos] que quien llama ya apartó antes de bloquear el
+     * stock (apartarNumeros); sin ellos se apartan aquí, también antes del stock.
+     *
      * @return array{numeros: list<string>, traspasos: list<string>}
      */
-    private function enviarEnTraspasos(array $data, int $idFrenteDestino, int $idAlmacenDestino, ?int $idUsuario, array $lineas, array $bolsaPorProducto, array $transporte): array
+    private function enviarEnTraspasos(array $data, int $idFrenteDestino, int $idAlmacenDestino, ?int $idUsuario, array $lineas, array $bolsaPorProducto, array $transporte, ?array $apartados = null): array
     {
-        return DB::transaction(function () use ($data, $idFrenteDestino, $idAlmacenDestino, $idUsuario, $lineas, $bolsaPorProducto, $transporte) {
-            $tandas  = TandasNota::partir($lineas);
-            $numeros = NotasReservadas::tomarVarias(count($tandas), $data, $idUsuario);
+        return DB::transaction(function () use ($data, $idFrenteDestino, $idAlmacenDestino, $idUsuario, $lineas, $bolsaPorProducto, $transporte, $apartados) {
+            $tandas = TandasNota::partir($lineas);
+            [$numeros, $numerosTr] = $apartados ?? $this->apartarNumeros($data, $tandas, $idUsuario, true);
             // Varias notas = varios envíos seguidos, cada uno bloqueando sus productos: se toman
             // TODOS antes, en el orden de cualquier salida, para no cruzarse con otro despacho.
             if (count($tandas) > 1) {
@@ -2705,7 +2711,7 @@ class AlmacenController extends Controller
                 // simultáneos del MISMO almacén con los mismos productos en orden contrario se
                 // traban entre sí.
                 usort($deLaTanda, fn ($a, $b) => $a['id_producto'] <=> $b['id_producto']);
-                $traspasos[] = $this->crearYEnviarTraspaso($data, $idFrenteDestino, $idAlmacenDestino, $idUsuario, $deLaTanda, $bolsaPorProducto, $transporte, $numeros[$i]);
+                $traspasos[] = $this->crearYEnviarTraspaso($data, $idFrenteDestino, $idAlmacenDestino, $idUsuario, $deLaTanda, $bolsaPorProducto, $transporte, $numeros[$i], $numerosTr[$i]);
             }
 
             return ['numeros' => $numeros, 'traspasos' => $traspasos];
@@ -2713,11 +2719,27 @@ class AlmacenController extends Controller
     }
 
     /**
+     * Los números de una salida, UNO por tanda (TandasNota): el de la Nota de Entrega y, si va
+     * a otro almacén ($conEnvio), el del envío TR. Se apartan ANTES de bloquear el stock: todas
+     * las salidas toman los contadores y después el stock, en ese orden (al revés se trababan
+     * entre sí). Devuelve [notas, envíos]; sin envío, la segunda lista va vacía.
+     *
+     * @return array{0: list<string>, 1: list<string>}
+     */
+    private function apartarNumeros(array $data, array $tandas, ?int $idUsuario, bool $conEnvio): array
+    {
+        $notas = NotasReservadas::tomarVarias(count($tandas), $data, $idUsuario);
+        $envios = $conEnvio ? array_map(fn () => \App\Models\Traspaso::generarNumero(), $tandas) : [];
+
+        return [$notas, $envios];
+    }
+
+    /**
      * Crea UN traspaso (una Nota de Entrega, $numeroNota) y lo envía. Solo desde
      * enviarEnTraspasos, que reparte las notas y abre la transacción. $lineas ya vienen
      * ordenadas por ID_PRODUCTO (orden de bloqueo). Devuelve el número del traspaso.
      */
-    private function crearYEnviarTraspaso(array $data, int $idFrenteDestino, int $idAlmacenDestino, ?int $idUsuario, array $lineas, array $bolsaPorProducto, array $transporte, string $numeroNota): string
+    private function crearYEnviarTraspaso(array $data, int $idFrenteDestino, int $idAlmacenDestino, ?int $idUsuario, array $lineas, array $bolsaPorProducto, array $transporte, string $numeroNota, string $numeroTr): string
     {
         $traspaso = $this->traspasos->crearBorrador(
             datos: [
@@ -2728,6 +2750,7 @@ class AlmacenController extends Controller
                 // — así el kardex y el documento comparten el mismo identificador
                 // visible al usuario (TR-... para auditoría, NE-... para el PDF).
                 'referencia'         => $numeroNota,
+                'numero'             => $numeroTr,
                 'motivo'             => $data['motivo'] ?? null,
                 'id_usuario'         => $idUsuario,
             ],
@@ -2927,48 +2950,6 @@ class AlmacenController extends Controller
         }
         return $almacenesDelFrente->isEmpty() ? null : (int) $almacenesDelFrente->first();
     }
-
-    /**
-     * Lo que se MOVILIZA desde un almacén GENERAL sale con su solicitante: Solicitante y Cargo
-     * son obligatorios (pedido del cliente, 30-11-2026). El transporte (Chofer, Cédula,
-     * Vehículo y Placa) quedó OPCIONAL por ahora (03-12-2026), para que empiecen a usar el
-     * sistema; volverá a DATOS_MOVILIZACION. No en consumo interno (el material no viaja; el formulario oculta
-     * el transporte) ni en la salida con número apartado: esa Nota se imprimió y firmó sin
-     * internet, y rechazarla al subir dejaría el papel sin registro. Tampoco en lo que sube la
-     * bandeja (cabecera X-Desde-Bandeja): todo lo hecho sin internet se registra al volver la
-     * conexión, aunque se haya guardado antes de que el formulario pidiera estos datos.
-     * El formulario aplica la misma regla (AlmSalidaNota.datos). Devuelve la respuesta 422 o null.
-     */
-    private function errorMovilizacionIncompleta(array $data, ?Almacen $origen, bool $consumoInterno): ?\Illuminate\Http\JsonResponse
-    {
-        if ($origen?->TIPO !== Almacen::TIPO_GENERAL || $consumoInterno || !empty($data['numero_nota_reservado'])
-            || request()->headers->get('X-Desde-Bandeja') === '1') {
-            return null;
-        }
-        $errores = [];
-        foreach (self::DATOS_MOVILIZACION as $campo => $nombre) {
-            if (trim((string) ($data[$campo] ?? '')) === '') {
-                $errores[$campo] = ["Falta {$nombre}: es obligatorio cuando el material sale del almacén general."];
-            }
-        }
-        if (!$errores) {
-            return null;
-        }
-
-        return response()->json([
-            'message' => 'Faltan datos del solicitante: '
-                . implode(', ', array_map(fn ($c) => self::DATOS_MOVILIZACION[$c], array_keys($errores))) . '.',
-            'errors'  => $errores,
-        ], 422);
-    }
-
-    /** Datos que exige errorMovilizacionIncompleta, [campo del payload => cómo se nombra]. */
-    private const DATOS_MOVILIZACION = [
-        'solicitante'         => 'Solicitante',
-        'cargo_recibe'        => 'Cargo',
-        // Chofer, cédula, vehículo y placa: opcionales por ahora, para que empiecen a usar el
-        // sistema (03-12-2026). Volverán a exigirse aquí y en ALM_MOVILIZACION (almacen_salida_nota.js).
-    ];
 
     /**
      * Consumo INTERNO: la salida se queda en un proyecto del propio almacén que despacha (sin

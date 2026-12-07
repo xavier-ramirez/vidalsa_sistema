@@ -30,8 +30,9 @@ use RuntimeException;
  *    (no por diferencias de cantidad: una nota aceptada entera pasa a RECIBIDO aunque las
  *    cantidades no cuadren). Una nota RECIBIDO_PARCIAL puede volver a recibirse para
  *    completar lo que falta; las líneas ya confirmadas se ignoran (no duplican stock).
- *  - Cancelar (ENVIADO): registra ENTRADA de retorno al origen por cada línea no
- *    recibida; el stock vuelve y el pedido queda CANCELADO con trazo completo.
+ *  - Cancelar (ENVIADO): registra ENTRADA de retorno al origen por lo que sigue en camino,
+ *    por producto y bolsa de la que salió; el stock vuelve y el pedido queda CANCELADO con
+ *    trazo completo.
  *  - Deshacer un movimiento desde el kardex (super.admin): la línea sale del envío y el
  *    envío se recalcula, en la misma transacción (prepararDeshacer / quitarLineasDeshechas).
  */
@@ -53,7 +54,7 @@ class TraspasoService
      * Crea un traspaso en estado BORRADOR. NO toca stock.
      *
      * @param  array  $datos  ['id_almacen_origen', 'id_almacen_destino', 'id_frente_destino'?,
-     *                         'referencia'?, 'motivo'?, 'notas'?, 'id_usuario']
+     *                         'referencia'?, 'motivo'?, 'notas'?, 'id_usuario', 'numero'? (TR ya apartado)]
      * @param  array  $lineas [['id_producto' => int, 'cantidad' => float], ...]  (opcional)
      */
     public function crearBorrador(array $datos, array $lineas = []): Traspaso
@@ -62,7 +63,9 @@ class TraspasoService
 
         return DB::transaction(function () use ($datos, $lineas) {
             $traspaso = new Traspaso();
-            $traspaso->NUMERO              = Traspaso::generarNumero();
+            // El número puede venir ya apartado (despacho de varias notas: se aparta antes de
+            // bloquear el stock, para tomar los candados en el mismo orden que un envío suelto).
+            $traspaso->NUMERO              = $datos['numero'] ?? Traspaso::generarNumero();
             $traspaso->ID_ALMACEN_ORIGEN   = (int) $datos['id_almacen_origen'];
             $traspaso->ID_ALMACEN_DESTINO  = (int) $datos['id_almacen_destino'];
             $traspaso->ID_FRENTE_DESTINO   = $datos['id_frente_destino'] ?? null;
@@ -457,9 +460,15 @@ class TraspasoService
                 // proyecto y el resto prestado de la común o de otro—, un movimiento por bolsa.
                 // La línea solo guarda el ID del PRIMER tramo, y antes TODO volvía a esa bolsa:
                 // el proyecto que prestó quedaba corto para siempre. Ahora se reparte por bolsa
-                // según lo que salió de cada una menos lo ya devuelto a ella; si algo no cuadra
-                // (envíos viejos sin tramos), el resto va a la bolsa del primer tramo.
+                // según lo que salió de cada una menos lo ya devuelto a ella. Si aun así sobra
+                // algo (datos que no cuadran), va a la bolsa del primer tramo; sin movimientos
+                // de salida, a la bolsa por defecto, como antes.
                 $lineas = $lock->lineas()->lockForUpdate()->get();
+                // Todas las bolsas de los productos, tomadas YA y en el orden de cualquier salida
+                // (producto y bolsa ascendentes): el retorno escribe varias bolsas de un mismo
+                // producto, en el orden de los tramos, y sin esto se cruzaba con una salida
+                // simultánea del mismo producto (deadlock).
+                $this->inventario->bloquearSaldos((int) $lock->ID_ALMACEN_ORIGEN, $lineas->pluck('ID_PRODUCTO')->all());
                 $salidas = MovimientoInventario::where('ID_TRASPASO', $lock->ID_TRASPASO)
                     ->where('ID_ALMACEN', $lock->ID_ALMACEN_ORIGEN)
                     ->where('TIPO', MovimientoInventario::TIPO_TRASPASO_SALIDA)

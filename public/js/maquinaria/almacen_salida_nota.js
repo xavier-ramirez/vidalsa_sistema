@@ -29,14 +29,11 @@
     //   frentesPorAlmacen   { ID_ALMACEN: [ID_FRENTE, …] }   → "Proyecto": los del almacén, primero
     //   formatoPorAlmacen   { ID_ALMACEN: "VERTICAL"|… }     → qué campos imprime la hoja
     //   formatoNotaHorizontal  valor de Almacen::FORMATO_NOTA_HORIZONTAL
-    //   tipoPorAlmacen      { ID_ALMACEN: "GENERAL"|"PROYECTO" } → del GENERAL se exige quién
-    //                       recibe (almSalidaExigeMovilizacion)
-    //   tipoGeneral         valor de Almacen::TIPO_GENERAL
     //   rutaLogistica       URL con __ID__ → choferes y vehículos del almacén
     //   idUsuario           para recordar sus departamentos
     //   antesDeSugerir      (opcional) se llama antes de abrir una lista de sugerencias:
     //                       /admin/almacen cierra ahí su menú Acciones (no deben coexistir)
-    var CFG = { frenteContratos: {}, almacenesPorFrente: {}, frentesPorAlmacen: {}, formatoPorAlmacen: {}, formatoNotaHorizontal: '', tipoPorAlmacen: {}, tipoGeneral: 'GENERAL', rutaLogistica: '', idUsuario: 0, antesDeSugerir: null };
+    var CFG = { frenteContratos: {}, almacenesPorFrente: {}, frentesPorAlmacen: {}, formatoPorAlmacen: {}, formatoNotaHorizontal: '', rutaLogistica: '', idUsuario: 0, antesDeSugerir: null };
     // Almacén de ORIGEN de la salida (el que despacha). Texto, como llega del DOM.
     var ID_ORIGEN = '';
 
@@ -282,11 +279,8 @@
             e.preventDefault();
             var tipo = item.getAttribute('data-log');
             var it = (ALM_LOG[item.getAttribute('data-fuente') || tipo] || [])[parseInt(item.getAttribute('data-i'), 10)];
-            // Lo elegido cuenta como escrito: si el campo estaba en rojo (obligatorio), deja de estarlo.
             if (it) ALM_LOG_CAMPOS.forEach(function (c) {
-                if (c.lista !== tipo) return;
-                el(c.id).value = it[c.parte] || '';
-                if (el(c.id).value) almSalidaInputError(c.id, '');
+                if (c.lista === tipo) el(c.id).value = it[c.parte] || '';
             });
             almLogOcultar();
             return;
@@ -366,55 +360,6 @@
         if (msg && dd) { try { dd.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (x) { dd.scrollIntoView(false); } }
     }
 
-    // Aviso de un CAMPO DE TEXTO (Solicitante, Chofer…): el campo en rojo y el aviso justo
-    // debajo, como almSalidaCampoError con los desplegables. El aviso se crea la primera vez.
-    function almSalidaInputError(id, msg) {
-        var inp = el(id); if (!inp) return;
-        inp.classList.toggle('alm-campo-invalido', !!msg);
-        var m = el(id + 'Error');
-        if (!m && msg) {
-            m = document.createElement('div');
-            m.id = id + 'Error'; m.className = 'alm-campo-error'; m.setAttribute('role', 'alert');
-            inp.parentNode.appendChild(m);
-        }
-        if (!m) return;
-        m.textContent = msg || '';
-        m.classList.toggle('visible', !!msg);
-    }
-
-    // ── Del almacén GENERAL: el solicitante, obligatorio ──
-    // Lo que se moviliza desde el almacén general sale con Solicitante y Cargo (pedido del
-    // cliente, 30-11-2026). No en consumo interno: ahí el material no viaja. Misma regla que
-    // el servidor (AlmacenController::errorMovilizacionIncompleta). ÚNICA lista de esos campos.
-    var ALM_MOVILIZACION = [
-        { id: 'almSalidaSolicitante', nombre: 'Solicitante' },
-        { id: 'almSalidaCargoRecibe', nombre: 'Cargo' }
-        // Chofer, Cédula, Vehículo y Placa: opcionales por ahora (03-12-2026), para que
-        // empiecen a usar el sistema. Volverán a exigirse aquí y en DATOS_MOVILIZACION, y su
-        // rótulo volverá a llevar el <span class="alm-req" hidden> *</span> (salida_nota_campos).
-    ];
-    function almSalidaExigeMovilizacion() {
-        var sel = el('almSalidaProyecto');
-        return (CFG.tipoPorAlmacen || {})[ID_ORIGEN] === CFG.tipoGeneral
-            && !almSalidaConsumoInterno(sel ? sel.value : '');
-    }
-    // Asterisco en los rótulos cuando se exigen; si dejan de exigirse, fuera los avisos.
-    function almSalidaSyncObligatorios() {
-        var exige = almSalidaExigeMovilizacion();
-        ALM_MOVILIZACION.forEach(function (c) {
-            var lab = document.querySelector('label[for="' + c.id + '"] .alm-req');
-            if (lab) lab.hidden = !exige;
-            if (!exige) almSalidaInputError(c.id, '');
-        });
-    }
-    // Al escribir en uno marcado, el aviso se va.
-    document.addEventListener('input', function (e) {
-        var t = e.target;
-        if (t && t.id && t.classList && t.classList.contains('alm-campo-invalido')
-            && ALM_MOVILIZACION.some(function (c) { return c.id === t.id; }) && t.value.trim()) {
-            almSalidaInputError(t.id, '');
-        }
-    });
 
     // ── Almacén destino ──
     // Almacenes a los que PUEDE ir el material del proyecto elegido: los del frente
@@ -481,7 +426,6 @@
         var ocultar = almSalidaConsumoInterno(sel ? sel.value : '');
         if (ocultar) ALM_LOG_CAMPOS.forEach(function (c) { var e = el(c.id); if (e) e.value = ''; });
         wrap.hidden = ocultar;
-        almSalidaSyncObligatorios();
     }
 
     window.almSalidaOnProyectoChange = function () {
@@ -511,9 +455,6 @@
         configurar: function (cfg) {
             Object.keys(cfg || {}).forEach(function (k) { CFG[k] = cfg[k]; });
             almDeptoPintar();
-            // Reabrir sin abrir() (Recepción conserva lo escrito): el tipo del almacén pudo
-            // cambiar con la pantalla al día; los asteriscos siguen al CFG nuevo.
-            if (ID_ORIGEN) almSalidaSyncObligatorios();
         },
 
         /** true si el almacén idAlmacen emite la Nota de Entrega HORIZONTAL. */
@@ -538,7 +479,6 @@
              'almSalidaCargoRecibe'].forEach(function (id) { var e = el(id); if (e) e.value = ''; });
             if (opts && opts.motivo) { var mo = el('almSalidaMotivo'); if (mo) mo.value = opts.motivo; }
             ALM_LOG_CAMPOS.forEach(function (c) { var e = el(c.id); if (e) e.value = ''; });
-            ALM_MOVILIZACION.forEach(function (c) { almSalidaInputError(c.id, ''); });
             almLogCargar(ID_ORIGEN);
             almDeptoPintar();
             // El campo Proyecto es un custom-dropdown: lo reseteamos con su helper para que
@@ -568,8 +508,7 @@
          * Lo escrito en el formulario, con los nombres que espera el backend
          * (id_frente_destino, id_almacen_destino, fecha, numero_contrato, numero_rq,
          * solicitante, departamento, motivo, recibido_por, cargo_recibe, transporte_*). Devuelve { error } si falta el
-         * proyecto o, cuando hay que elegirlo, el almacén destino, o —si despacha el almacén
-         * GENERAL— el solicitante y el cargo; si no, { datos }. El aviso
+         * proyecto o, cuando hay que elegirlo, el almacén destino; si no, { datos }. El aviso
          * ya queda pintado debajo de ese campo: quien llama no lo repite al pie del modal.
          */
         datos: function () {
@@ -588,17 +527,6 @@
                 var idDest = v('almSalidaAlmacenDestino');
                 if (!idDest) return falta('destino', 'Este proyecto se maneja en varios almacenes: elige el almacén destino.');
                 d.id_almacen_destino = parseInt(idDest, 10);
-            }
-            // Del almacén general: el solicitante y el cargo (almSalidaExigeMovilizacion).
-            // Se marcan TODOS los que faltan y la vista sube al primero.
-            if (almSalidaExigeMovilizacion()) {
-                var faltan = ALM_MOVILIZACION.filter(function (c) { return !v(c.id); });
-                faltan.forEach(function (c) { almSalidaInputError(c.id, 'Obligatorio: sale del almacén general.'); });
-                if (faltan.length) {
-                    var pri = el(faltan[0].id);
-                    if (pri) { try { pri.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (x) { pri.scrollIntoView(false); } }
-                    return { error: 'Sale del almacén general: falta ' + faltan.map(function (c) { return c.nombre; }).join(', ') + '.' };
-                }
             }
             var fecha  = v('almSalidaFecha');         if (fecha)  d.fecha = fecha;
             // El Contrato N° no se escribe: es el del proyecto. El servidor lo pone igual

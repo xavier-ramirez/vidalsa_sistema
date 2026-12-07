@@ -135,17 +135,14 @@
 
     {{-- SOLICITANTE | CARGO — quien pide el material es quien lo recibe: un solo nombre, que
          sale en SOLICITANTE y en la firma RECIBIDO POR de la nota (almacen_salida_nota.js lo
-         manda también como recibido_por). Vacío = a mano, salvo cuando despacha el almacén
-         GENERAL: ahí estos dos son obligatorios y llevan asterisco
-         (almSalidaSyncObligatorios; el servidor lo vuelve a mirar en
-         AlmacenController::errorMovilizacionIncompleta). --}}
+         manda también como recibido_por). Los dos son opcionales. --}}
     <div class="alm-modal-grid alm-modal-grid-2" style="display:grid;grid-template-columns:1.6fr 1fr;gap:10px;margin-bottom:10px;">
         <div>
-            <label class="alm-nota-label" for="almSalidaSolicitante">Solicitante<span class="alm-req" hidden> *</span></label>
+            <label class="alm-nota-label" for="almSalidaSolicitante">Solicitante</label>
             <input type="text" id="almSalidaSolicitante" class="alm-nota-input" maxlength="150" placeholder="Nombre y apellido" autocomplete="off">
         </div>
         <div>
-            <label class="alm-nota-label" for="almSalidaCargoRecibe">Cargo<span class="alm-req" hidden> *</span></label>
+            <label class="alm-nota-label" for="almSalidaCargoRecibe">Cargo</label>
             <input type="text" id="almSalidaCargoRecibe" class="alm-nota-input" maxlength="100" placeholder="Ej: Supervisor de obra" autocomplete="off">
         </div>
     </div>
@@ -160,7 +157,7 @@
 
     {{-- TRANSPORTE (primero el chofer, luego el vehículo) — lo imprime el bloque "Datos del
          vehículo / Datos del chofer" de la nota, que antes salía en blanco. Opcional: lo que quede vacío sale en blanco
-         para llenarlo a mano (del almacén GENERAL es obligatorio, ver arriba). Sugiere la logística del almacén y la flota de sus frentes
+         para llenarlo a mano. Sugiere la logística del almacén y la flota de sus frentes
          (almLogCargar): el vehículo se busca ESCRIBIENDO su placa o su serial de chasis
          y elegir uno llena los dos campos de su fila. Los dos comparten la lista, que
          sale debajo del campo que se está escribiendo (almLogSugerir).

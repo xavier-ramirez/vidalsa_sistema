@@ -28,8 +28,7 @@ class LogisticaAlmacenTest extends MySqlTestCase
         return $u;
     }
 
-    /** Almacén con un frente propio y un producto con 10 en stock. De PROYECTO: del GENERAL el
-        transporte es obligatorio (errorMovilizacionIncompleta) y aquí se prueba con datos a medias. */
+    /** Almacén de PROYECTO con un frente propio y un producto con 10 en stock. */
     private function almacen(): array
     {
         $sufijo = strtoupper(Str::random(6));

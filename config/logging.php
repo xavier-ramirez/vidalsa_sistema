@@ -73,6 +73,16 @@ return [
             'replace_placeholders' => true,
         ],
 
+        // Las pruebas (phpunit.xml) escriben aquí: sus fallas simuladas no se mezclan con
+        // las reales en laravel-AAAA-MM-DD.log.
+        'pruebas' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/pruebas.log'),
+            'days' => 3,
+            'level' => 'debug',
+            'replace_placeholders' => true,
+        ],
+
         'slack' => [
             'driver' => 'slack',
             'url' => env('LOG_SLACK_WEBHOOK_URL'),

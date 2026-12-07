@@ -393,6 +393,35 @@ class DevolucionMaterialTest extends MySqlTestCase
         $this->assertSame(0.0, $this->saldo($destino->ID_ALMACEN, $p->ID_PRODUCTO));
     }
 
+    /**
+     * Envío en dos tramos (bolsa A y bolsa B) al que se le devolvió una parte antes de recibir:
+     * cancelar devuelve solo lo que sigue en camino, cada parte a su bolsa, y las dos quedan
+     * como estaban antes del envío.
+     */
+    public function test_cancelar_un_envio_en_tramos_con_devolucion_deja_cada_bolsa_entera(): void
+    {
+        [$fA, $fB] = $this->frentes(2);
+        $origen  = $this->almacen(Almacen::TIPO_PROYECTO, [$fA, $fB]);
+        $destino = $this->destino();
+        $p = $this->producto('46');
+        $this->inv->registrarEntrada($origen->ID_ALMACEN, $p->ID_PRODUCTO, 3, ['id_frente' => $fA]);
+        $this->inv->registrarEntrada($origen->ID_ALMACEN, $p->ID_PRODUCTO, 4, ['id_frente' => $fB]);
+        [$nota, $envio] = $this->envioConNota($origen->ID_ALMACEN, $destino->ID_ALMACEN, $p->ID_PRODUCTO, 6);
+        // Sale en dos tramos: 4 de B y 2 de A.
+        $this->assertCount(2, MovimientoInventario::where('NUMERO_NOTA', $nota)->get());
+
+        $this->devolver($nota, [['id_producto' => $p->ID_PRODUCTO, 'cantidad' => 1]])->assertCreated();
+        $this->assertSame(5.0, (float) $envio->lineas->first()->fresh()->CANTIDAD_ENVIADA);
+
+        app(TraspasoService::class)->cancelar($envio->fresh(), ['id_usuario' => $this->usuario()->ID_USUARIO]);
+
+        $bolsa = fn (int $f) => (float) DB::table('almacen_stock')->where('ID_ALMACEN', $origen->ID_ALMACEN)
+            ->where('ID_PRODUCTO', $p->ID_PRODUCTO)->where('ID_FRENTE', $f)->value('CANTIDAD');
+        $this->assertSame(3.0, $bolsa($fA));
+        $this->assertSame(4.0, $bolsa($fB));
+        $this->assertSame(7.0, $this->saldo($origen->ID_ALMACEN, $p->ID_PRODUCTO));
+    }
+
     public function test_deshacer_un_tramo_del_envio_se_lleva_las_devoluciones_de_todos(): void
     {
         // Almacén por proyecto: el envío sale en DOS tramos (bolsa B y bolsa A).

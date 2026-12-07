@@ -164,8 +164,8 @@
 
     function mandar(it, desdeBandeja) {
         const cabeceras = { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', [CABECERA]: it.clave };
-        // Lo que se hizo sin internet sube SIEMPRE: el servidor no le exige lo que el formulario
-        // no pedía cuando se guardó (AlmacenController::errorMovilizacionIncompleta).
+        // Lo hecho sin internet se guarda como se imprimió: el servidor no le completa la firma
+        // RECIBIDO POR (AlmacenController::solicitanteEsQuienRecibe).
         if (desdeBandeja) cabeceras['X-Desde-Bandeja'] = '1';
         // De quién es: si la cookie ya es de otro usuario (equipo compartido), el servidor
         // contesta 401 en vez de aplicarlo a nombre de ese otro (OperacionUnica).

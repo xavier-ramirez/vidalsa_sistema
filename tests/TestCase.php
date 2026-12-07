@@ -60,10 +60,8 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
-     * Quien recibe (el Solicitante) y el transporte de una salida. Del almacen GENERAL son obligatorios
-     * Solicitante y Cargo; el transporte, por ahora opcional, va igual para que la nota salga
-     * completa (AlmacenController::errorMovilizacionIncompleta). Lo suman las pruebas que despachan
-     * desde un almacen general y no prueban eso.
+     * Quien recibe (el Solicitante), su cargo y el transporte de una salida: todos opcionales, van
+     * para que la nota salga completa. Lo suman las pruebas que despachan.
      */
     protected const MOVILIZACION = [
         'solicitante'         => 'PERSONA DE PRUEBA',

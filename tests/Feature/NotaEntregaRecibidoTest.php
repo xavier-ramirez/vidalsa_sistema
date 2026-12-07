@@ -141,30 +141,14 @@ class NotaEntregaRecibidoTest extends MySqlTestCase
     }
 
     /**
-     * Lo que se MOVILIZA desde el almacén GENERAL lleva quién recibe (Solicitante y Cargo,
-     * AlmacenController::errorMovilizacionIncompleta): sin ellos no se registra nada. El
-     * transporte es opcional por ahora.
+     * Del almacén GENERAL a otro proyecto, Solicitante y Cargo son opcionales (07-12-2026): la
+     * salida se registra sin ellos, igual que el transporte.
      */
-    public function test_del_general_a_otro_proyecto_exige_quien_recibe(): void
+    public function test_del_general_a_otro_proyecto_no_exige_quien_recibe(): void
     {
         [$alm, $p] = $this->almacen();
-        $frente = $this->frente();
-        $pedir = fn (array $extra) => $this->actingAs($this->usuario())->postJson(route('almacen.movimientos.lote'), [
-            'tipo' => 'SALIDA', 'id_almacen' => $alm->ID_ALMACEN, 'id_frente_destino' => $frente,
-            'lineas' => [['id_producto' => $p->ID_PRODUCTO, 'cantidad' => 1]],
-        ] + $extra);
-
-        // Quien recibe es el Solicitante (el formulario lo manda en los dos campos).
-        $pedir(['solicitante' => 'Ana Ruiz', 'recibido_por' => 'Ana Ruiz', 'transporte_chofer' => 'EDUARDO ORTIZ', 'transporte_vehiculo' => '  '])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors(['cargo_recibe'])
-            // El transporte es opcional por ahora (03-12-2026).
-            ->assertJsonMissingValidationErrors(['solicitante', 'transporte_chofer', 'transporte_cedula', 'transporte_vehiculo', 'transporte_placa']);
-        $pedir(['cargo_recibe' => 'Almacenista'] + array_diff_key(self::MOVILIZACION, ['solicitante' => 1]))
-            ->assertStatus(422)->assertJsonValidationErrors(['solicitante']);
-        $this->assertSame(0, MovimientoInventario::where('ID_ALMACEN', $alm->ID_ALMACEN)->where('TIPO', 'SALIDA')->count(), 'No registra nada.');
-
-        $pedir(self::MOVILIZACION)->assertSuccessful();
+        $mov = $this->salida($alm, $p, $this->frente());
+        $this->assertSame([null, null], [$mov->SOLICITANTE, $mov->CARGO_RECIBE]);
     }
 
     /**
@@ -205,27 +189,5 @@ class NotaEntregaRecibidoTest extends MySqlTestCase
         ])->assertSuccessful();
         $mov = MovimientoInventario::where('ID_PRODUCTO', $p->ID_PRODUCTO)->where('TIPO', 'SALIDA')->latest('ID_MOVIMIENTO')->first();
         $this->assertSame(['Ana Ruiz', null], [$mov->SOLICITANTE, $mov->RECIBIDO_POR]);
-    }
-
-    public function test_sin_movilizacion_no_se_exige(): void
-    {
-        // Consumo del propio general: el material no viaja.
-        [$alm, $p, $frente] = $this->almacen();
-        $this->salida($alm, $p, $frente);
-
-        // Un almacén de PROYECTO, aunque mande a otro proyecto.
-        $alm->update(['TIPO' => Almacen::TIPO_PROYECTO]);
-        $this->salida($alm, $p, $this->frente());
-
-        // La que trae número apartado: su Nota se imprimió y firmó sin internet.
-        $alm->update(['TIPO' => Almacen::TIPO_GENERAL]);
-        $numero = $this->actingAs($this->usuario())->postJson(route('almacen.notas-reservadas'), ['dispositivo' => (string) Str::uuid()])->json('numeros')[0];
-        $this->assertSame($numero, $this->salida($alm, $p, $this->frente(), ['numero_nota_reservado' => $numero])->NUMERO_NOTA);
-
-        // Lo que sube la bandeja (hecho sin internet, quizá antes de que se pidieran estos datos).
-        $this->actingAs($this->usuario())->withHeader('X-Desde-Bandeja', '1')->postJson(route('almacen.movimientos.lote'), [
-            'tipo' => 'SALIDA', 'id_almacen' => $alm->ID_ALMACEN, 'id_frente_destino' => $this->frente(),
-            'lineas' => [['id_producto' => $p->ID_PRODUCTO, 'cantidad' => 1]],
-        ])->assertSuccessful();
     }
 }

@@ -7,6 +7,7 @@ use App\Models\ProductoInventario;
 use App\Models\Traspaso;
 use App\Services\InventarioService;
 use App\Services\TraspasoService;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Tests\MySqlTestCase;
 
@@ -56,6 +57,25 @@ class ProductoEnPapeleraTest extends MySqlTestCase
         $this->actingAs($this->superAdminGlobal())
             ->patchJson(route('almacen.minimo', $this->origen), ['id_producto' => $this->producto, 'cantidad_minima' => 2])
             ->assertStatus(422)->assertJsonFragment(['El producto no existe o está en la papelera.']);
+    }
+
+    public function test_el_stock_minimo_de_un_producto_inactivo_no_da_error_500(): void
+    {
+        ProductoInventario::whereKey($this->producto)->update(['ESTATUS' => 'INACTIVO']);
+        $this->actingAs($this->superAdminGlobal())
+            ->patchJson(route('almacen.minimo', $this->origen), ['id_producto' => $this->producto, 'cantidad_minima' => 2])
+            ->assertStatus(422)->assertJsonFragment(['message' => 'El producto "PRUEBA PAPELERA" está inactivo.']);
+    }
+
+    /** Un fallo de la base (conexión, deadlock) al guardar el mínimo es un 500, no un 422 que lo esconda. */
+    public function test_un_fallo_de_la_base_al_guardar_el_minimo_es_un_error_del_servidor(): void
+    {
+        $this->mock(InventarioService::class, fn ($m) => $m->shouldReceive('asegurarStock')->andThrow(
+            new QueryException('mysql', 'update almacen_stock', [], new \PDOException('Deadlock found when trying to get lock'))
+        ));
+        $this->actingAs($this->superAdminGlobal())
+            ->patchJson(route('almacen.minimo', $this->origen), ['id_producto' => $this->producto, 'cantidad_minima' => 2])
+            ->assertStatus(500);
     }
 
     public function test_una_entrada_nueva_dice_que_esta_en_la_papelera(): void
