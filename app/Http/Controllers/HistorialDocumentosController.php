@@ -998,6 +998,7 @@ class HistorialDocumentosController extends Controller
                     'usuario',
                 ])
                 ->whereNotNull('ID_AUXILIAR')
+                ->where('ACCION', '!=', 'movilizacion')   // igual que en equipos: aquí no van movilizaciones
                 ->orderByDesc('created_at');
 
             // Scope LOCAL (lista blanca) + lista negra por el ID_FRENTE_ACTUAL del auxiliar.

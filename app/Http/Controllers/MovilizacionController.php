@@ -352,7 +352,8 @@ class MovilizacionController extends Controller
                 $authUser->aplicarScopeFrentesEquipos($consultaAux, 'equipos_auxiliares.ID_FRENTE_ACTUAL');
                 $auxiliares = $consultaAux
                     ->lockForUpdate()
-                    ->get(['ID_AUXILIAR', 'ID_FRENTE_ACTUAL']);
+                    // TIPO/MARCA/MODELO: el nombre del auxiliar en su apunte de auditoría.
+                    ->get(['ID_AUXILIAR', 'ID_FRENTE_ACTUAL', 'TIPO', 'MARCA', 'MODELO']);
             }
 
             if ($equipos->isEmpty() && $auxiliares->isEmpty()) {
@@ -469,10 +470,12 @@ class MovilizacionController extends Controller
 
                 // $origenNombres ya se calculó arriba (para el snapshot del historial) con
                 // el mismo criterio — reusarlo evita repetir la misma query dos veces.
-                foreach ($aMovilizar as $equipo) {
+                // Lo mismo para equipos y auxiliares: antes los auxiliares no dejaban rastro
+                // de quién los movió (el mass-update tampoco dispara su observer).
+                $cambiosDe = function ($frenteOrigenId) use ($overrideOrig, $overrideZona, $origenNombres, $destNombre, $ubicLabel, $actaNum, $firmasAudit) {
                     $origenNom = $overrideOrig !== ''
                         ? $overrideOrig
-                        : ($origenNombres[$equipo->ID_FRENTE_ACTUAL] ?? '—');
+                        : ($origenNombres[$frenteOrigenId] ?? '—');
 
                     $cambios = [
                         'Origen'  => $origenNom . ($overrideZona !== '' ? ' — ' . $overrideZona : ''),
@@ -488,7 +491,13 @@ class MovilizacionController extends Controller
                             $cambios['Firma_' . ($i + 1)] = $val;
                         }
                     }
-                    \App\Models\EquipoAuditLog::registrar($equipo->ID_EQUIPO, 'movilizacion', $cambios);
+                    return $cambios;
+                };
+                foreach ($aMovilizar as $equipo) {
+                    \App\Models\EquipoAuditLog::registrar($equipo->ID_EQUIPO, 'movilizacion', $cambiosDe($equipo->ID_FRENTE_ACTUAL));
+                }
+                foreach ($auxAMovilizar as $aux) {
+                    \App\Models\EquipoAuditLog::registrarAux((int) $aux->ID_AUXILIAR, 'movilizacion', $cambiosDe($aux->ID_FRENTE_ACTUAL), $aux->etiquetaAuditoria());
                 }
             } catch (\Throwable $e) {
                 Log::warning('Auditoría de movilización falló: ' . $e->getMessage());

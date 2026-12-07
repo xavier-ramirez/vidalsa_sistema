@@ -183,6 +183,22 @@ class HistorialDocumentosTest extends MySqlTestCase
         $this->assertStringNotContainsString('de Auxiliar', $html, 'Ni en el desplegable ni en las filas.');
     }
 
+    /** El apunte de quién movilizó un auxiliar no sale en este historial, igual que el de un equipo. */
+    public function test_la_movilizacion_de_un_auxiliar_no_sale_en_el_historial(): void
+    {
+        $yo = Usuario::all()->first(fn ($u) => $u->can('super.admin'));
+        $serial = 'AUXM' . strtoupper(Str::random(8));
+        $aux = \App\Models\EquipoAuxiliar::create(['TIPO' => 'MAQUINA_DE_SOLDAR', 'MARCA' => 'PRUEBA', 'MODELO' => 'MOVIL',
+            'SERIAL' => $serial, 'CREADO_POR' => $yo->ID_USUARIO]);
+        $this->actingAs($yo);
+        EquipoAuditLog::registrarAux($aux->ID_AUXILIAR, 'movilizacion', ['Origen' => 'A', 'Destino' => 'B'], 'PRUEBA');
+        $this->versionUnica();
+
+        $filas = $this->filas($yo, ['search_equipo' => $serial]);
+        $this->assertSame(1, $filas['total'], 'Solo el alta: la movilización no es un evento de documentos.');
+        $this->assertStringNotContainsString('Movilizacion', $filas['html']);
+    }
+
     /** Las correcciones anexas van en "Subida de documento"; ya no hay "Corrección anexa" aparte. */
     public function test_las_correcciones_anexas_van_en_subida_de_documento(): void
     {

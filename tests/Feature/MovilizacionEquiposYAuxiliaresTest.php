@@ -44,6 +44,36 @@ class MovilizacionEquiposYAuxiliaresTest extends MySqlTestCase
         $this->assertSame(0, (int) $auxDespues->CONFIRMADO_EN_SITIO, 'Queda pendiente de confirmar al llegar.');
     }
 
+    public function test_la_auditoria_dice_quien_movio_equipos_y_auxiliares(): void
+    {
+        [$usuario, $equipo, $aux, $destino] = $this->escenario();
+        $antes = (int) \App\Models\EquipoAuditLog::max('ID_LOG');   // la base real ya trae movilizaciones viejas
+        $origenAux = \App\Models\FrenteTrabajo::withTrashed()->where('ID_FRENTE', $aux->ID_FRENTE_ACTUAL)->value('NOMBRE_FRENTE');
+
+        $r = $this->actingAs($usuario)->postJson(route('equipos.bulkMobilize'), [
+            'ids'         => [$equipo->ID_EQUIPO],
+            'aux_ids'     => [$aux->ID_AUXILIAR],
+            'destination' => $destino->NOMBRE_FRENTE,
+            'generar_pdf' => true,
+        ])->assertOk();
+        $acta = str_pad((string) Movilizacion::find($r->json('movilizacion_ids')[0])->CODIGO_CONTROL, 6, '0', STR_PAD_LEFT);
+
+        $deEquipo = \App\Models\EquipoAuditLog::where('ID_LOG', '>', $antes)->where('ID_EQUIPO', $equipo->ID_EQUIPO)->where('ACCION', 'movilizacion')->get();
+        $deAux    = \App\Models\EquipoAuditLog::where('ID_LOG', '>', $antes)->where('ID_AUXILIAR', $aux->ID_AUXILIAR)->where('ACCION', 'movilizacion')->get();
+        $this->assertCount(1, $deEquipo);
+        $this->assertCount(1, $deAux, 'El auxiliar también deja su apunte de quién lo movió.');
+
+        $apunte = $deAux->first();
+        $this->assertSame((int) $usuario->ID_USUARIO, (int) $apunte->ID_USUARIO);
+        $this->assertNull($apunte->ID_EQUIPO);
+        $this->assertSame($origenAux, $apunte->CAMBIOS['Origen'], 'Origen = el frente que el auxiliar dejó.');
+        $this->assertStringStartsWith($destino->NOMBRE_FRENTE, $apunte->CAMBIOS['Destino']);
+        $this->assertSame($acta, $apunte->CAMBIOS['N°_de_acta']);
+        $this->assertSame($deEquipo->first()->CAMBIOS['N°_de_acta'], $acta, 'Misma acta que el equipo.');
+        $this->assertSame(EquipoAuxiliar::find($aux->ID_AUXILIAR)->etiquetaAuditoria(), $apunte->CAMBIOS['_aux_label'], 'Con nombre, por si luego lo borran.');
+        $this->assertNotSame('', $apunte->CAMBIOS['_aux_label']);
+    }
+
     public function test_solo_auxiliares_tambien_se_movilizan(): void
     {
         [$usuario, , $aux, $destino] = $this->escenario();
