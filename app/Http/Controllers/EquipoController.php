@@ -911,6 +911,30 @@ class EquipoController extends Controller
 
         // PERFORMANCE & ROBUSTNESS: Process files BEFORE opening DB transaction
         // This prevents DB locks while waiting for slow disk I/O operations
+        $docFields = [
+            'doc_propiedad' => 'propiedad',
+            'poliza_seguro' => 'poliza',
+            'doc_rotc' => 'rotc',
+            'doc_racda' => 'racda'
+        ];
+
+        // Un PDF cortado a medias no entra, igual que en el resto de la app. Aqui hace falta
+        // decirlo a mano porque este camino sube con uploadFile() directo y no por
+        // GoogleDriveService::subirPdf, que es donde vive la comprobacion. Se miran TODOS
+        // antes de copiar nada al staging (fotos incluidas): si uno falla, no queda basura.
+        foreach ($docFields as $inputName => $docType) {
+            if (!$request->hasFile($inputName)) continue;
+            $file = $request->file($inputName);
+            try {
+                \App\Services\GoogleDriveService::comprobarPdfCompleto(
+                    $file->getRealPath(),
+                    $file->getClientOriginalName() ?: ($docType . '.pdf')
+                );
+            } catch (\App\Exceptions\PdfNoValido $e) {
+                return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+            }
+        }
+
         $filesToProcess = [];
 
         // Handle catalog reference photo if linked
@@ -939,30 +963,10 @@ class EquipoController extends Controller
             ];
         }
 
-        // Handle document files
-        $docFields = [
-            'doc_propiedad' => 'propiedad',
-            'poliza_seguro' => 'poliza',
-            'doc_rotc' => 'rotc',
-            'doc_racda' => 'racda'
-        ];
-
+        // Handle document files (ya comprobados arriba)
         foreach ($docFields as $inputName => $docType) {
             if ($request->hasFile($inputName)) {
                 $file = $request->file($inputName);
-                // Un PDF cortado a medias no entra, igual que en el resto de la app. Aqui hace
-                // falta decirlo a mano porque este camino sube con uploadFile() directo y no
-                // por GoogleDriveService::subirPdf, que es donde vive la comprobacion. Se mira
-                // ANTES de mover nada al staging: si falla, no queda basura a medias.
-                try {
-                    \App\Services\GoogleDriveService::comprobarPdfCompleto(
-                        $file->getRealPath(),
-                        $file->getClientOriginalName() ?: ($docType . '.pdf')
-                    );
-                } catch (\App\Exceptions\PdfNoValido $e) {
-                    return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
-                }
-
                 $filename = $docType . '_' . time() . '.pdf';
                 $path = $file->storeAs('temp_staging', \Illuminate\Support\Str::uuid() . '_' . $filename, 'local');
                 $filesToProcess[] = [
@@ -1097,30 +1101,33 @@ class EquipoController extends Controller
                             $fileData['mime']
                         );
 
-                        if ($driveFile && isset($driveFile->id)) {
-                            $subidos[] = $driveFile->id;
-                            // Cache Busting: Add version timestamp to URL
-                            $timestamp = time();
-                            $publicUrl = '/storage/google/' . $driveFile->id . '?v=' . $timestamp;
+                        // Sin id no hay archivo que enlazar: error, igual que al editar (antes el
+                        // equipo se registraba sin ese archivo y decia "registrado correctamente").
+                        if (!$driveFile || !isset($driveFile->id)) {
+                            throw new \RuntimeException('Drive no devolvió el id del archivo');
+                        }
+                        $subidos[] = $driveFile->id;
+                        // Cache Busting: Add version timestamp to URL
+                        $timestamp = time();
+                        $publicUrl = '/storage/google/' . $driveFile->id . '?v=' . $timestamp;
 
-                            // Apply updates based on type
-                            if ($type === 'foto_equipo') {
-                                $equipo->update(['FOTO_EQUIPO' => $publicUrl]);
-                            } elseif ($type === 'foto_referencial' && $equipo->ID_ESPEC) {
-                                $espec = CaracteristicaModelo::lockForUpdate()->find($equipo->ID_ESPEC);
-                                // Del color de la unidad si lo tiene; si no, la del modelo.
-                                if ($espec)
-                                    $reemplazados[] = $espec->guardarFoto($publicUrl, $equipo->COLOR);
-                            } elseif (in_array($type, ['doc_propiedad', 'poliza_seguro', 'doc_rotc', 'doc_racda'])) {
-                                $colMap = [
-                                    'doc_propiedad' => 'LINK_DOC_PROPIEDAD',
-                                    'poliza_seguro' => 'LINK_POLIZA_SEGURO',
-                                    'doc_rotc' => 'LINK_ROTC',
-                                    'doc_racda' => 'LINK_RACDA'
-                                ];
-                                if (isset($colMap[$type])) {
-                                    $docDataUpdates[$colMap[$type]] = $publicUrl;
-                                }
+                        // Apply updates based on type
+                        if ($type === 'foto_equipo') {
+                            $equipo->update(['FOTO_EQUIPO' => $publicUrl]);
+                        } elseif ($type === 'foto_referencial') {
+                            $espec = $equipo->ID_ESPEC ? CaracteristicaModelo::lockForUpdate()->find($equipo->ID_ESPEC) : null;
+                            // Del color de la unidad si lo tiene; si no, la del modelo. Sin ficha
+                            // (la borraron mientras subia) la foto no queda en nada: se retira.
+                            $reemplazados[] = $espec ? $espec->guardarFoto($publicUrl, $equipo->COLOR) : $publicUrl;
+                        } elseif (in_array($type, ['doc_propiedad', 'poliza_seguro', 'doc_rotc', 'doc_racda'])) {
+                            $colMap = [
+                                'doc_propiedad' => 'LINK_DOC_PROPIEDAD',
+                                'poliza_seguro' => 'LINK_POLIZA_SEGURO',
+                                'doc_rotc' => 'LINK_ROTC',
+                                'doc_racda' => 'LINK_RACDA'
+                            ];
+                            if (isset($colMap[$type])) {
+                                $docDataUpdates[$colMap[$type]] = $publicUrl;
                             }
                         }
 
@@ -1176,7 +1183,7 @@ class EquipoController extends Controller
             if ($guardado) {
                 self::retirarReemplazados($reemplazados);
             } else {
-                array_map([\App\Services\GoogleDriveService::class, 'borrarTrasResponder'], array_filter($subidos));
+                self::retirarDeDrive($subidos);
             }
             throw $e;
         }
@@ -1455,7 +1462,7 @@ class EquipoController extends Controller
         // subido se retira (abajo): no quedan archivos sueltos en Drive.
         $subidos = [];   // ids nuevos en Drive
         $retirarSubidos = function () use (&$subidos) {
-            array_map([\App\Services\GoogleDriveService::class, 'borrarTrasResponder'], array_filter($subidos));
+            self::retirarDeDrive($subidos);
             $subidos = [];
         };
         $fotoReferencial = null;
@@ -1672,8 +1679,13 @@ class EquipoController extends Controller
      */
     private static function retirarReemplazados(array $enlaces): void
     {
-        $ids = array_unique(array_filter(array_map([\App\Models\DocumentoAnexo::class, 'driveIdDeLink'], $enlaces)));
-        array_map([\App\Services\GoogleDriveService::class, 'borrarTrasResponder'], $ids);
+        self::retirarDeDrive(array_map([\App\Models\DocumentoAnexo::class, 'driveIdDeLink'], $enlaces));
+    }
+
+    /** Manda a la papelera de Drive (tras responder) estos ids; los vacios y repetidos no cuentan. */
+    private static function retirarDeDrive(array $ids): void
+    {
+        array_map([\App\Services\GoogleDriveService::class, 'borrarTrasResponder'], array_unique(array_filter($ids)));
     }
 
     public function destroy($id)

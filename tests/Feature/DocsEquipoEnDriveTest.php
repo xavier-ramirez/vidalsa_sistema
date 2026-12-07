@@ -430,6 +430,64 @@ class DocsEquipoEnDriveTest extends MySqlTestCase
         $this->assertSame([], $this->retirados(), 'nada de lo subido se retira');
     }
 
+    /** Un PDF cortado rechaza el alta antes de copiar nada: ni la foto queda en el staging local. */
+    public function test_registrar_equipo_con_pdf_cortado_no_deja_nada_en_staging(): void
+    {
+        $cortado = UploadedFile::fake()->createWithContent('rotc.pdf', "%PDF-1.5
+" . str_repeat('x', 2048));
+        $r = $this->registrar(['SERIAL_CHASIS' => $serial = 'TEST-ALTA-CORTADO-' . strtoupper(uniqid()), 'doc_rotc' => $cortado]);
+
+        $this->assertSame(422, $r->status());
+        $this->assertFalse(Equipo::where('SERIAL_CHASIS', $serial)->exists());
+        $this->assertSame([], Storage::disk('local')->allFiles('temp_staging'), 'la foto no se copió');
+        $this->assertSame([], $this->retirados(), 'nada subió a Drive');
+    }
+
+    /** Si Drive no devuelve el id del archivo, el alta es un error (como al editar), no un registro sin foto. */
+    public function test_registrar_equipo_sin_id_de_drive_no_registra(): void
+    {
+        DriveFalso::usar($this->drive = new class extends DriveFalso {
+            public function uploadFile($folderId, $file, $name = null, $mimeType = null)
+            {
+                return null;
+            }
+        });
+
+        $r = $this->registrar(['SERIAL_CHASIS' => $serial = 'TEST-ALTA-SINID-' . strtoupper(uniqid()), 'doc_rotc' => null, 'documentacion' => []]);
+
+        $this->assertSame(503, $r->status());
+        $this->assertFalse(Equipo::where('SERIAL_CHASIS', $serial)->exists());
+    }
+
+    /** Si la ficha del catálogo desaparece mientras sube su foto, esa foto no queda suelta en Drive. */
+    public function test_registrar_equipo_retira_la_foto_del_catalogo_si_la_ficha_ya_no_esta(): void
+    {
+        $espec = \App\Models\CaracteristicaModelo::query()->first();
+        $this->assertNotNull($espec, 'hace falta un modelo en el catálogo');
+        $quitar = $espec->ID_ESPEC;
+        DriveFalso::usar($this->drive = new class extends DriveFalso {
+            public ?int $quitar = null;
+            public function uploadFile($folderId, $file, $name = null, $mimeType = null)
+            {
+                if ($this->quitar && str_starts_with((string) $name, 'catalog_ref_')) {
+                    \Illuminate\Support\Facades\DB::statement('SET FOREIGN_KEY_CHECKS=0');
+                    \Illuminate\Support\Facades\DB::table('caracteristicas_modelo')->where('ID_ESPEC', $this->quitar)->delete();
+                    \Illuminate\Support\Facades\DB::statement('SET FOREIGN_KEY_CHECKS=1');
+                }
+                return parent::uploadFile($folderId, $file, $name, $mimeType);
+            }
+        });
+        $this->drive->quitar = $quitar;
+
+        $this->registrar(['SERIAL_CHASIS' => $serial = 'TEST-ALTA-SINFICHA-' . strtoupper(uniqid()), 'ID_ESPEC' => $quitar, 'COLOR' => '',
+            'doc_rotc' => null, 'documentacion' => [], 'foto_referencial' => UploadedFile::fake()->image('modelo.jpg', 40, 40)])->assertOk();
+
+        $papelera = $this->papeleraTrasResponder();
+        $this->assertCount(1, $papelera, 'solo la foto del modelo, que ya no tiene ficha: ' . json_encode($papelera));
+        $fotoUnidad = \App\Models\DocumentoAnexo::driveIdDeLink(Equipo::where('SERIAL_CHASIS', $serial)->value('FOTO_EQUIPO'));
+        $this->assertNotContains($fotoUnidad, $papelera, 'la foto de la unidad se queda');
+    }
+
     /** La foto del catálogo que el alta reemplaza va a la papelera si nadie más la usa. */
     public function test_registrar_equipo_retira_la_foto_vieja_del_catalogo(): void
     {
