@@ -619,4 +619,63 @@ class DevolucionMaterialTest extends MySqlTestCase
         $this->assertStringContainsString('Devolución', $mini);
         $this->assertStringContainsString('/admin/almacen/nota-entrega?numero=' . rawurlencode($nota), $mini);
     }
+
+    /**
+     * Lo que otro almacén ya recibió es stock suyo: un usuario que solo ve el origen no lo
+     * devuelve ni baja la nota por debajo de lo recibido (le quitaría stock a un almacén que no
+     * ve). Sin recibir, corregir hacia arriba o sin bajar de lo recibido sigue igual; y quien
+     * ve los dos almacenes (GLOBAL, p.ej. el del GENERAL) lo puede registrar si el destino no lo hace.
+     */
+    public function test_lo_recibido_por_otro_almacen_solo_lo_mueve_quien_tiene_acceso_a_el(): void
+    {
+        $frente  = $this->frentes(1)[0];
+        $origen  = $this->almacen(Almacen::TIPO_GENERAL, [$frente]);
+        $destino = $this->destino();   // sin frentes: un LOCAL no lo ve
+        $p = $this->producto('45');
+        $this->inv->registrarEntrada($origen->ID_ALMACEN, $p->ID_PRODUCTO, 10);
+        [$nota, $envio] = $this->envioConNota($origen->ID_ALMACEN, $destino->ID_ALMACEN, $p->ID_PRODUCTO, 6);
+        $this->recibir($envio, 6);
+
+        // Usuario del origen (LOCAL, solo su frente). En memoria: no se guarda nada del usuario.
+        $local = clone $this->usuario();
+        $local->NIVEL_ACCESO_ALMACEN = 2;
+        $local->ID_FRENTE_ASIGNADO = (string) $frente;
+        $this->assertTrue($origen->visiblePara($local), 'El usuario LOCAL tiene que ver el origen.');
+        $this->assertFalse($destino->fresh()->visiblePara($local), 'El usuario LOCAL no debe ver el destino.');
+
+        $corregir = fn ($u, float $n) => $this->actingAs($u)->postJson(route('almacen.correccion-nota.store'),
+            ['numero' => $nota, 'id_producto' => $p->ID_PRODUCTO, 'cantidad' => $n, 'motivo' => 'Prueba']);
+        $devolverComo = fn ($u, float $n) => $this->actingAs($u)->postJson(route('almacen.devolucion.store'),
+            ['numero' => $nota, 'lineas' => [['id_producto' => $p->ID_PRODUCTO, 'cantidad' => $n]]]);
+
+        // El modal ya avisa por qué no.
+        $ver = $this->actingAs($local)->getJson(route('almacen.ajuste-nota.show', ['numero' => $nota, 'id_producto' => $p->ID_PRODUCTO]))->assertOk();
+        $this->assertStringContainsString('ya lo recibió', (string) $ver->json('devolucion.motivo_no'));
+        $this->assertNull($ver->json('correccion.motivo_no'), 'Corregir sigue abierto (hacia arriba o sin bajar de lo recibido).');
+
+        // Devolver lo recibido: no, y nada se mueve.
+        $devolverComo($local, 2)->assertStatus(422)->assertJsonFragment(['message' => '«' . $p->NOMBRE . '»: ' . DevolucionService::sinAccesoDestino($destino->NOMBRE)]);
+        $this->assertSame(6.0, $this->saldo($destino->ID_ALMACEN, $p->ID_PRODUCTO));
+        $this->assertSame(4.0, $this->saldo($origen->ID_ALMACEN, $p->ID_PRODUCTO));
+
+        // Corregir por debajo de lo recibido: no. Hacia arriba y de vuelta a lo recibido: sí, sin tocar el destino.
+        $corregir($local, 4)->assertStatus(422);
+        $this->assertStringContainsString('hasta 6', (string) $corregir($local, 4)->json('message'));
+        $corregir($local, 8)->assertCreated();
+        $corregir($local, 6)->assertCreated();
+        $this->assertSame(6.0, $this->saldo($destino->ID_ALMACEN, $p->ID_PRODUCTO), 'La corrección del origen no toca lo recibido.');
+        $this->assertSame(4.0, $this->saldo($origen->ID_ALMACEN, $p->ID_PRODUCTO));
+
+        // Quien ve los dos almacenes sí la registra: sale del destino y vuelve al origen.
+        $devolverComo($this->usuario(), 2)->assertCreated();
+        $this->assertSame(4.0, $this->saldo($destino->ID_ALMACEN, $p->ID_PRODUCTO));
+        $this->assertSame(6.0, $this->saldo($origen->ID_ALMACEN, $p->ID_PRODUCTO));
+
+        // Sin recibir, el material sigue siendo del origen: el LOCAL lo devuelve sin problema.
+        [$nota2, $envio2] = $this->envioConNota($origen->ID_ALMACEN, $destino->ID_ALMACEN, $p->ID_PRODUCTO, 3);
+        $this->actingAs($local)->postJson(route('almacen.devolucion.store'),
+            ['numero' => $nota2, 'lineas' => [['id_producto' => $p->ID_PRODUCTO, 'cantidad' => 1]]])->assertCreated();
+        $this->assertSame(4.0, $this->saldo($origen->ID_ALMACEN, $p->ID_PRODUCTO));
+        $this->assertSame(2.0, (float) $envio2->lineas->first()->fresh()->CANTIDAD_ENVIADA, 'Lo que espera el destino baja en lo devuelto.');
+    }
 }

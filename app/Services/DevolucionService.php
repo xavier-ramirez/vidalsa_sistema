@@ -28,7 +28,9 @@ use RuntimeException;
  * o no (el destino puede no usar la app y no recibirlo nunca):
  *  - ya recibido: el material sale del almacén que lo recibió (TRASPASO_SALIDA de retorno,
  *    enlazada a la DEVOLUCION) y vuelve al de origen, a la bolsa de la que salió. Tope: lo
- *    que entró allá y no ha regresado.
+ *    que entró allá y no ha regresado. Como le quita stock a ese almacén, la registra quien
+ *    tiene acceso a él (alguien del destino, que tiene el material, o un usuario GLOBAL):
+ *    el origen solo no puede descontarle a otro almacén lo que ya contó como suyo.
  *  - sin recibir: vuelve al origen y la línea del envío (CANTIDAD_ENVIADA, lo que Recepción
  *    espera) baja en lo devuelto, para que el destino no lo reciba después ni una
  *    cancelación lo devuelva dos veces. Deshacerla lo repone (TraspasoService::reponerLineas).
@@ -79,15 +81,16 @@ class DevolucionService
     /**
      * Por qué no se puede devolver este producto de la nota, o null si se puede. Solo los
      * envíos a otro almacén tienen motivos propios (cancelado, línea repetida o perdida, o
-     * recibido en 0). Sin recibir SÍ se devuelve: ver el docblock de la clase.
+     * recibido en 0). Sin recibir SÍ se devuelve: ver el docblock de la clase. Ya recibido,
+     * $puedeDestino(int $idAlmacen) dice si el usuario tiene acceso al destino (null = no se mira).
      */
-    public function motivoNoDevolvible(Collection $filas): ?string
+    public function motivoNoDevolvible(Collection $filas, ?callable $puedeDestino = null): ?string
     {
-        return $this->motivoEnvio($this->envio($filas));
+        return $this->motivoEnvio($this->envio($filas), $puedeDestino);
     }
 
     /** motivoNoDevolvible con el envío ya leído (null = salida directa). */
-    private function motivoEnvio(?array $envio): ?string
+    private function motivoEnvio(?array $envio, ?callable $puedeDestino = null): ?string
     {
         if ($envio === null) {
             return null;
@@ -104,7 +107,17 @@ class DevolucionService
         if ($envio['linea']->estaConfirmada() && $envio['recibido'] <= self::EPS) {
             return 'El destino no recibió este producto (llegó en 0 o dañado): no hay nada que devolver.';
         }
+        if ($envio['linea']->estaConfirmada() && $puedeDestino && !$puedeDestino((int) $envio['id_destino'])) {
+            return self::sinAccesoDestino($envio['destino']);
+        }
         return null;
+    }
+
+    /** Lo que otro almacén ya recibió solo lo devuelve quien tiene acceso a ese almacén. */
+    public static function sinAccesoDestino(string $destino): string
+    {
+        return "Esto ya lo recibió {$destino} y es stock de ese almacén: la devolución la registra alguien de {$destino}"
+            . ' (que tiene el material) o un usuario con acceso a los dos almacenes.';
     }
 
     /**
@@ -138,6 +151,7 @@ class DevolucionService
             'linea'    => $linea,
             'traspaso' => $traspaso,
             'destino'  => $traspaso?->almacenDestino?->NOMBRE ?? 'el almacén destino',
+            'id_destino' => (int) ($traspaso?->ID_ALMACEN_DESTINO ?? 0),
             'entrada'  => $linea?->movimientoEntrada,
             'recibido' => round((float) ($linea?->movimientoEntrada?->CANTIDAD ?? 0), 3),
             'devuelto_destino' => round($devueltoDestino, 3),
@@ -210,7 +224,7 @@ class DevolucionService
      * Registra la devolución.
      *
      * $lineas: [['id_producto', 'cantidad'], …] — un producto por línea.
-     * $datos : 'motivo', 'id_usuario'. La fecha es la de hoy.
+     * $datos : 'motivo', 'id_usuario', 'puede_destino' (ver motivoNoDevolvible). La fecha es la de hoy.
      */
     public function registrar(string $numero, array $lineas, array $datos): void
     {
@@ -259,7 +273,7 @@ class DevolucionService
                 }
 
                 $envio = $this->envio($filas);
-                if ($motivo = $this->motivoEnvio($envio)) {
+                if ($motivo = $this->motivoEnvio($envio, $datos['puede_destino'] ?? null)) {
                     throw new RuntimeException("«{$nombre}»: {$motivo}");
                 }
                 [, , $pendiente] = $this->cuentas($filas, $porDevolver, $envio);

@@ -67,7 +67,7 @@ class AjusteNotaController extends Controller
 
         // Por qué NO se puede cada cosa (null = sí se puede). El orden importa: primero lo que
         // es de la nota, después la clave del usuario.
-        $noDevolver = $this->devoluciones->motivoNoDevolvible($filas)
+        $noDevolver = $this->devoluciones->motivoNoDevolvible($filas, $this->puedeAlmacen($user))
             ?? ($linea['pendiente'] <= InventarioService::EPS ? 'Ya no queda nada por devolver de este producto.' : null)
             ?? ($puedeDevolver ? null : 'Registrar una devolución pide la clave «almacen.movimiento».');
         $noCorregir = $this->correcciones->motivoNoCorregible($filas)
@@ -123,8 +123,9 @@ class AjusteNotaController extends Controller
         }
         try {
             $this->devoluciones->registrar($numero, $data['lineas'], [
-                'motivo'     => $data['motivo'] ?? null,
-                'id_usuario' => $request->user()->ID_USUARIO,
+                'motivo'        => $data['motivo'] ?? null,
+                'id_usuario'    => $request->user()->ID_USUARIO,
+                'puede_destino' => $this->puedeAlmacen($request->user()),
             ]);
         } catch (Throwable $e) {
             $this->soltarClave($data['clave'] ?? null);
@@ -163,6 +164,7 @@ class AjusteNotaController extends Controller
                 'motivo'          => $data['motivo'],
                 'id_usuario'      => $request->user()->ID_USUARIO,
                 'entregado_visto' => $data['entregado_visto'] ?? null,
+                'puede_destino'   => $this->puedeAlmacen($request->user()),
             ]);
         } catch (Throwable $e) {
             $this->soltarClave($data['clave'] ?? null);
@@ -203,6 +205,16 @@ class AjusteNotaController extends Controller
         }
         Almacen::assertVisibleOrFail($request->user(), (int) $idAlmacen);
         return null;
+    }
+
+    /**
+     * ¿El usuario tiene acceso a ese almacén? Lo que otro almacén ya recibió de un envío es stock
+     * suyo: devolverlo, o corregir la nota por debajo de lo recibido, se lo quita, así que solo lo
+     * hace alguien de ese almacén (tiene el material) o un usuario GLOBAL.
+     */
+    private function puedeAlmacen($user): callable
+    {
+        return static fn (int $idAlmacen): bool => (bool) Almacen::find($idAlmacen)?->visiblePara($user);
     }
 
     /** N° de nota como se guarda: sin espacios y en mayúsculas (se teclea "ne-2026-0123"). */

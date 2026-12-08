@@ -82,7 +82,9 @@ class CorreccionNotaService
 
     /**
      * Deja el producto $idProducto de la nota $numero en $nueva.
-     * $datos: 'motivo', 'id_usuario'.
+     * $datos: 'motivo', 'id_usuario', 'puede_destino' (callable(int $idAlmacen): bool; null = no
+     * se mira): bajar la nota de un envío por debajo de lo que el destino ya recibió le quita
+     * stock a ese almacén, y eso solo lo hace quien tiene acceso a él.
      */
     public function corregir(string $numero, int $idProducto, float $nueva, array $datos): void
     {
@@ -140,7 +142,7 @@ class CorreccionNotaService
             $this->inventario->bloquearSaldos((int) $filas->first()->ID_ALMACEN, [$idProducto]);
             $nuevas = $this->repartir($filas, $nueva - $actual);
             if ($envio = $this->devoluciones->envio($filas)) {
-                $nuevas += $this->ajustarEnvio($envio, $nueva, $linea['devuelto']);
+                $nuevas += $this->ajustarEnvio($envio, $nueva, $linea['devuelto'], $datos['puede_destino'] ?? null);
             }
             $this->inventario->corregirCantidadesSalida($nuevas);
 
@@ -164,10 +166,11 @@ class CorreccionNotaService
      *    recibir (eso ya no estaba en camino).
      *  - Ya recibido: lo recibido no puede pasar de lo que salió. Si la nota BAJA por debajo de
      *    lo que el destino dio por recibido, eso baja también —y su entrada— con el saldo del
-     *    destino comprobado (corregirCantidadesSalida). Si SUBE, lo recibido no se inventa:
+     *    destino comprobado (corregirCantidadesSalida), y solo si el usuario tiene acceso al
+     *    destino ($puedeDestino): es stock de ese almacén. Si SUBE, lo recibido no se inventa:
      *    queda como se contó y la línea marca el faltante.
      */
-    private function ajustarEnvio(array $envio, float $nueva, float $devuelto): array
+    private function ajustarEnvio(array $envio, float $nueva, float $devuelto, ?callable $puedeDestino = null): array
     {
         $linea = $envio['linea'];
         $devueltoAntes = round($devuelto - $envio['devuelto_destino'], 3);
@@ -184,6 +187,14 @@ class CorreccionNotaService
                 if ($envio['entrada'] && (float) $envio['entrada']->CANTIDAD > $enviada + self::EPS) {
                     if ($enviada <= self::EPS) {
                         throw new RuntimeException('Así no quedaría nada recibido en ' . $envio['destino'] . ': usa «Deshacer».');
+                    }
+                    if ($puedeDestino && !$puedeDestino((int) $envio['id_destino'])) {
+                        throw new RuntimeException(sprintf(
+                            '%s ya recibió %s y es stock de ese almacén: puedes bajar la nota hasta %s, no menos. '
+                            . 'Por debajo, lo corrige alguien de %s o un usuario con acceso a los dos almacenes.',
+                            $envio['destino'], InventarioService::num((float) $envio['entrada']->CANTIDAD),
+                            InventarioService::num((float) $envio['entrada']->CANTIDAD + $devueltoAntes), $envio['destino']
+                        ));
                     }
                     $cambios[(int) $envio['entrada']->ID_MOVIMIENTO] = $enviada;
                 }
