@@ -191,7 +191,7 @@ class CorreccionNotaService
                     if ($puedeDestino && !$puedeDestino((int) $envio['id_destino'])) {
                         throw new RuntimeException(sprintf(
                             '%s ya recibió %s y es stock de ese almacén: puedes bajar la nota hasta %s, no menos. '
-                            . 'Por debajo, lo corrige alguien de %s o un usuario con acceso a los dos almacenes.',
+                            . 'Por debajo, lo corrige un usuario que también tenga acceso a %s (por ejemplo, uno con acceso a todos los almacenes).',
                             $envio['destino'], InventarioService::num((float) $envio['entrada']->CANTIDAD),
                             InventarioService::num((float) $envio['entrada']->CANTIDAD + $devueltoAntes), $envio['destino']
                         ));

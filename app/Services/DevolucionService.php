@@ -28,9 +28,9 @@ use RuntimeException;
  * o no (el destino puede no usar la app y no recibirlo nunca):
  *  - ya recibido: el material sale del almacén que lo recibió (TRASPASO_SALIDA de retorno,
  *    enlazada a la DEVOLUCION) y vuelve al de origen, a la bolsa de la que salió. Tope: lo
- *    que entró allá y no ha regresado. Como le quita stock a ese almacén, la registra quien
- *    tiene acceso a él (alguien del destino, que tiene el material, o un usuario GLOBAL):
- *    el origen solo no puede descontarle a otro almacén lo que ya contó como suyo.
+ *    que entró allá y no ha regresado. Como le quita stock a ese almacén, la registra un
+ *    usuario que ve los dos (la nota es del origen; p. ej. uno GLOBAL): el origen solo no
+ *    puede descontarle a otro almacén lo que ya contó como suyo.
  *  - sin recibir: vuelve al origen y la línea del envío (CANTIDAD_ENVIADA, lo que Recepción
  *    espera) baja en lo devuelto, para que el destino no lo reciba después ni una
  *    cancelación lo devuelva dos veces. Deshacerla lo repone (TraspasoService::reponerLineas).
@@ -116,8 +116,8 @@ class DevolucionService
     /** Lo que otro almacén ya recibió solo lo devuelve quien tiene acceso a ese almacén. */
     public static function sinAccesoDestino(string $destino): string
     {
-        return "Esto ya lo recibió {$destino} y es stock de ese almacén: la devolución la registra alguien de {$destino}"
-            . ' (que tiene el material) o un usuario con acceso a los dos almacenes.';
+        return "Esto ya lo recibió {$destino} y es stock de ese almacén: la devolución la registra un usuario"
+            . " que también tenga acceso a {$destino} (por ejemplo, uno con acceso a todos los almacenes).";
     }
 
     /**

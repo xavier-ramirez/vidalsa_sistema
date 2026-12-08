@@ -210,7 +210,7 @@ class AjusteNotaController extends Controller
     /**
      * ¿El usuario tiene acceso a ese almacén? Lo que otro almacén ya recibió de un envío es stock
      * suyo: devolverlo, o corregir la nota por debajo de lo recibido, se lo quita, así que solo lo
-     * hace alguien de ese almacén (tiene el material) o un usuario GLOBAL.
+     * hace quien ve ese almacén además del de la nota (assertNotaVisible), p. ej. uno GLOBAL.
      */
     private function puedeAlmacen($user): callable
     {
