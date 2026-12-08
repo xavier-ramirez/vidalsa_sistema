@@ -624,7 +624,7 @@ class DevolucionMaterialTest extends MySqlTestCase
      * Lo que otro almacén ya recibió es stock suyo: un usuario que solo ve el origen no lo
      * devuelve ni baja la nota por debajo de lo recibido (le quitaría stock a un almacén que no
      * ve). Sin recibir, corregir hacia arriba o sin bajar de lo recibido sigue igual; y quien
-     * ve los dos almacenes (GLOBAL, p.ej. el del GENERAL) lo puede registrar si el destino no lo hace.
+     * ve los dos almacenes (p. ej. uno GLOBAL) sí lo registra.
      */
     public function test_lo_recibido_por_otro_almacen_solo_lo_mueve_quien_tiene_acceso_a_el(): void
     {
@@ -659,8 +659,7 @@ class DevolucionMaterialTest extends MySqlTestCase
         $this->assertSame(4.0, $this->saldo($origen->ID_ALMACEN, $p->ID_PRODUCTO));
 
         // Corregir por debajo de lo recibido: no. Hacia arriba y de vuelta a lo recibido: sí, sin tocar el destino.
-        $corregir($local, 4)->assertStatus(422);
-        $this->assertStringContainsString('hasta 6', (string) $corregir($local, 4)->json('message'));
+        $this->assertStringContainsString('hasta 6', (string) $corregir($local, 4)->assertStatus(422)->json('message'));
         $corregir($local, 8)->assertCreated();
         $corregir($local, 6)->assertCreated();
         $this->assertSame(6.0, $this->saldo($destino->ID_ALMACEN, $p->ID_PRODUCTO), 'La corrección del origen no toca lo recibido.');
