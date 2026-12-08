@@ -22,8 +22,15 @@ class ReingresoController extends Controller
     {
         $request->validate(['anterior' => ['nullable', 'string', 'max:64'], 'nuevo' => ['nullable', 'string', 'size:64']]);
 
+        // El pase va atado a la cookie del equipo. Sin ella todavía (equipo() la deja puesta en
+        // esta respuesta) no hay pase: reingreso.js guarda el candidato y lo vuelve a pedir.
+        $equipo = BloqueoIp::equipo($request);
+        if ($equipo === null) {
+            return response()->json(['message' => 'Vuelve a intentarlo.'], 409)->header('Cache-Control', 'no-store');
+        }
+
         return response()
-            ->json(['pase' => PaseReingreso::emitir($request->user(), $request->input('anterior'), $request->input('nuevo'))])
+            ->json(['pase' => PaseReingreso::emitir($request->user(), $equipo, $request->input('anterior'), $request->input('nuevo'))])
             ->header('Cache-Control', 'no-store');
     }
 
@@ -34,10 +41,13 @@ class ReingresoController extends Controller
 
         // 403 y no 422: el pase no se tocó y sigue sirviendo; reingreso.js lo reintenta después
         // (con 422 lo daba por muerto y lo borraba del equipo).
-        if (BloqueoIp::motivoBloqueo($request->ip(), BloqueoIp::equipo($request))) {
+        $equipo = BloqueoIp::equipo($request);
+        if (BloqueoIp::motivoBloqueo($request->ip(), $equipo)) {
             return response()->json(['ok' => false, 'motivo' => 'bloqueado'], 403);
         }
-        $usuario = PaseReingreso::canjear((string) $request->input('pase'));
+        // Solo en el equipo que lo pidió: copiado a otro, no abre nada (y se gasta).
+        $pase = (string) $request->input('pase');
+        $usuario = PaseReingreso::canjear($pase, $equipo);
         if (!$usuario) {
             return response()->json(['ok' => false], 422);
         }
@@ -45,8 +55,15 @@ class ReingresoController extends Controller
         Auth::login($usuario);
         LoginController::abrirSesion($request, $usuario);
 
+        // El siguiente nunca es el mismo que se acaba de gastar: si no, el pase se renovaría a
+        // sí mismo y no dejaría de servir nunca.
+        $nuevo = $request->input('nuevo');
+        if ($nuevo === $pase) {
+            $nuevo = null;
+        }
+
         return response()
-            ->json(['ok' => true, 'pase' => PaseReingreso::emitir($usuario, null, $request->input('nuevo')), 'csrf' => csrf_token()])
+            ->json(['ok' => true, 'pase' => PaseReingreso::emitir($usuario, $equipo, null, $nuevo), 'csrf' => csrf_token()])
             ->header('Cache-Control', 'no-store');
     }
 }

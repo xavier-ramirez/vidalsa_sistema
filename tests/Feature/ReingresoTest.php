@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\BloqueoIp;
 use App\Support\PaseReingreso;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -10,10 +11,21 @@ use Tests\MySqlTestCase;
 /**
  * Pase de reingreso (PaseReingreso, ReingresoController): quien entró sin conexión vuelve a
  * tener sesión al volver el servidor sin pasar por el inicio de sesión. Un solo uso, y no
- * sirve con otra clave, desactivado, con cambio de clave pendiente o vencido.
+ * sirve con otra clave, desactivado, con cambio de clave pendiente, vencido ni en otro equipo.
  */
 class ReingresoTest extends MySqlTestCase
 {
+    /** La cookie de este navegador (BloqueoIp::COOKIE_EQUIPO): el pase va atado a ella. */
+    private const EQUIPO = 'e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0';
+    private const OTRO_EQUIPO = 'a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // withCredentials: sin esto postJson no manda cookies.
+        $this->withCredentials()->withCookie(BloqueoIp::COOKIE_EQUIPO, self::EQUIPO);
+    }
+
     public function test_el_pase_se_pide_con_sesion(): void
     {
         $this->postJson('/sesion/pase')->assertUnauthorized();
@@ -83,12 +95,12 @@ class ReingresoTest extends MySqlTestCase
         $usuario = $this->superAdminGlobal();
         DB::table(PaseReingreso::TABLA)->where('ID_USUARIO', $usuario->ID_USUARIO)->delete();
 
-        $viejo = PaseReingreso::emitir($usuario);
-        PaseReingreso::emitir($usuario, $viejo);
-        $this->assertNull(PaseReingreso::canjear($viejo), 'el anterior ya no sirve');
+        $viejo = PaseReingreso::emitir($usuario, self::EQUIPO);
+        PaseReingreso::emitir($usuario, self::EQUIPO, $viejo);
+        $this->assertNull(PaseReingreso::canjear($viejo, self::EQUIPO), 'el anterior ya no sirve');
 
         foreach (range(1, PaseReingreso::MAX_POR_USUARIO + 3) as $_) {
-            PaseReingreso::emitir($usuario);
+            PaseReingreso::emitir($usuario, self::EQUIPO);
         }
         $this->assertSame(PaseReingreso::MAX_POR_USUARIO, DB::table(PaseReingreso::TABLA)->where('ID_USUARIO', $usuario->ID_USUARIO)->count());
     }
@@ -119,7 +131,7 @@ class ReingresoTest extends MySqlTestCase
     {
         $usuario = $this->superAdminGlobal();
         DB::table(PaseReingreso::TABLA)->where('ID_USUARIO', $usuario->ID_USUARIO)->delete();
-        $viejo = PaseReingreso::emitir($usuario);
+        $viejo = PaseReingreso::emitir($usuario, self::EQUIPO);
         $propuesto = bin2hex(random_bytes(32));
 
         $this->actingAs($usuario);
@@ -129,8 +141,8 @@ class ReingresoTest extends MySqlTestCase
         $this->assertSame(1, DB::table(PaseReingreso::TABLA)->where('ID_USUARIO', $usuario->ID_USUARIO)->count());
         $this->salir();
 
-        $this->assertNull(PaseReingreso::canjear($viejo));
-        $this->assertSame($usuario->ID_USUARIO, PaseReingreso::canjear($propuesto)?->ID_USUARIO);
+        $this->assertNull(PaseReingreso::canjear($viejo, self::EQUIPO));
+        $this->assertSame($usuario->ID_USUARIO, PaseReingreso::canjear($propuesto, self::EQUIPO)?->ID_USUARIO);
     }
 
     /** El reintento no devuelve un pase que ya no serviría (la clave cambió entre medias). */
@@ -138,14 +150,14 @@ class ReingresoTest extends MySqlTestCase
     {
         $usuario = $this->superAdminGlobal();
         $propuesto = bin2hex(random_bytes(32));
-        $this->assertSame($propuesto, PaseReingreso::emitir($usuario, null, $propuesto));
+        $this->assertSame($propuesto, PaseReingreso::emitir($usuario, self::EQUIPO, null, $propuesto));
         DB::table('usuarios')->where('ID_USUARIO', $usuario->ID_USUARIO)->update(['PASSWORD_HASH' => bcrypt('otra-clave')]);
         $usuario = $usuario->fresh();
 
-        $otro = PaseReingreso::emitir($usuario, null, $propuesto);
+        $otro = PaseReingreso::emitir($usuario, self::EQUIPO, null, $propuesto);
         $this->assertNotSame($propuesto, $otro, 'uno nuevo, con la clave de ahora');
-        $this->assertNull(PaseReingreso::canjear($propuesto));
-        $this->assertSame($usuario->ID_USUARIO, PaseReingreso::canjear($otro)?->ID_USUARIO);
+        $this->assertNull(PaseReingreso::canjear($propuesto, self::EQUIPO));
+        $this->assertSame($usuario->ID_USUARIO, PaseReingreso::canjear($otro, self::EQUIPO)?->ID_USUARIO);
     }
 
     /** Un IP bloqueado no gasta ni invalida el pase: 403 (reingreso.js no lo borra) y sirve después. */
@@ -167,12 +179,12 @@ class ReingresoTest extends MySqlTestCase
     {
         $usuario = $this->superAdminGlobal();
         $this->actingAs($usuario)->postJson('/sesion/pase', ['nuevo' => 'corto'])->assertStatus(422);
-        $this->assertNotSame(str_repeat('z', 64), PaseReingreso::emitir($usuario, null, str_repeat('z', 64)), 'sin formato: uno al azar');
+        $this->assertNotSame(str_repeat('z', 64), PaseReingreso::emitir($usuario, self::EQUIPO, null, str_repeat('z', 64)), 'sin formato: uno al azar');
 
         $otro = \App\Models\Usuario::where('ID_USUARIO', '!=', $usuario->ID_USUARIO)->firstOrFail();
-        $suyo = PaseReingreso::emitir($otro);
-        $this->assertNotSame($suyo, PaseReingreso::emitir($usuario, null, $suyo), 'el pase de otro no pasa a ser de este');
-        $this->assertSame($otro->ID_USUARIO, PaseReingreso::canjear($suyo)?->ID_USUARIO, 'y el del otro sigue siendo suyo');
+        $suyo = PaseReingreso::emitir($otro, self::EQUIPO);
+        $this->assertNotSame($suyo, PaseReingreso::emitir($usuario, self::EQUIPO, null, $suyo), 'el pase de otro no pasa a ser de este');
+        $this->assertSame($otro->ID_USUARIO, PaseReingreso::canjear($suyo, self::EQUIPO)?->ID_USUARIO, 'y el del otro sigue siendo suyo');
     }
 
     public function test_el_login_con_clave_abre_la_sesion_igual_que_el_pase(): void
@@ -199,6 +211,59 @@ class ReingresoTest extends MySqlTestCase
             ->get('/menu')->assertRedirect('/?aviso=sesion_expirada&volver=' . rawurlencode('/menu'));
         // Una petición de datos no lleva la vuelta: responde 401.
         $this->getJson('/menu')->assertUnauthorized();
+    }
+
+    /**
+     * Copiado a otro equipo (o pedido desde un navegador sin la cookie del equipo), el pase no
+     * abre nada, y queda gastado: el que lo probó no lo guarda para después.
+     */
+    public function test_el_pase_solo_sirve_en_el_equipo_que_lo_pidio(): void
+    {
+        $usuario = $this->superAdminGlobal();
+
+        $pase = $this->paseDe($usuario);
+        $this->withCookie(BloqueoIp::COOKIE_EQUIPO, self::OTRO_EQUIPO)
+            ->postJson('/sesion/reanudar', ['pase' => $pase])->assertStatus(422);
+        $this->assertGuest();
+        $this->withCookie(BloqueoIp::COOKIE_EQUIPO, self::EQUIPO)
+            ->postJson('/sesion/reanudar', ['pase' => $pase])->assertStatus(422);   // ya gastado
+        $this->assertGuest();
+
+        $pase = $this->paseDe($usuario);
+        $this->assertNull(PaseReingreso::canjear($pase, null), 'sin cookie de equipo, nada');
+        $pase = $this->paseDe($usuario);
+        $this->assertNull(PaseReingreso::canjear($pase, self::OTRO_EQUIPO));
+    }
+
+    /** El canje no adopta como siguiente el mismo pase: así nunca dejaría de servir. */
+    public function test_el_pase_no_se_renueva_a_si_mismo(): void
+    {
+        $usuario = $this->superAdminGlobal();
+        $pase = $this->paseDe($usuario);
+
+        $r = $this->postJson('/sesion/reanudar', ['pase' => $pase, 'nuevo' => $pase])->assertOk();
+        $this->assertNotSame($pase, $r->json('pase'));
+        $this->salir();
+
+        $this->postJson('/sesion/reanudar', ['pase' => $pase])->assertStatus(422);
+        $this->salir();
+        $this->postJson('/sesion/reanudar', ['pase' => $r->json('pase')])->assertOk();
+        $this->assertAuthenticatedAs($usuario);
+    }
+
+    /** Sin la cookie del equipo no se da pase (409); la respuesta la deja puesta y el siguiente pedido sí. */
+    public function test_sin_cookie_de_equipo_no_se_da_pase_hasta_tenerla(): void
+    {
+        $usuario = $this->superAdminGlobal();
+        $this->defaultCookies = [];
+
+        $r = $this->actingAs($usuario)->postJson('/sesion/pase')->assertStatus(409);
+        $cookie = collect($r->headers->getCookies())->first(fn ($c) => $c->getName() === BloqueoIp::COOKIE_EQUIPO);
+        $this->assertNotNull($cookie, 'la respuesta deja la cookie del equipo');
+        $this->assertTrue($cookie->isHttpOnly(), 'httpOnly: un script de la página no la lee');
+
+        $this->withCookie(BloqueoIp::COOKIE_EQUIPO, self::EQUIPO);
+        $this->postJson('/sesion/pase')->assertOk()->assertJsonStructure(['pase']);
     }
 
     /** Un pase pedido con sesión, como lo pide reingreso.js; después se sale. */
