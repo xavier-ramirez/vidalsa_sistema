@@ -51,30 +51,10 @@ return [
         'es_servidor' => env('DRIVE_ES_SERVIDOR'),
     ],
 
-    // Segundo lector de documentos (App\Services\LectorGemini): Gemini mira el PDF entero
-    // cuando el OCR de Drive no alcanza. Sin GEMINI_API_KEY el sistema trabaja como siempre.
-    // Los topes son los del plan GRATIS (AI Studio, medidos el 22-09-2026); si se paga un plan
-    // con mas cupo, basta subirlos por .env sin tocar codigo.
-    'gemini' => [
-        'key' => env('GEMINI_API_KEY'),
-
-        // UN solo modelo para todo: rapido y con cupo grande (15 por minuto, 500 al dia). El de
-        // "casos duros" (gemini-3.8-flash) daba 20 al dia y se agotaba enseguida: se quito.
-        'modelo' => env('GEMINI_MODELO', 'gemini-3.5-flash-lite'),
-        'rpm'    => env('GEMINI_RPM', 15),
-        'rpd'    => env('GEMINI_RPD', 450),
-
-        // Espera por documento. 75 s con holgura: medido el 22-09-2026 son ~6 s de media y
-        // ~20 s el peor. Tiene que caber en el tope de la peticion de la carga masiva
-        // (set_time_limit(180) en CargaMasivaDocumentosController) junto con la subida y el OCR.
-        'timeout' => env('GEMINI_TIMEOUT', 75),
-    ],
-
     // Cloudflare Workers AI: rehace la foto del inventario como foto de catálogo
     // (App\Services\FotoProductoIA). Cupo gratis diario de 10.000 neuronas;
     // una foto de 1024 px con FLUX.2 [klein] 4B gasta ~126 (≈ 75 fotos al día gratis).
     // Sin cuenta ni token no se usa. Token: dash.cloudflare.com → Workers AI → API token.
-    // (Gemini NO: la clave es de plan gratis y sus modelos de imagen tienen cupo 0.)
     'cloudflare_ai' => [
         'account_id'    => env('CLOUDFLARE_ACCOUNT_ID'),
         'token'         => env('CLOUDFLARE_AI_TOKEN'),
