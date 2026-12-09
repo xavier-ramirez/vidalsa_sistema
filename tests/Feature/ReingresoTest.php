@@ -235,6 +235,20 @@ class ReingresoTest extends MySqlTestCase
         $this->assertNull(PaseReingreso::canjear($pase, self::OTRO_EQUIPO));
     }
 
+    /** Un pase de antes del cambio (sin equipo) ya no abre nada: la migración los borra y, si quedara uno, tampoco sirve. */
+    public function test_un_pase_viejo_sin_equipo_no_sirve(): void
+    {
+        $usuario = $this->superAdminGlobal();
+        $pase = bin2hex(random_bytes(32));
+        DB::table(PaseReingreso::TABLA)->insert([
+            'ID_USUARIO' => $usuario->ID_USUARIO, 'EQUIPO' => null, 'HASH' => hash('sha256', $pase),
+            'CLAVE_V' => $usuario->claveVersion(), 'VENCE' => now()->addDay(), 'CREADO' => now(),
+        ]);
+
+        $this->postJson('/sesion/reanudar', ['pase' => $pase])->assertStatus(422);
+        $this->assertGuest();
+    }
+
     /** El canje no adopta como siguiente el mismo pase: así nunca dejaría de servir. */
     public function test_el_pase_no_se_renueva_a_si_mismo(): void
     {
