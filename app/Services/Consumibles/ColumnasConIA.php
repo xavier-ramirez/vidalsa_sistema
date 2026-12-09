@@ -10,7 +10,9 @@ use Illuminate\Support\Facades\Cache;
  * encabezados no dicen lo que las reglas esperan (otro idioma, abreviaturas, columnas de más,
  * títulos raros) o cuando la tabla pegada no trae encabezados.
  *
- * Se le enseñan a la IA (Gemini, con su cupo: LectorGemini::preguntarJson) las primeras filas tal
+ * APAGADO desde el 09-12-2026 (LectorGemini ya no consulta nada): disponible() es false y
+ * reconocer() devuelve null, así que se pega por posición como siempre.
+ * Antes: se le enseñaban a la IA (Gemini, con su cupo: LectorGemini::preguntarJson) las primeras filas tal
  * cual y contesta qué fila es el encabezado y en qué columna está cada dato. Su respuesta NO se
  * cree a ciegas: se comprueba con las filas de datos (la columna de fecha tiene fechas, la de
  * cantidad tiene números). Si no cuadra, o no hay clave o cupo, devuelve null y todo sigue como

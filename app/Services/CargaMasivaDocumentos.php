@@ -833,6 +833,7 @@ class CargaMasivaDocumentos
     // ── Apoyo de la IA ────────────────────────────────────────────────────────────
 
     /**
+     * APAGADO desde el 09-12-2026: LectorGemini no consulta nada y esto no cambia lo leido.
      * Le da el PDF entero a Gemini y rellena SOLO lo que falto. Lo que la lectura de siempre
      * ya saco no se toca: si el OCR dio una fecha, esa manda; la IA solo pone huecos.
      *

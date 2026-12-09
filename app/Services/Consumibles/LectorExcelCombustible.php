@@ -60,7 +60,7 @@ class LectorExcelCombustible
 
     /**
      * Hojas que se le pueden preguntar a la IA en UNA subida (todos sus archivos: el importador
-     * usa un solo lector por petición). Cada pregunta gasta cupo y espera su turno con Gemini.
+     * usa un solo lector por petición). (La IA está apagada desde el 09-12-2026: no se pregunta nada.)
      */
     private const HOJAS_CON_IA = 3;
 

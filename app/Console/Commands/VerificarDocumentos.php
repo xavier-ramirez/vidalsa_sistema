@@ -438,7 +438,9 @@ class VerificarDocumentos extends Command
             }
         }
 
-        // ── Apoyo de la IA: en lo duro y, en los TITULOS, siempre ─────────────────
+        // ── Apoyo de la IA: APAGADO desde el 09-12-2026 (LectorGemini ya no consulta nada) ──
+        // Hoy solo se reutiliza lo que la IA leyo antes de apagarla (guardado en LEIDO['ia']);
+        // leerConIa() devuelve null. Lo de abajo explica como funcionaba.
         // Lo que quedo "No se pudo leer" es justo lo que nadie va a resolver solo: escaneos
         // torcidos y formatos que las reglas no conocen. Ahi (y solo ahi) se le da el PDF
         // entero a Gemini. Lo que devuelve NO se aplica: se guarda aparte y la fila queda
@@ -808,8 +810,8 @@ class VerificarDocumentos extends Command
     // ── Apoyo de la IA ────────────────────────────────────────────────────────────
 
     /**
-     * Baja el PDF de Drive y se lo da entero a la IA (el mismo modelo que la carga masiva, ver
-     * LectorGemini). Devuelve lo que vio, o null si no hay clave, no queda cupo o fallo algo:
+     * APAGADO (09-12-2026): LectorGemini::disponible() es siempre false, asi que devuelve null
+     * sin bajar el PDF. Antes: se lo daba entero a la IA y devolvia lo que vio, o null si fallaba:
      * en ese caso la revision sigue exactamente como antes de que existiera esto.
      */
     private function leerConIa(string $driveId, LectorDocumentoPdf $lector): ?array
