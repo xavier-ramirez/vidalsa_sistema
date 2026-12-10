@@ -5,7 +5,7 @@
 @section('content')
 @php
     // `idAlmacenActivo` lo provee el controller (incluyendo el default-merge por frente).
-    $reqAlmacen = $idAlmacenActivo ?? null;
+    $reqAlmacen = $idAlmacenActivo ?? (($todosAlmacenes ?? false) ? 'all' : null);
     $reqTipo    = request('tipo');
     $reqFrente  = request('id_frente');
     $reqSearch  = request('search');

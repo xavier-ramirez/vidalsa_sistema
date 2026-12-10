@@ -155,8 +155,14 @@ class DevolucionMaterialTest extends MySqlTestCase
         $this->inv->registrarEntrada($alm->ID_ALMACEN, $p->ID_PRODUCTO, 3, ['id_frente' => $fA]);
         $this->inv->registrarEntrada($alm->ID_ALMACEN, $p->ID_PRODUCTO, 4, ['id_frente' => $fB]);
 
-        // 5 al proyecto A: 3 de su bolsa y 2 prestadas de la de B.
-        $nota = $this->salidaConNota($alm->ID_ALMACEN, [$p->ID_PRODUCTO => 5], $fA);
+        // 5 al proyecto A: 3 de su bolsa y 2 de apoyo de B, elegidas a propósito (una línea
+        // por proyecto, como «¿De qué proyecto sale?»).
+        $nota = DB::transaction(function () use ($alm, $p, $fA, $fB) {
+            $numero = MovimientoInventario::generarNumeroNota();
+            $this->inv->registrarSalida($alm->ID_ALMACEN, $p->ID_PRODUCTO, 3, ['id_frente' => $fA, 'numero_nota' => $numero, 'solicitante' => 'JUAN PRUEBA']);
+            $this->inv->registrarSalida($alm->ID_ALMACEN, $p->ID_PRODUCTO, 2, ['id_frente' => $fA, '_frente_saldo' => $fB, 'numero_nota' => $numero, 'solicitante' => 'JUAN PRUEBA']);
+            return $numero;
+        });
         $this->assertSame(0.0, $this->saldo($alm->ID_ALMACEN, $p->ID_PRODUCTO, $fA));
         $this->assertSame(2.0, $this->saldo($alm->ID_ALMACEN, $p->ID_PRODUCTO, $fB));
 
@@ -239,15 +245,17 @@ class DevolucionMaterialTest extends MySqlTestCase
     }
 
     /** Envío con Nota de Entrega a otro almacén, como lo registra la salida unificada. */
-    private function envioConNota(int $origen, int $destino, int $idProducto, float $cantidad): array
+    /** $bolsa: el proyecto del origen del que sale (el que elige «¿De qué proyecto sale?»). */
+    private function envioConNota(int $origen, int $destino, int $idProducto, float $cantidad, ?int $bolsa = null): array
     {
         $svc = app(TraspasoService::class);
         $u   = $this->usuario();
-        return DB::transaction(function () use ($svc, $u, $origen, $destino, $idProducto, $cantidad) {
+        return DB::transaction(function () use ($svc, $u, $origen, $destino, $idProducto, $cantidad, $bolsa) {
             $numero = MovimientoInventario::generarNumeroNota();
             $envio  = $svc->crearBorrador(['id_almacen_origen' => $origen, 'id_almacen_destino' => $destino, 'id_usuario' => $u->ID_USUARIO],
                 [['id_producto' => $idProducto, 'cantidad' => $cantidad]]);
-            $svc->enviar($envio, ['id_usuario_envio' => $u->ID_USUARIO, 'numero_nota' => $numero]);
+            $svc->enviar($envio, ['id_usuario_envio' => $u->ID_USUARIO, 'numero_nota' => $numero]
+                + ($bolsa === null ? [] : ['bolsa_por_producto' => [$idProducto => $bolsa]]));
             return [$numero, $envio->fresh('lineas')];
         });
     }
@@ -394,7 +402,7 @@ class DevolucionMaterialTest extends MySqlTestCase
     }
 
     /**
-     * Envío en dos tramos (bolsa A y bolsa B) al que se le devolvió una parte antes de recibir:
+     * Envío en dos tramos (bolsa A y lo que quedó sin asignar) al que se le devolvió una parte antes de recibir:
      * cancelar devuelve solo lo que sigue en camino, cada parte a su bolsa, y las dos quedan
      * como estaban antes del envío.
      */
@@ -405,9 +413,9 @@ class DevolucionMaterialTest extends MySqlTestCase
         $destino = $this->destino();
         $p = $this->producto('46');
         $this->inv->registrarEntrada($origen->ID_ALMACEN, $p->ID_PRODUCTO, 3, ['id_frente' => $fA]);
-        $this->inv->registrarEntrada($origen->ID_ALMACEN, $p->ID_PRODUCTO, 4, ['id_frente' => $fB]);
-        [$nota, $envio] = $this->envioConNota($origen->ID_ALMACEN, $destino->ID_ALMACEN, $p->ID_PRODUCTO, 6);
-        // Sale en dos tramos: 4 de B y 2 de A.
+        $this->inv->registrarEntrada($origen->ID_ALMACEN, $p->ID_PRODUCTO, 4, []);   // sin asignar
+        [$nota, $envio] = $this->envioConNota($origen->ID_ALMACEN, $destino->ID_ALMACEN, $p->ID_PRODUCTO, 6, $fA);
+        // Sale en dos tramos: 3 de A y 3 de lo sin asignar.
         $this->assertCount(2, MovimientoInventario::where('NUMERO_NOTA', $nota)->get());
 
         $this->devolver($nota, [['id_producto' => $p->ID_PRODUCTO, 'cantidad' => 1]])->assertCreated();
@@ -418,20 +426,20 @@ class DevolucionMaterialTest extends MySqlTestCase
         $bolsa = fn (int $f) => (float) DB::table('almacen_stock')->where('ID_ALMACEN', $origen->ID_ALMACEN)
             ->where('ID_PRODUCTO', $p->ID_PRODUCTO)->where('ID_FRENTE', $f)->value('CANTIDAD');
         $this->assertSame(3.0, $bolsa($fA));
-        $this->assertSame(4.0, $bolsa($fB));
+        $this->assertSame(4.0, $bolsa(0));
         $this->assertSame(7.0, $this->saldo($origen->ID_ALMACEN, $p->ID_PRODUCTO));
     }
 
     public function test_deshacer_un_tramo_del_envio_se_lleva_las_devoluciones_de_todos(): void
     {
-        // Almacén por proyecto: el envío sale en DOS tramos (bolsa B y bolsa A).
+        // Almacén por proyecto: el envío sale en DOS tramos (bolsa A y lo sin asignar).
         [$fA, $fB] = $this->frentes(2);
         $origen  = $this->almacen(Almacen::TIPO_PROYECTO, [$fA, $fB]);
         $destino = $this->destino();
         $p = $this->producto('45');
         $this->inv->registrarEntrada($origen->ID_ALMACEN, $p->ID_PRODUCTO, 3, ['id_frente' => $fA]);
-        $this->inv->registrarEntrada($origen->ID_ALMACEN, $p->ID_PRODUCTO, 4, ['id_frente' => $fB]);
-        [$nota, $envio] = $this->envioConNota($origen->ID_ALMACEN, $destino->ID_ALMACEN, $p->ID_PRODUCTO, 5);
+        $this->inv->registrarEntrada($origen->ID_ALMACEN, $p->ID_PRODUCTO, 4, []);   // sin asignar
+        [$nota, $envio] = $this->envioConNota($origen->ID_ALMACEN, $destino->ID_ALMACEN, $p->ID_PRODUCTO, 5, $fA);
         $tramos = MovimientoInventario::where('NUMERO_NOTA', $nota)->orderBy('ID_MOVIMIENTO')->get();
         $this->assertCount(2, $tramos);
         $this->recibir($envio, 5);
@@ -456,7 +464,7 @@ class DevolucionMaterialTest extends MySqlTestCase
         $this->assertSame(0, MovimientoInventario::where('ID_PRODUCTO', $p->ID_PRODUCTO)->whereIn('TIPO', [
             MovimientoInventario::TIPO_DEVOLUCION, MovimientoInventario::TIPO_TRASPASO_SALIDA, MovimientoInventario::TIPO_TRASPASO_ENTRADA])->count());
         $this->assertSame(3.0, $this->saldo($origen->ID_ALMACEN, $p->ID_PRODUCTO, $fA));
-        $this->assertSame(4.0, $this->saldo($origen->ID_ALMACEN, $p->ID_PRODUCTO, $fB));
+        $this->assertSame(4.0, $this->saldo($origen->ID_ALMACEN, $p->ID_PRODUCTO, 0));
         $this->assertSame(0.0, $this->saldo($destino->ID_ALMACEN, $p->ID_PRODUCTO));
     }
 

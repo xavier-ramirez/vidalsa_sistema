@@ -112,7 +112,7 @@ class TraspasoCancelacionBolsaTest extends MySqlTestCase
 
     /**
      * Un envío que no cabía en el proyecto elegido sale en TRAMOS: lo que tenía ese proyecto y
-     * el resto prestado de otro. Cancelar devuelve cada tramo a su proyecto; antes todo volvía
+     * el resto de lo sin asignar. Cancelar devuelve cada tramo a su bolsa; antes todo volvía
      * al primero (la línea solo guarda el movimiento del primer tramo) y el que prestó quedaba corto.
      */
     public function test_cancelar_un_envio_en_tramos_devuelve_cada_parte_a_su_proyecto(): void
@@ -135,7 +135,7 @@ class TraspasoCancelacionBolsaTest extends MySqlTestCase
 
         $inv = app(\App\Services\InventarioService::class);
         $inv->registrarEntrada($origen->ID_ALMACEN, $producto, 3, ['id_frente' => $a]);
-        $inv->registrarEntrada($origen->ID_ALMACEN, $producto, 4, ['id_frente' => $b]);
+        $inv->registrarEntrada($origen->ID_ALMACEN, $producto, 4, []);   // sin asignar
         $leer = fn (int $f) => (float) DB::table('almacen_stock')->where('ID_ALMACEN', $origen->ID_ALMACEN)
             ->where('ID_PRODUCTO', $producto)->where('ID_FRENTE', $f)->value('CANTIDAD');
 
@@ -144,16 +144,18 @@ class TraspasoCancelacionBolsaTest extends MySqlTestCase
         $tr = $svc->crearBorrador([
             'id_almacen_origen' => $origen->ID_ALMACEN, 'id_almacen_destino' => $destino->ID_ALMACEN, 'id_usuario' => $u->ID_USUARIO,
         ], [['id_producto' => $producto, 'cantidad' => 5]]);
-        // Sale de A (3) y, como no alcanza, 2 de B.
+        // Sale de A (3) y, como no alcanza, 2 de lo sin asignar (de B nunca: otro proyecto solo
+        // si se elige).
         $svc->enviar($tr, ['id_usuario_envio' => $u->ID_USUARIO, 'bolsa_por_producto' => [$producto => $a]]);
         $this->assertEqualsWithDelta(0, $leer($a), 0.001);
-        $this->assertEqualsWithDelta(2, $leer($b), 0.001);
+        $this->assertEqualsWithDelta(2, $leer(0), 0.001);
+        $this->assertEqualsWithDelta(0, $leer($b), 0.001);
 
         $svc->cancelar($tr->fresh(), ['id_usuario' => $u->ID_USUARIO]);
 
         $this->assertEqualsWithDelta(3, $leer($a), 0.001, 'A recupera solo lo suyo.');
-        $this->assertEqualsWithDelta(4, $leer($b), 0.001, 'B recupera lo que prestó.');
-        $this->assertEqualsWithDelta(0, $leer(0), 0.001, 'La común no se queda con nada.');
+        $this->assertEqualsWithDelta(4, $leer(0), 0.001, 'Lo sin asignar recupera lo que dio.');
+        $this->assertEqualsWithDelta(0, $leer($b), 0.001, 'B no se toca.');
     }
 
     /** Un traspaso nuevo solo va a un proyecto ACTIVO, como la salida (no a uno FINALIZADO). */

@@ -1085,6 +1085,12 @@
                     <input type="number" id="almProdCantInicial" min="0" step="any" placeholder="0" autocomplete="off">
                 </div>
             </div>
+            {{-- Almacén que separa por proyecto: la cantidad inicial entra a uno de SUS proyectos
+                 (el consumo interno también es uno). No hay material «sin asignar». --}}
+            <div id="almProdProyectoWrap" style="display:none;">
+                <label for="almProdProyecto">Proyecto que recibe la cantidad</label>
+                <select id="almProdProyecto" class="alm-nota-input"><option value="">Elige el proyecto…</option></select>
+            </div>
             <div>
                 <label for="almProdCategoria">Categoría</label>
                 <div class="alm-cat-field">

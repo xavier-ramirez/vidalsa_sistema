@@ -696,9 +696,9 @@ class InventarioService
      *
      * @return array{eliminados:int}
      */
-    public function eliminarMovimientoSinReverso(int $idMovimiento): array
+    public function eliminarMovimientoSinReverso(int $idMovimiento, ?callable $antesDeBorrar = null): array
     {
-        return DB::transaction(function () use ($idMovimiento) {
+        return DB::transaction(function () use ($idMovimiento, $antesDeBorrar) {
             $mov = MovimientoInventario::lockForUpdate()->find($idMovimiento);
             if (! $mov) {
                 throw new InvalidArgumentException("El movimiento #{$idMovimiento} no existe o ya fue eliminado.");
@@ -707,6 +707,9 @@ class InventarioService
             // Mismo conjunto de filas que el reverso (la propia + su contraparte de
             // traspaso) para no dejar media pata colgando — pero aquí NO se toca el stock.
             $ids = $this->idsMovimientoYContraparte($mov);
+            // Quien llama revisa esas filas ya bloqueadas (p. ej. que el usuario vea todos sus
+            // almacenes); si lanza, la transacción se deshace y no se borra nada.
+            if ($antesDeBorrar) $antesDeBorrar($ids->all());
 
             foreach (MovimientoInventario::whereIn('ID_MOVIMIENTO', $ids)->orderBy('ID_MOVIMIENTO')->get() as $fila) {
                 $efecto = round((float) $fila->CANTIDAD_RESULTANTE - (float) $fila->CANTIDAD_ANTERIOR, 3);
@@ -1053,22 +1056,19 @@ class InventarioService
      *                                 fila y, si no eligió, la del proyecto destino de la nota
      *                                 (ver frenteDelSaldo).
      *   2. La COMÚN (frente 0)      — material del almacén que aún no es de nadie.
-     *   3. El RESTO de los proyectos, de mayor a menor saldo — material que está
-     *      físicamente en el almacén pero asignado a otro proyecto.
      *
-     * El paso 3 es lo que permite resolver en obra: el material está en la bodega, y
-     * prestárselo a otro frente es un ajuste normal de almacén. NO se pierde de vista de
-     * quién era: cada tramo es su propia fila del kardex, con la bolsa que se descontó en
-     * ID_FRENTE_SALDO y una nota que lo dice en palabras. Devolverlo es una entrada a la
-     * bolsa original.
+     * NUNCA otro proyecto por su cuenta (10-12-2026). Apoyar a otro frente es normal en obra,
+     * pero lo decide la persona: elige ese proyecto en «¿De qué proyecto sale?» y la línea
+     * llega con su `_frente_saldo`. Antes había un paso 3 que tomaba en silencio del proyecto
+     * con más saldo cuando el elegido ya no alcanzaba (otra salida en medio, o una salida que
+     * esperaba sin internet): ahora se rechaza diciendo qué proyectos tienen saldo.
      *
      * Un movimiento por tramo (y no uno solo por la cantidad total) para que las
      * cantidades anterior/resultante de CADA bolsa cuadren y el recálculo
      * (recalcularSaldoProducto) pueda reconstruirlas fila por fila.
      *
-     * Devuelve el movimiento del primer tramo. Si entre TODAS las bolsas no alcanza, el
-     * último falla con el "Stock insuficiente" de siempre y la transacción del llamador
-     * revierte los anteriores.
+     * Devuelve el movimiento del primer tramo. Si entre las dos no alcanza, falla antes de
+     * mover nada (mensajeSinSaldoDelProyecto).
      */
     protected function aplicarSalidaConCascada(int $idAlmacen, int $idProducto, string $tipo, float $cantidad, array $opts): MovimientoInventario
     {
@@ -1107,12 +1107,17 @@ class InventarioService
             ->mapWithKeys(fn ($r) => [(int) $r->ID_FRENTE => (float) $r->CANTIDAD])
             ->filter(fn ($cant) => $cant > 0);
 
-        // Orden de consumo: destino, común y después las demás de MAYOR a menor (vaciar la
-        // bolsa más grande parte menos saldos ajenos). unique() quita los repetidos cuando
-        // el destino o la común ya venían en la lista.
-        $propias = self::bolsasPropias($frente);
-        $otras   = $saldos->except($propias)->sortDesc()->keys();
-        $orden   = collect($propias)->merge($otras)->unique()->values();
+        // Orden de consumo: el proyecto elegido (o el destino) y después la común —material que
+        // no es de nadie—. NUNCA otro proyecto por su cuenta: apoyar a otro proyecto lo decide
+        // la persona en «¿De qué proyecto sale?» (llega en `_frente_saldo`). Si el saldo cambió
+        // desde que lo vio (otra salida, o esperaba sin internet), se rechaza y dice quién tiene.
+        $orden = collect(self::bolsasPropias($frente));
+        if (empty($opts['permitir_negativo'])) {
+            $disponible = round($orden->sum(fn ($b) => $saldos[$b] ?? 0.0), 3);
+            if ($disponible + self::EPS < round($cantidad, 3)) {
+                throw new RuntimeException($this->mensajeSinSaldoDelProyecto($idProducto, $frente, $disponible, $saldos->except($orden->all())));
+            }
+        }
 
         $pendiente = round($cantidad, 3);
         $primero   = null;
@@ -1150,6 +1155,21 @@ class InventarioService
 
         // Solo quedaría null con cantidad 0, y eso lo rechaza antes assertCantidadPositiva.
         return $primero ?? $this->aplicarMovimiento($idAlmacen, $idProducto, $tipo, $cantidad, $opts);
+    }
+
+    /** «Stock insuficiente» de una salida por proyecto: cuánto tiene el suyo y quién más tiene. */
+    private function mensajeSinSaldoDelProyecto(int $idProducto, int $frente, float $disponible, \Illuminate\Support\Collection $otros): string
+    {
+        $producto = ProductoInventario::whereKey($idProducto)->value('NOMBRE');
+        $nombres  = \App\Models\FrenteTrabajo::whereIn('ID_FRENTE', $otros->keys()->push($frente)->all())->pluck('NOMBRE_FRENTE', 'ID_FRENTE');
+        $suyo     = $frente === self::FRENTE_BOLSA_COMUN ? self::ROTULO_BOLSA_COMUN : ($nombres[$frente] ?? 'el proyecto');
+        $msg = sprintf('Stock insuficiente de "%s" en %s: tiene %s.', $producto, $suyo, rtrim(rtrim(number_format($disponible, 3, '.', ''), '0'), '.'));
+        $conSaldo = $otros->filter(fn ($q) => $q > self::EPS)->sortDesc()
+            ->map(fn ($q, $f) => ($nombres[$f] ?? '#' . $f) . ' (' . rtrim(rtrim(number_format($q, 3, '.', ''), '0'), '.') . ')');
+        if ($conSaldo->isNotEmpty()) {
+            $msg .= ' Tienen saldo: ' . $conSaldo->implode(', ') . '. Si lo van a apoyar, elige ese proyecto en «¿De qué proyecto sale?».';
+        }
+        return $msg;
     }
 
     /**

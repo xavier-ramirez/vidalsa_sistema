@@ -675,6 +675,7 @@ class AlmacenController extends Controller
         $extra = $request->validate([
             'id_almacen'       => 'nullable|integer|exists:almacenes,ID_ALMACEN',
             'cantidad_inicial' => 'nullable|numeric|min:0',
+            'id_frente'        => 'nullable|integer',
         ]);
         $idAlmacen   = $extra['id_almacen']       ?? null;
         $cantInicial = (float) ($extra['cantidad_inicial'] ?? 0);
@@ -693,9 +694,25 @@ class AlmacenController extends Controller
             ], 403);
         }
 
+        // En un almacén que separa por proyecto no entra material «sin asignar»: la cantidad
+        // inicial va a uno de SUS proyectos (el consumo interno también es uno).
+        $idFrenteInicial = null;
+        if ($idAlmacen && $cantInicial > 0) {
+            $almInicial = Almacen::with('frentes:ID_FRENTE')->find($idAlmacen);
+            if ($almInicial?->separaPorProyecto()) {
+                $idFrenteInicial = (int) ($extra['id_frente'] ?? 0);
+                if (! $almInicial->frentes->contains('ID_FRENTE', $idFrenteInicial)) {
+                    $msg = 'Elige el proyecto que recibe la cantidad: «' . $almInicial->NOMBRE . '» lleva el inventario por proyecto.';
+                    return response()->json(['message' => $msg, 'errors' => ['id_frente' => [$msg]]], 422);
+                }
+            } else {
+                $idFrenteInicial = $almInicial?->frenteImplicito();
+            }
+        }
+
         $data['CREADO_POR'] = optional($request->user())->ID_USUARIO;
 
-        $producto = DB::transaction(function () use ($data, $idAlmacen, $cantInicial, $request) {
+        $producto = DB::transaction(function () use ($data, $idAlmacen, $cantInicial, $idFrenteInicial, $request) {
             // El código lo pone SIEMPRE el sistema (numérico de 6 dígitos, ver
             // generarCodigoProducto): no se acepta uno escrito por la persona. Dentro de la
             // transacción: si el alta falla, el número vuelve al contador.
@@ -721,13 +738,9 @@ class AlmacenController extends Controller
             // recepcion/nueva) pasan id_almacen pero cantidad_inicial=0 — solo crean
             // las filas de stock, sin movimiento.
             if ($idAlmacen && $cantInicial > 0) {
-                // STOCK INICIAL: se rotula con el frente del almacen (Almacen::frenteImplicito)
-                // para que el "Destino" del kardex no se vea "—". Si el almacen reparte el saldo
-                // entre varios proyectos no se adivina: va a la bolsa comun —material que existe
-                // pero todavia no es de nadie—. Para decir de quien es, se registra la entrada
-                // por Compra directa o por Entrada por ODC, que si piden el proyecto.
-                $idFrenteInicial = Almacen::with('frentes:ID_FRENTE')->find($idAlmacen)?->frenteImplicito();
-
+                // STOCK INICIAL: va al proyecto elegido si el almacén separa por proyecto; si no,
+                // se rotula con su frente (Almacen::frenteImplicito) para que el "Destino" del
+                // kardex no se vea "—". Ver la validación de arriba.
                 $this->inventario->registrarEntrada(
                     $idAlmacen,
                     $producto->ID_PRODUCTO,
@@ -919,8 +932,39 @@ class AlmacenController extends Controller
      * Se valida que el default sea VISIBLE para no dejar un filtro fantasma que oculte los
      * movimientos del usuario. Escribe en el request, así el resto del flujo lo ve.
      */
+    /**
+     * Opciones del filtro «Frente» del Historial y de las Notas: los frentes ACTIVOS (todos para
+     * un usuario GLOBAL; los de sus almacenes para uno LOCAL) MÁS los que tienen movimientos en
+     * los almacenes que ve, aunque estén finalizados o sean de otro proyecto. Antes solo salían
+     * los activos: el historial mostraba consumos de un frente finalizado que no se podían filtrar.
+     * Los que no están activos llevan su estado en el nombre.
+     */
+    private function frentesDelFiltro(Request $request, $visiblesIds)
+    {
+        $conMovimientos = MovimientoInventario::whereIn('ID_ALMACEN', $visiblesIds)
+            ->whereNotNull('ID_FRENTE')->where('ID_FRENTE', '>', 0)->distinct()->pluck('ID_FRENTE');
+
+        return \App\Models\FrenteTrabajo::query()
+            ->where(function ($q) use ($request, $visiblesIds, $conMovimientos) {
+                $q->whereIn('ID_FRENTE', $conMovimientos)
+                  ->orWhere(fn ($a) => $a->where('ESTATUS_FRENTE', 'ACTIVO')
+                      ->when(! Almacen::usuarioEsGlobal($request->user()),
+                          fn ($l) => $l->whereHas('almacenes', fn ($w) => $w->whereIn('almacenes.ID_ALMACEN', $visiblesIds))));
+            })
+            ->orderBy('NOMBRE_FRENTE')->get(['ID_FRENTE', 'NOMBRE_FRENTE', 'ESTATUS_FRENTE'])
+            ->each(function ($f) {
+                if ($f->ESTATUS_FRENTE !== 'ACTIVO') $f->NOMBRE_FRENTE .= ' (' . mb_strtolower((string) $f->ESTATUS_FRENTE) . ')';
+            });
+    }
+
     private function resolverAlmacenPorDefecto(Request $request, $visiblesIds): void
     {
+        // Un almacén que el usuario ya no ve (dirección vieja, frente quitado) cuenta como no
+        // pedido: si no, el encabezado decía «Todos los almacenes» con la tabla vacía.
+        $pedido = $request->input('id_almacen');
+        if ($request->filled('id_almacen') && $pedido !== 'all' && ! $visiblesIds->contains((int) $pedido)) {
+            $request->merge(['id_almacen' => null]);
+        }
         if ($request->filled('id_almacen')) return;
 
         $idDef = $request->user()?->almacenPorDefecto();
@@ -963,12 +1007,7 @@ class AlmacenController extends Controller
         $idAlmacenActivo = ($request->filled('id_almacen') && $request->input('id_almacen') !== 'all')
             ? (int) $request->input('id_almacen')
             : null;
-        $frentesMovimientos = Almacen::usuarioEsGlobal($request->user())
-            ? \App\Models\FrenteTrabajo::where('ESTATUS_FRENTE', 'ACTIVO')
-                ->orderBy('NOMBRE_FRENTE')->get(['ID_FRENTE', 'NOMBRE_FRENTE'])
-            : \App\Models\FrenteTrabajo::where('ESTATUS_FRENTE', 'ACTIVO')
-                ->whereHas('almacenes', fn ($q) => $q->whereIn('almacenes.ID_ALMACEN', $visiblesIds))
-                ->orderBy('NOMBRE_FRENTE')->get(['ID_FRENTE', 'NOMBRE_FRENTE']);
+        $frentesMovimientos = $this->frentesDelFiltro($request, $visiblesIds);
 
         $porRecibirPry = $this->porRecibirDeProyectos($almacenes);
 
@@ -976,6 +1015,9 @@ class AlmacenController extends Controller
             'porRecibirPry'   => $porRecibirPry,
             'almacenes'       => $almacenes,
             'idAlmacenActivo' => $idAlmacenActivo,
+            // «Todos los almacenes» pedido (?id_almacen=all): la vista lo deja en el filtro;
+            // si no, al recargar el JS no mandaba nada y caía al almacén por defecto.
+            'todosAlmacenes'  => $request->input('id_almacen') === 'all',
             'frentesLista'    => $frentesMovimientos,
         ]);
     }
@@ -1003,16 +1045,12 @@ class AlmacenController extends Controller
             ? (int) $request->input('id_almacen')
             : null;
 
-        $frentesNotas = Almacen::usuarioEsGlobal($request->user())
-            ? \App\Models\FrenteTrabajo::where('ESTATUS_FRENTE', 'ACTIVO')
-                ->orderBy('NOMBRE_FRENTE')->get(['ID_FRENTE', 'NOMBRE_FRENTE'])
-            : \App\Models\FrenteTrabajo::where('ESTATUS_FRENTE', 'ACTIVO')
-                ->whereHas('almacenes', fn ($q) => $q->whereIn('almacenes.ID_ALMACEN', $visiblesIds))
-                ->orderBy('NOMBRE_FRENTE')->get(['ID_FRENTE', 'NOMBRE_FRENTE']);
+        $frentesNotas = $this->frentesDelFiltro($request, $visiblesIds);
 
         return view('admin.almacen.notas', [
             'almacenes'       => $almacenes,
             'idAlmacenActivo' => $idAlmacenActivo,
+            'todosAlmacenes'  => $request->input('id_almacen') === 'all',
             'frentesLista'    => $frentesNotas,
             // Lista de categorías para el filtro avanzado (mismo helper que /admin/almacen).
             'categorias'      => $this->categoriasDistintas(),
@@ -1172,11 +1210,11 @@ class AlmacenController extends Controller
         // Historial de ESE almacen; antes sumaba todos los visibles y salian proyectos que
         // no habian consumido nada aqui (p. ej. CARACAS, cuyas 3 salidas son de Patio El
         // Tigre). Se valida el permiso: el id llega por la URL.
-        if ($request->filled('id_almacen')) {
+        // Un almacén que el usuario no ve (URL vieja, frente quitado) da vacío: antes se
+        // ignoraba y el dashboard sumaba TODOS los visibles sin decirlo. 'all' = todos.
+        if ($request->filled('id_almacen') && $request->input('id_almacen') !== 'all') {
             $idAlm = (int) $request->integer('id_almacen');
-            if ($idAlm > 0 && $idsVisibles->contains($idAlm)) {
-                $q->where('movimientos_inventario.ID_ALMACEN', $idAlm);
-            }
+            $q->where('movimientos_inventario.ID_ALMACEN', $idsVisibles->contains($idAlm) ? $idAlm : 0);
         }
 
         // Descripcion: coincidencia parcial sobre el NOMBRE del producto. whereExists
@@ -1473,7 +1511,10 @@ class AlmacenController extends Controller
 
         // Los filtros aplicados, en texto: el archivo tiene que explicarse solo cuando se
         // comparte por fuera del sistema. Se calculan UNA vez y se repiten en cada hoja.
+        $idAlmFiltro = $request->filled('id_almacen') && $request->input('id_almacen') !== 'all' ? (int) $request->input('id_almacen') : null;
         $filtros = array_filter([
+            // El almacén también es un filtro: sin decirlo, el archivo parecía el consumo de todos.
+            $idAlmFiltro ? 'Almacén: ' . ($idsVisibles->contains($idAlmFiltro) ? Almacen::whereKey($idAlmFiltro)->value('NOMBRE') : 'no disponible') : null,
             $request->input('descripcion') ? 'Descripción: ' . $request->input('descripcion') : null,
             $request->input('categoria')   ? 'Categoría: ' . $request->input('categoria') : null,
             $request->input('frente')      ? 'Frente: ' . (\App\Models\FrenteTrabajo::where('ID_FRENTE', (int) $request->input('frente'))->value('NOMBRE_FRENTE') ?: $request->input('frente')) : null,
@@ -2384,6 +2425,14 @@ class AlmacenController extends Controller
                         // mirar el saldo visto (si no, rechazaba un conteo que ya era correcto).
                         if (abs($actual - $cantidad) < InventarioService::EPS) {
                             continue;
+                        }
+                        // Material «sin asignar»: se puede contar a la baja (lo que ya hay), pero no
+                        // subir: en un almacén que separa por proyecto no entra material sin proyecto.
+                        if ((int) $linea['bolsa_ajuste'] === InventarioService::FRENTE_BOLSA_COMUN
+                            && $cantidad > $actual + InventarioService::EPS) {
+                            throw new \InvalidArgumentException(
+                                'Este almacén lleva el inventario por proyecto: el material que sobra cuéntalo en el proyecto al que pertenece, no en «sin asignar».'
+                            );
                         }
                         $this->comprobarSaldoVisto($data, $linea, $actual);
                     }
@@ -3911,7 +3960,7 @@ class AlmacenController extends Controller
             // cambia ninguno. Lo del envío se averigua ANTES de borrar (TraspasoService::
             // prepararDeshacer): después la línea ya no dice de qué movimiento era.
             // transaccionAlDia: el recálculo tiene que ver lo último confirmado (ver ahí).
-            [$r, $envios] = $this->inventario->transaccionAlDia(function () use ($id) {
+            [$r, $envios] = $this->inventario->transaccionAlDia(function () use ($id, $request) {
                 // El candado va PRIMERO: con REPEATABLE READ la primera lectura normal fija la
                 // foto del kardex para toda la transacción. Si prepararDeshacer leyera antes del
                 // candado, una devolución de esta salida registrada mientras tanto quedaría fuera
@@ -3927,11 +3976,17 @@ class AlmacenController extends Controller
                     MovimientoInventario::whereKey($mov->ID_MOVIMIENTO_RELACIONADO)->lockForUpdate()->first();
                 }
                 $envio = $this->traspasos->prepararDeshacer($mov);
+                // Bajo el candado y con las MISMAS filas que se van a borrar (todos los tramos
+                // del ítem, la otra pata, devoluciones y retornos): no puede quedar ninguna en
+                // un almacén que el usuario no tiene asignado.
+                $this->assertVeAlmacenesDe($request, $envio['ids']);
                 $r     = $this->inventario->eliminarMovimientoConReverso($id, $envio['arrastrados']);
                 $this->traspasos->reponerLineas($envio['reponer']);
 
                 return [$r, $this->traspasos->quitarLineasDeshechas($envio['lineas'])];
             });
+        } catch (\Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException $e) {
+            return response()->json(['message' => $e->getMessage()], 403);
         } catch (Throwable $e) {
             return response()->json(['message' => MensajeError::para($e)], 422);
         }
@@ -3967,6 +4022,15 @@ class AlmacenController extends Controller
         // Lo que el deshacer va a rechazar se dice antes de confirmar.
         if ($motivo = $this->inventario->motivoNoDeshacer($mov)) {
             return response()->json(['avisos' => [$motivo]]);
+        }
+        // Y si toca un almacén que el usuario no tiene asignado (misma regla y mismas filas).
+        try {
+            $ajeno = $this->almacenAjenoDe($request, $this->traspasos->prepararDeshacer($mov)['ids']);
+        } catch (Throwable $e) {
+            $ajeno = null;   // lo que prepararDeshacer rechace lo dice el deshacer de verdad
+        }
+        if ($ajeno) {
+            return response()->json(['avisos' => [$ajeno]]);
         }
 
         // Frases cortas: el aviso se lee de un vistazo antes de un paso irreversible.
@@ -4055,7 +4119,10 @@ class AlmacenController extends Controller
         $this->assertPuedeVerAlmacen($request, (int) $mov->ID_ALMACEN);
 
         try {
-            $r = $this->inventario->eliminarMovimientoSinReverso($id);
+            $r = $this->inventario->eliminarMovimientoSinReverso($id,
+                fn (array $ids) => $this->assertVeAlmacenesDe($request, $ids));
+        } catch (\Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException $e) {
+            return response()->json(['message' => $e->getMessage()], 403);
         } catch (Throwable $e) {
             return response()->json(['message' => MensajeError::para($e)], 422);
         }
@@ -4220,6 +4287,34 @@ class AlmacenController extends Controller
     private function assertPuedeVerAlmacen(Request $request, int $idAlmacen): void
     {
         Almacen::assertVisibleOrFail($request->user(), $idAlmacen);
+    }
+
+    /**
+     * El borrado de un movimiento se lleva también lo enlazado (la otra pata y los tramos del
+     * envío, sus devoluciones y retornos), que puede estar en OTRO almacén. Como en la
+     * devolución y la corrección (que exigen ver el destino), hay que ver TODOS los almacenes
+     * de esas filas: un super.admin LOCAL no deshace la entrada de un almacén que no tiene
+     * asignado. Un almacén borrado o INACTIVO no bloquea (envíos viejos a uno dado de baja).
+     * Se llama DENTRO de la transacción del borrado, con las filas ya bloqueadas.
+     */
+    private function assertVeAlmacenesDe(Request $request, array $idsMovimientos): void
+    {
+        if ($msg = $this->almacenAjenoDe($request, $idsMovimientos)) {
+            throw new \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException($msg);
+        }
+    }
+
+    /** Mensaje si alguna de esas filas está en un almacén ACTIVO que el usuario no ve; si no, null. */
+    private function almacenAjenoDe(Request $request, array $idsMovimientos): ?string
+    {
+        $almacenes = MovimientoInventario::whereIn('ID_MOVIMIENTO', $idsMovimientos)->distinct()->pluck('ID_ALMACEN');
+        foreach ($almacenes as $idAlm) {
+            $alm = Almacen::find((int) $idAlm);
+            if ($alm && $alm->ESTATUS === 'ACTIVO' && ! $alm->visiblePara($request->user())) {
+                return "Este movimiento también cambia el almacén «{$alm->NOMBRE}», que no tienes asignado.";
+            }
+        }
+        return null;
     }
 
 }

@@ -407,7 +407,8 @@
             if (s.alm === alm.id && s.prod === Number(idProducto)) saldo.set(s.frente, r3((saldo.get(s.frente) || 0) + s.cant));
         });
         const delAlmacen = new Set(alm.frentes || []);
-        const ids = new Set([...delAlmacen, 0]);
+        // La común solo si tiene material: ahí no entra nada nuevo, solo se cuenta a la baja.
+        const ids = new Set(delAlmacen);
         saldo.forEach((q, f) => { if (q !== 0) ids.add(f); });
         return [...ids].map((f) => {
             const nombre = f === 0 ? null : (nombreFrente(ctx, f) == null ? null : nombreFrente(ctx, f));

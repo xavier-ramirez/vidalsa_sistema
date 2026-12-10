@@ -60,6 +60,7 @@ class TraspasoService
     public function crearBorrador(array $datos, array $lineas = []): Traspaso
     {
         $this->validarOrigenDestino((int) $datos['id_almacen_origen'], (int) $datos['id_almacen_destino']);
+        $this->validarProyectoDestino((int) $datos['id_almacen_destino'], $datos['id_frente_destino'] ?? null);
 
         return DB::transaction(function () use ($datos, $lineas) {
             $traspaso = new Traspaso();
@@ -798,6 +799,18 @@ class TraspasoService
         if (!$almDestino) throw new InvalidArgumentException("Almacén destino #{$destino} no existe.");
         if ($almOrigen->ESTATUS !== 'ACTIVO' || $almDestino->ESTATUS !== 'ACTIVO') {
             throw new RuntimeException('Ambos almacenes deben estar ACTIVOS para registrar un traspaso.');
+        }
+    }
+
+    /**
+     * Un envío a un almacén que separa por proyecto va a uno de SUS proyectos (el consumo
+     * interno también es uno): si no, al recibirlo quedaría material «sin asignar».
+     */
+    public function validarProyectoDestino(int $destino, $idFrente): void
+    {
+        $almDestino = Almacen::with('frentes:ID_FRENTE')->find($destino);
+        if ($almDestino?->separaPorProyecto() && ! $almDestino->frentes->contains('ID_FRENTE', (int) $idFrente)) {
+            throw new InvalidArgumentException('«' . $almDestino->NOMBRE . '» lleva el inventario por proyecto: indica a cuál de sus proyectos va el envío.');
         }
     }
 }

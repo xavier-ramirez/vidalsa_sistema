@@ -63,6 +63,8 @@ class DeshacerEnvioTest extends MySqlTestCase
      *
      * @return array{0:int, 1:int, 2:int}  [almacén, frente con 3, frente con 2]
      */
+    private ?int $bolsaOrigen = null;
+
     private function origenPorProyecto(): array
     {
         $id = (int) Almacen::forceCreate([
@@ -72,10 +74,13 @@ class DeshacerEnvioTest extends MySqlTestCase
         DB::table('almacen_frentes')->insert([['ID_ALMACEN' => $id, 'ID_FRENTE' => $f1], ['ID_ALMACEN' => $id, 'ID_FRENTE' => $f2]]);
         $this->assertTrue(Almacen::find($id)->separaPorProyecto());
 
+        // Sale en dos tramos: el proyecto elegido (f1) y lo que quedó sin asignar —lo único que
+        // se toma sin elegirlo—. Lo de f2 no se toca: otro proyecto solo si se elige.
         app(InventarioService::class)->registrarEntrada($id, $this->prodA, 3, ['id_frente' => $f1]);
-        app(InventarioService::class)->registrarEntrada($id, $this->prodA, 2, ['id_frente' => $f2]);
+        app(InventarioService::class)->registrarEntrada($id, $this->prodA, 2, []);
+        $this->bolsaOrigen = $f1;
 
-        return [$id, $f1, $f2];
+        return [$id, $f1, InventarioService::FRENTE_BOLSA_COMUN];
     }
 
     /** Tramos de salida de A en el envío; el que NO es el que guarda la línea va segundo. */
@@ -117,7 +122,7 @@ class DeshacerEnvioTest extends MySqlTestCase
             'id_usuario_envio'  => $this->admin->ID_USUARIO,
             'permitir_negativo' => true,               // el test no depende del stock que haya
             'numero_nota'       => 'NE-TEST-' . $t->ID_TRASPASO,
-        ]);
+        ] + ($origen ? ['bolsa_por_producto' => [$this->prodA => $this->bolsaOrigen]] : []));
     }
 
     private function linea(Traspaso $t, int $producto): TraspasoLinea

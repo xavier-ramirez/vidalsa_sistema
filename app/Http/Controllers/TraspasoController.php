@@ -666,6 +666,7 @@ class TraspasoController extends Controller
         $destinoResuelto = (int) ($data['id_almacen_destino'] ?? $traspaso->ID_ALMACEN_DESTINO);
         try {
             $this->traspasos->validarOrigenDestino((int) $traspaso->ID_ALMACEN_ORIGEN, $destinoResuelto);
+            $this->traspasos->validarProyectoDestino($destinoResuelto, $data['id_frente_destino'] ?? $traspaso->ID_FRENTE_DESTINO);
         } catch (Throwable $e) {
             return response()->json(['message' => MensajeError::para($e)], 422);
         }

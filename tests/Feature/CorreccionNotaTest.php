@@ -185,8 +185,14 @@ class CorreccionNotaTest extends MySqlTestCase
         $this->inv->registrarEntrada($alm->ID_ALMACEN, $p->ID_PRODUCTO, 3, ['id_frente' => $fA]);
         $this->inv->registrarEntrada($alm->ID_ALMACEN, $p->ID_PRODUCTO, 4, ['id_frente' => $fB]);
 
-        // 5 al proyecto A: 3 de su bolsa y 2 prestadas de la de B → dos filas.
-        $nota = $this->salidaConNota($alm->ID_ALMACEN, [$p->ID_PRODUCTO => 5], $fA);
+        // 5 al proyecto A: 3 de su bolsa y 2 de apoyo de B, elegidas a propósito («¿De qué
+        // proyecto sale?»: una línea por proyecto) → dos filas.
+        $nota = DB::transaction(function () use ($alm, $p, $fA, $fB) {
+            $numero = MovimientoInventario::generarNumeroNota();
+            $this->inv->registrarSalida($alm->ID_ALMACEN, $p->ID_PRODUCTO, 3, ['id_frente' => $fA, 'numero_nota' => $numero]);
+            $this->inv->registrarSalida($alm->ID_ALMACEN, $p->ID_PRODUCTO, 2, ['id_frente' => $fA, '_frente_saldo' => $fB, 'numero_nota' => $numero]);
+            return $numero;
+        });
         $this->assertSame(2, MovimientoInventario::where('NUMERO_NOTA', $nota)->count());
 
         // Eran 3: lo prestado vuelve entero a B y su fila desaparece (una salida de 0 no es salida).
@@ -411,20 +417,21 @@ class CorreccionNotaTest extends MySqlTestCase
 
     public function test_un_envio_en_dos_tramos_se_corrige_sin_perder_el_enlace_con_recepcion(): void
     {
-        // Almacén por proyecto: 5 salen en dos tramos (3 de la bolsa A y 2 de la B).
+        // Almacén por proyecto: 5 salen en dos tramos (3 de la bolsa A y 2 de lo que quedó sin
+        // asignar: lo único que se toma sin elegirlo).
         [$fA, $fB] = $this->frentes(2);
         $origen  = $this->almacen(Almacen::TIPO_PROYECTO, [$fA, $fB]);
         $destino = Almacen::create(['NOMBRE' => 'DESTINO ' . $this->marca, 'TIPO' => Almacen::TIPO_GENERAL])->fresh();
         $p = $this->producto('ABRAZADERA');
         $this->inv->registrarEntrada($origen->ID_ALMACEN, $p->ID_PRODUCTO, 3, ['id_frente' => $fA]);
-        $this->inv->registrarEntrada($origen->ID_ALMACEN, $p->ID_PRODUCTO, 2, ['id_frente' => $fB]);
+        $this->inv->registrarEntrada($origen->ID_ALMACEN, $p->ID_PRODUCTO, 2, []);
         $svc = app(TraspasoService::class);
         $u   = $this->usuario();
-        [$nota, $envio] = DB::transaction(function () use ($svc, $u, $origen, $destino, $p) {
+        [$nota, $envio] = DB::transaction(function () use ($svc, $u, $origen, $destino, $p, $fA) {
             $numero = MovimientoInventario::generarNumeroNota();
             $envio  = $svc->crearBorrador(['id_almacen_origen' => $origen->ID_ALMACEN, 'id_almacen_destino' => $destino->ID_ALMACEN, 'id_usuario' => $u->ID_USUARIO],
                 [['id_producto' => $p->ID_PRODUCTO, 'cantidad' => 5]]);
-            $svc->enviar($envio, ['id_usuario_envio' => $u->ID_USUARIO, 'numero_nota' => $numero]);
+            $svc->enviar($envio, ['id_usuario_envio' => $u->ID_USUARIO, 'numero_nota' => $numero, 'bolsa_por_producto' => [$p->ID_PRODUCTO => $fA]]);
             return [$numero, $envio->fresh('lineas')];
         });
         $this->assertSame(2, MovimientoInventario::where('NUMERO_NOTA', $nota)->count());

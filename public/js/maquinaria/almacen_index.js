@@ -3164,6 +3164,9 @@
             if (raw === '') { total += sistema; continue; }
             var q = parseFloat(raw);
             if (isNaN(q) || q < 0) return { error: 'El conteo debe ser un número ≥ 0.' };
+            if (parseInt(inp.getAttribute('data-frente'), 10) === 0 && q > sistema) {
+                return { error: 'El material que sobra cuéntalo en el proyecto al que pertenece, no en «sin asignar».' };
+            }
             total += q;
             var linea = { id_producto: idProducto, cantidad: q, id_frente_saldo: parseInt(inp.getAttribute('data-frente'), 10) };
             if (!supuesto) linea.saldo_visto = sistema;
@@ -3922,8 +3925,30 @@
         // registrará en ese almacén). Si no hay, ocultamos el campo (no tiene sentido).
         var wrap = el('almProdCantInicialWrap');
         if (wrap) wrap.style.display = almSelAlmacenActual() ? '' : 'none';
+        almProdPintarProyectos(almSelAlmacenActual());
         almOpen('almProductoModal'); setTimeout(function () { el('almProdNombre').focus(); }, 60);
     };
+    // Si el almacén separa por proyecto, la cantidad inicial va a uno de sus proyectos: no
+    // puede quedar material «sin asignar». Los proyectos salen de la copia local (sirve sin internet).
+    function almProdPintarProyectos(idAlmacen) {
+        var wrap = el('almProdProyectoWrap'), sel = el('almProdProyecto');
+        if (!wrap || !sel) return;
+        wrap.style.display = 'none';
+        sel.innerHTML = '<option value="">Elige el proyecto…</option>';
+        if (!idAlmacen) return;
+        almVista().then(function (vista) {
+            if (!vista.estado.listo) return;
+            var alm = vista.catalogo('almacenes').filter(function (a) { return String(a.id) === String(idAlmacen); })[0];
+            if (!alm || !alm.separa) return;
+            var nombres = {};
+            vista.catalogo('frentes').forEach(function (f) { nombres[f.id] = f.nombre; });
+            var esc = window.escapeHtml;
+            sel.innerHTML += (alm.frentes || []).map(function (f) { return { id: f, n: nombres[f] || ('#' + f) }; })
+                .sort(function (a, b) { return a.n.localeCompare(b.n); })
+                .map(function (f) { return '<option value="' + parseInt(f.id, 10) + '">' + esc(f.n) + '</option>'; }).join('');
+            wrap.style.display = '';
+        }).catch(function () {});
+    }
     window.almEditarProducto = function (id, cod, nom, um, cat, ubicacion) {
         if (!ensurePerm(HAS_PRODUCTOS, 'No tienes permiso para editar productos.')) return;
         almResetProductoModal();
@@ -3938,6 +3963,7 @@
         // Cantidad inicial: solo aplica al CREAR. Al editar se oculta — el saldo se cambia
         // desde el modal de Ajuste / Entrada / Salida.
         var wrap = el('almProdCantInicialWrap'); if (wrap) wrap.style.display = 'none';
+        almProdPintarProyectos(null);
         // Equivalencias (filtros): se cargan desde la fila (data-equiv) y la sección se muestra
         // solo si el producto es FILTRO. La lista se sincroniza al Guardar.
         var trE = document.querySelector('tr.alm-row[data-id-producto="' + id + '"]');
@@ -4104,6 +4130,13 @@
                 cantInicial = nCant;
             }
         }
+        var proyWrap = el('almProdProyectoWrap');
+        var idFrenteInicial = (proyWrap && proyWrap.style.display !== 'none') ? val('almProdProyecto') : '';
+        if (cantInicial > 0 && proyWrap && proyWrap.style.display !== 'none' && !idFrenteInicial) {
+            window._almGuardandoProducto = false;   // ver el guard de arriba
+            showErr('almProdError', 'Elige el proyecto que recibe la cantidad.');
+            return;
+        }
         // Limpiar errores visuales antes de enviar
         almProdFieldErr('almProdNombre', false);
         pre();
@@ -4111,6 +4144,7 @@
         if (idAlmacen) {
             bodyCreate.id_almacen      = parseInt(idAlmacen, 10);
             bodyCreate.cantidad_inicial = cantInicial;
+            if (cantInicial > 0 && idFrenteInicial) bodyCreate.id_frente = parseInt(idFrenteInicial, 10);
         }
         window.apiFetch(id ? ROUTE_PROD_ITEM(id) : ROUTE_PROD, {
             method: id ? 'PATCH' : 'POST',

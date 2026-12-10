@@ -84,6 +84,20 @@ class AlmacenDevolucionBordesTest extends MySqlTestCase
         return $this->lote('SALIDA', $ls, ['id_frente_destino' => $frente, 'solicitante' => 'PRUEBA']);
     }
 
+    /**
+     * Salida a $frente que se APOYA en otro proyecto, elegido a propósito como en «¿De qué
+     * proyecto sale?»: una línea por bolsa. $bolsas = [id_frente => cantidad]. (El sistema ya no
+     * toma de otro proyecto por su cuenta: ver InventarioService::aplicarSalidaConCascada.)
+     */
+    private function salidaConApoyo(int $frente, array $bolsas, ?int $prod = null)
+    {
+        $ls = [];
+        foreach ($bolsas as $bolsa => $n) {
+            $ls[] = ['id_producto' => $prod ?? $this->p, 'cantidad' => $n, 'id_frente_saldo' => $bolsa];
+        }
+        return $this->lote('SALIDA', $ls, ['id_frente_destino' => $frente, 'solicitante' => 'PRUEBA']);
+    }
+
     private function devolver(string $nota, array $lineas)
     {
         $ls = [];
@@ -161,7 +175,7 @@ class AlmacenDevolucionBordesTest extends MySqlTestCase
     {
         $this->paso('entrada 2 a f1', $this->entrada($this->f1, 2)->assertCreated());
         $this->paso('entrada 5 a f2', $this->entrada($this->f2, 5)->assertCreated());
-        $this->paso('salida 6 a f1 (presta 4 de f2)', $r = $this->salida($this->f1, [$this->p => 6])->assertCreated());
+        $this->paso('salida 6 a f1 (2 suyos + apoyo de 4 de f2)', $r = $this->salidaConApoyo($this->f1, [$this->f1 => 2, $this->f2 => 4])->assertCreated());
         $nota = $r->json('numero_nota');
         $this->assertSame([0.0, 1.0], [$this->bolsa($this->f1), $this->bolsa($this->f2)]);
 
@@ -181,7 +195,7 @@ class AlmacenDevolucionBordesTest extends MySqlTestCase
     {
         $this->paso('entrada 2 a f1', $this->entrada($this->f1, 2));
         $this->paso('entrada 5 a f2', $this->entrada($this->f2, 5));
-        $this->paso('salida 6 a f1', $r = $this->salida($this->f1, [$this->p => 6]));
+        $this->paso('salida 6 a f1 (2 suyos + apoyo de 4 de f2)', $r = $this->salidaConApoyo($this->f1, [$this->f1 => 2, $this->f2 => 4]));
         $nota = $r->json('numero_nota');
         $this->paso('devolver 1', $this->devolver($nota, [$this->p => 1]));
         $this->paso('corregir 6 → 3', $this->corregir($nota, 3)->assertCreated());
@@ -263,7 +277,7 @@ class AlmacenDevolucionBordesTest extends MySqlTestCase
         $e3 = $this->entrada($this->f2, 3);
         $this->paso('entrada 3 a f2', $e3);
         $id3 = (int) MovimientoInventario::where('ID_ALMACEN', $this->alm)->where('ID_PRODUCTO', $this->p)->max('ID_MOVIMIENTO');
-        $this->paso('salida 6 a f1', $r = $this->salida($this->f1, [$this->p => 6]));
+        $this->paso('salida 6 a f1 (2 suyos + apoyo de 4 de f2)', $r = $this->salidaConApoyo($this->f1, [$this->f1 => 2, $this->f2 => 4]));
         $nota = $r->json('numero_nota');
         $this->assertSame([0.0, 4.0], [$this->bolsa($this->f1), $this->bolsa($this->f2)]);
 
@@ -312,9 +326,10 @@ class AlmacenDevolucionBordesTest extends MySqlTestCase
                 $lineas = mt_rand(0, 1) ? [$azar($prods) => $cant()] : [$this->p => $cant(), $this->q => $cant()];
                 $resp = $this->salida($f, $lineas);
                 if ($resp->status() === 422) {
-                    // Solo se rechaza si de verdad no alcanza sumando todas las bolsas.
+                    // Solo se rechaza si no alcanza entre SU proyecto y la común: de otro proyecto
+                    // no se toma sin que la persona lo elija.
                     $alcanza = collect($lineas)->every(fn ($n, $id) => (float) AlmacenStock::where('ID_ALMACEN', $this->alm)
-                        ->where('ID_PRODUCTO', $id)->sum('CANTIDAD') + 0.001 >= $n);
+                        ->where('ID_PRODUCTO', $id)->whereIn('ID_FRENTE', [$f, 0])->sum('CANTIDAD') + 0.001 >= $n);
                     $this->assertFalse($alcanza, $this->traza('salida rechazada habiendo stock: ' . $resp->json('message')));
                 }
                 $this->paso("salida a f{$f} " . json_encode($lineas), $resp);

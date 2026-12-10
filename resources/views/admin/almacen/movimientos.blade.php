@@ -8,7 +8,7 @@
     // usuario). Es la fuente de verdad para preseleccionar el dropdown — no usamos
     // request('id_almacen') porque el `$request->merge(...)` del controller no siempre
     // se refleja en el helper global al renderizar el Blade.
-    $reqAlmacen  = $idAlmacenActivo ?? null;
+    $reqAlmacen  = $idAlmacenActivo ?? (($todosAlmacenes ?? false) ? 'all' : null);
     $reqTipo     = request('tipo');
     $reqFrente   = request('id_frente');
     $reqSearch   = request('search');

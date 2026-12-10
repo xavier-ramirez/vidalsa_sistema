@@ -74,12 +74,13 @@ class AuditoriaPorProyectoTest extends MySqlTestCase
     {
         $this->auditar([
             ['id_producto' => $this->producto, 'cantidad' => 7, 'id_frente_saldo' => $this->frenteA],
-            ['id_producto' => $this->producto, 'cantidad' => 3, 'id_frente_saldo' => InventarioService::FRENTE_BOLSA_COMUN],
+            // «Sin asignar» solo se cuenta a la baja (ver SinMaterialSinAsignarTest).
+            ['id_producto' => $this->producto, 'cantidad' => 1, 'id_frente_saldo' => InventarioService::FRENTE_BOLSA_COMUN],
         ])->assertCreated()->assertJsonPath('message', 'Auditoría registrada (1 producto)');
 
         $this->assertSame(7.0, $this->saldo($this->frenteA));
         $this->assertSame(5.0, $this->saldo($this->frenteB), 'El proyecto que no se contó queda igual.');
-        $this->assertSame(3.0, $this->saldo(InventarioService::FRENTE_BOLSA_COMUN));
+        $this->assertSame(1.0, $this->saldo(InventarioService::FRENTE_BOLSA_COMUN));
 
         // El kardex nombra el proyecto auditado; la común va sin proyecto.
         $movs = MovimientoInventario::where('ID_ALMACEN', $this->almacen)->where('TIPO', 'AJUSTE')->get();
