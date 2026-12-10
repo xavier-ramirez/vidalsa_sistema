@@ -202,7 +202,7 @@
             position: fixed;
             top: 5px;
             width: 98%;
-            max-width: 1600px;
+            max-width: var(--ancho-sistema, 2200px);
             left: 50%;
             transform: translateX(-50%);
             z-index: 1000;

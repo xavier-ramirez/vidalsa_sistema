@@ -36,7 +36,7 @@
 @if ($pestana !== 'historial')
     @include('admin.compresion_pdf.panel')
 @else
-<div class="maquinaria-layout-container hd-layout-grid" style="display: grid; grid-template-columns: 1fr 280px; gap: 20px; width: 98%; max-width: 1600px; margin: 0 auto;">
+<div class="maquinaria-layout-container hd-layout-grid" style="display: grid; grid-template-columns: 1fr 280px; gap: 20px; width: 98%; max-width: var(--ancho-sistema, 2200px); margin: 0 auto;">
     
     <!-- Left Column (Main Content) -->
     <div>

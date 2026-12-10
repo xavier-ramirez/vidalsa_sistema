@@ -13,6 +13,13 @@
        Si algun dia se quiere modo oscuro DE VERDAD, se quita esta linea y se disena. */
     color-scheme: only light;
 
+    /* Ancho maximo del sistema (menu de arriba, contenido y las vistas que se alinean con el).
+       Era 1600px: en un monitor de 1920 sobraban 160px de gris a cada lado. Con 2200px un
+       1920 queda casi a todo lo ancho (el 98% del .main-viewport manda) y un ultra ancho no
+       estira las tablas sin fin. Se usa con respaldo var(--ancho-sistema, 2200px) porque el
+       <style> critico de estructura_base corre antes de que cargue este archivo. */
+    --ancho-sistema: 2200px;
+
     --maquinaria-blue: #0067b1;
     --maquinaria-red: #a91d28;
     --maquinaria-dark-blue: #00004d;
@@ -105,7 +112,7 @@ body {
 /* Main Content Area */
 .main-viewport {
     width: 98%;
-    max-width: 1600px;
+    max-width: var(--ancho-sistema, 2200px);
     margin: 0 auto;
     padding: 20px;
     min-height: calc(100vh - 140px);

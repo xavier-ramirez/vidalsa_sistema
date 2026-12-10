@@ -19,7 +19,7 @@
     /* Centrado horizontal */
     width: 98%;
     /* No ocupa todo el ancho */
-    max-width: 1600px;
+    max-width: var(--ancho-sistema, 2200px);
     height: 70px;
     background: white;
     backdrop-filter: blur(12px);

@@ -4,7 +4,7 @@
 @section('content')
     <link rel="stylesheet" href="{{ asset('css/vistas/admin_fallas_index.css') }}?v={{ @filemtime(public_path('css/vistas/admin_fallas_index.css')) }}">
 
-    <div class="fallas-header-container" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; margin-top: 5px; width: 100%; max-width: 1600px; margin-left: auto; margin-right: auto;">
+    <div class="fallas-header-container" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; margin-top: 5px; width: 100%; max-width: var(--ancho-sistema, 2200px); margin-left: auto; margin-right: auto;">
         <h1 class="page-title fallas-title-h1" style="margin: 0;">
             <span class="page-title-line2" style="color: #000;">Reportes de Fallas</span>
         </h1>

@@ -12,7 +12,7 @@
         margin        margen del <section>.
         padding       padding del <section>.
         extra         CSS suelto que se concatena al style del <section>
-                      (p.ej. 'width:98%;max-width:1600px;').
+                      (p.ej. 'width:98%;max-width: var(--ancho-sistema, 2200px);').
         tituloEstilo  CSS del <span> del título (font-size, font-family…).
         tituloId      id del <span>, para las vistas que lo cambian por JS.
         h1Estilo      CSS del <h1>.
