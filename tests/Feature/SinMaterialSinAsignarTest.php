@@ -112,6 +112,51 @@ class SinMaterialSinAsignarTest extends MySqlTestCase
         $this->assertSame(0.0, $this->saldo(0), 'Lo que ya estaba sin asignar sí se puede contar a la baja.');
     }
 
+    public function test_sin_asignar_en_negativo_se_puede_llevar_a_cero(): void
+    {
+        AlmacenStock::where('ID_ALMACEN', $this->almacen)->where('ID_PRODUCTO', $this->producto)->where('ID_FRENTE', 0)
+            ->update(['CANTIDAD' => -5]);   // lo que deja una salida con permitir_negativo
+        $auditar = fn (float $q) => $this->actingAs($this->superAdminGlobal())->postJson(route('almacen.movimientos.lote'), [
+            'id_almacen' => $this->almacen, 'tipo' => 'AJUSTE', 'motivo' => 'Auditoría de Inventario',
+            'lineas' => [['id_producto' => $this->producto, 'cantidad' => $q, 'id_frente_saldo' => 0]],
+        ]);
+
+        $auditar(1)->assertStatus(422);   // pasar de 0 sería material sin proyecto
+        $auditar(0)->assertCreated();
+        $this->assertSame(0.0, $this->saldo(0));
+    }
+
+    public function test_enviar_un_borrador_viejo_aplica_las_reglas_del_inventario_por_proyecto(): void
+    {
+        $ts = app(TraspasoService::class);
+        $admin = $this->superAdminGlobal();
+        $enviar = function (int $origen, int $destino, ?int $frente, array $opts = []) use ($ts, $admin) {
+            // Borrador como los de antes de la regla: se graba sin pasar por crearBorrador.
+            $t = \App\Models\Traspaso::forceCreate([
+                'NUMERO' => 'TRT-' . substr(uniqid(), -8), 'ID_ALMACEN_ORIGEN' => $origen, 'ID_ALMACEN_DESTINO' => $destino,
+                'ID_FRENTE_DESTINO' => $frente, 'ESTADO' => \App\Models\Traspaso::ESTADO_BORRADOR, 'ID_USUARIO_CREO' => $admin->ID_USUARIO,
+            ]);
+            \App\Models\TraspasoLinea::forceCreate(['ID_TRASPASO' => $t->ID_TRASPASO, 'ID_PRODUCTO' => $this->producto, 'CANTIDAD_ENVIADA' => 1]);
+            return $ts->enviar($t, ['id_usuario_envio' => $admin->ID_USUARIO] + $opts);
+        };
+        $esperaRechazo = function (callable $f, string $texto) {
+            try { $f(); $this->fail('Debió rechazar el envío.'); }
+            catch (\InvalidArgumentException $e) { $this->assertStringContainsString($texto, $e->getMessage()); }
+        };
+
+        // Destino que separa, sin proyecto: entraría «sin asignar».
+        $esperaRechazo(fn () => $enviar($this->otro, $this->almacen, null), 'indica a cuál de sus proyectos');
+
+        // Origen que separa, hacia un proyecto que no es suyo, sin elegir de qué bolsa sale.
+        app(InventarioService::class)->registrarEntrada($this->almacen, $this->producto, 4, ['id_frente' => $this->frenteA]);
+        $esperaRechazo(fn () => $enviar($this->almacen, $this->otro, $this->ajeno), 'elige de qué proyecto sale');
+        $this->assertSame(4.0, $this->saldo($this->frenteA), 'Rechazado: nada se mueve.');
+
+        // Eligiendo la bolsa, sí sale.
+        $enviar($this->almacen, $this->otro, $this->ajeno, ['bolsa_por_producto' => [$this->producto => $this->frenteA]]);
+        $this->assertSame(3.0, $this->saldo($this->frenteA));
+    }
+
     public function test_envio_a_almacen_por_proyecto_exige_uno_de_sus_proyectos(): void
     {
         $ts = app(TraspasoService::class);
@@ -148,7 +193,14 @@ class SinMaterialSinAsignarTest extends MySqlTestCase
             'id_almacen' => $this->almacen, 'tipo' => 'SALIDA', 'id_frente_destino' => $this->frenteA, 'lineas' => $lineas,
         ]);
 
-        // A tiene 1 y quedan 2 sin asignar: pedir 6 sin elegir de dónde se rechaza y dice quién tiene.
+        // A tiene 1 y quedan 2 sin asignar: pedir 6 sin elegir de dónde se rechaza y dice quién
+        // tiene. La vista previa rechaza lo mismo (antes avisaba de un préstamo que ya no ocurre).
+        $previa = $this->actingAs($this->superAdminGlobal())->postJson(route('almacen.salida.preview'), [
+            'id_almacen' => $this->almacen, 'id_frente_destino' => $this->frenteA,
+            'lineas' => [['id_producto' => $this->producto, 'cantidad' => 6]],
+        ])->assertStatus(422)->json('message');
+        $this->assertStringContainsString('tiene 3 en su proyecto', $previa);
+        $this->assertStringContainsString('(5)', $previa);
         $msg = $salida([['id_producto' => $this->producto, 'cantidad' => 6]])->assertStatus(422)->json('message');
         $this->assertStringContainsString('tiene 3', $msg);
         $this->assertStringContainsString('(5)', $msg);

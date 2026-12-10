@@ -122,7 +122,8 @@ class DeshacerEnvioTest extends MySqlTestCase
             'id_usuario_envio'  => $this->admin->ID_USUARIO,
             'permitir_negativo' => true,               // el test no depende del stock que haya
             'numero_nota'       => 'NE-TEST-' . $t->ID_TRASPASO,
-        ] + ($origen ? ['bolsa_por_producto' => [$this->prodA => $this->bolsaOrigen]] : []));
+        // Desde un almacén por proyecto cada producto dice de qué proyecto sale (como la pantalla).
+        ] + ($origen ? ['bolsa_por_producto' => [$this->prodA => $this->bolsaOrigen, $this->prodB => $this->bolsaOrigen]] : []));
     }
 
     private function linea(Traspaso $t, int $producto): TraspasoLinea

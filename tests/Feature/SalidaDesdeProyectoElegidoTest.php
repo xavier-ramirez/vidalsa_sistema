@@ -130,8 +130,7 @@ class SalidaDesdeProyectoElegidoTest extends MySqlTestCase
         $previa = $this->actingAs($this->superAdminGlobal())->post(route('almacen.salida.preview'), [
             'id_almacen' => $this->almacen, 'id_frente_destino' => $this->frenteA, 'lineas' => $lineas,
         ], ['Accept' => 'application/pdf']);
-        $previa->assertOk();
-        $this->assertEmpty($previa->headers->get('X-Salida-Aviso'), 'Cada parte sale de su proyecto: no hay nada prestado que avisar.');
+        $previa->assertOk();   // cada parte sale de su proyecto, elegido a propósito
 
         $nota = $this->salida($lineas)->assertCreated()->json('numero_nota');
 

@@ -487,8 +487,8 @@ class AlmacenController extends Controller
      * primero. FRENTE_BOLSA_COMUN (0) sí es una elección: el material sin proyecto asignado.
      *
      * Lo usan el registro real (registrarMovimientoLote, que la pasa a la cascada) y la vista
-     * previa (previewSalidaPdf, que compara contra ella para avisar qué se toma prestado). Una
-     * sola resolución para los dos, o el aviso mentiría sobre lo que va a pasar al registrar.
+     * previa (previewSalidaPdf, que comprueba con ella si alcanza). Una sola resolución para
+     * los dos, o la vista previa dejaría pasar lo que el registro rechaza.
      */
     private function bolsaOrigenElegida(?Almacen $almacen, $pedida): ?int
     {
@@ -923,16 +923,6 @@ class AlmacenController extends Controller
     // ─────────────────────────────────────────────────────────────
 
     /**
-     * Default suave del filtro de almacén — TODOS los usuarios abren con UN almacén
-     * preseleccionado, nunca con "Todos". El que quiere ver todos elige el valor explícito.
-     *   1) Si el cliente mandó id_almacen (filled), se respeta.
-     *   2) Si no, el almacén ligado al frente (almacenPorDefecto).
-     *   3) Fallback: el PRIMER almacén visible — cubre a los GLOBAL sin frente (super.admin),
-     *      que si no abrirían con "Todos" (no es lo que quiere el cliente).
-     * Se valida que el default sea VISIBLE para no dejar un filtro fantasma que oculte los
-     * movimientos del usuario. Escribe en el request, así el resto del flujo lo ve.
-     */
-    /**
      * Opciones del filtro «Frente» del Historial y de las Notas: los frentes ACTIVOS (todos para
      * un usuario GLOBAL; los de sus almacenes para uno LOCAL) MÁS los que tienen movimientos en
      * los almacenes que ve, aunque estén finalizados o sean de otro proyecto. Antes solo salían
@@ -957,6 +947,16 @@ class AlmacenController extends Controller
             });
     }
 
+    /**
+     * Default suave del filtro de almacén — TODOS los usuarios abren con UN almacén
+     * preseleccionado, nunca con "Todos". El que quiere ver todos elige el valor explícito.
+     *   1) Si el cliente mandó id_almacen (filled), se respeta.
+     *   2) Si no, el almacén ligado al frente (almacenPorDefecto).
+     *   3) Fallback: el PRIMER almacén visible — cubre a los GLOBAL sin frente (super.admin),
+     *      que si no abrirían con "Todos" (no es lo que quiere el cliente).
+     * Se valida que el default sea VISIBLE para no dejar un filtro fantasma que oculte los
+     * movimientos del usuario. Escribe en el request, así el resto del flujo lo ve.
+     */
     private function resolverAlmacenPorDefecto(Request $request, $visiblesIds): void
     {
         // Un almacén que el usuario ya no ve (dirección vieja, frente quitado) cuenta como no
@@ -1088,9 +1088,9 @@ class AlmacenController extends Controller
     {
         // ── Reparto por proyecto DENTRO del almacén abierto ────────────────────────────
         // Responde la pregunta que la tabla no puede: su columna STOCK suma todas las bolsas
-        // (95) sin decir de quién es cada parte. Cualquier proyecto puede consumirlas —la
-        // salida empieza por la suya y sigue con las demás, ver aplicarSalidaConCascada— pero
-        // quien despacha necesita saber a quién le está tocando el material. Solo en almacenes
+        // (95) sin decir de quién es cada parte. Cada salida sale de su proyecto y la común; para
+        // apoyarse en otro hay que elegirlo en «¿De qué proyecto sale?» (ver
+        // aplicarSalidaConCascada), y para eso quien despacha necesita ver quién tiene. Solo en almacenes
         // que separan por proyecto — en el resto todo vive en la bolsa común y la lista
         // repetiría el total en una línea.
         $idAlmacen = (int) $request->integer('id_almacen');
@@ -1751,7 +1751,7 @@ class AlmacenController extends Controller
         // atributo title: ver filasKardex en almacen_local.js). SOLICITANTE nunca estuvo en la
         // bitácora: vive en la vista de Notas y en el PDF de la nota de entrega.
         // SALDO DE = bolsa de la que se descontó cuando NO es la del frente al que se
-        // entregó (préstamo entre proyectos, ver InventarioService::aplicarSalidaConCascada).
+        // entregó (apoyo entre proyectos elegido en «¿De qué proyecto sale?»).
         // En una DEVOLUCION es la bolsa a la que vuelve: la que había prestado el material.
         // Va como columna propia y no dentro de FRENTE: son dos datos distintos y mezclarlos
         // rompería cualquier tabla dinámica hecha sobre el export.
@@ -2428,8 +2428,9 @@ class AlmacenController extends Controller
                         }
                         // Material «sin asignar»: se puede contar a la baja (lo que ya hay), pero no
                         // subir: en un almacén que separa por proyecto no entra material sin proyecto.
+                        // Si quedó en negativo (salida con permitir_negativo), sí se lleva hasta 0.
                         if ((int) $linea['bolsa_ajuste'] === InventarioService::FRENTE_BOLSA_COMUN
-                            && $cantidad > $actual + InventarioService::EPS) {
+                            && $cantidad > max($actual, 0) + InventarioService::EPS) {
                             throw new \InvalidArgumentException(
                                 'Este almacén lleva el inventario por proyecto: el material que sobra cuéntalo en el proyecto al que pertenece, no en «sin asignar».'
                             );
@@ -2807,8 +2808,9 @@ class AlmacenController extends Controller
         );
 
         $this->traspasos->enviar($traspaso, [
-            // De qué bolsa del almacén ORIGEN se descuenta cada producto. Los que no
-            // estén en el mapa van en automático: la del frente destino, como siempre.
+            // De qué bolsa del almacén ORIGEN se descuenta cada producto. Los que no estén en el
+            // mapa salen de la del frente destino; si el origen separa por proyecto y ese frente
+            // no es suyo, TraspasoService::enviar exige haberla elegido.
             'bolsa_por_producto' => $bolsaPorProducto,
             // Destino escrito en cada renglón (nota horizontal), mismo mapa por producto.
             'destino_por_producto' => $data['destino_por_producto'] ?? [],
@@ -3309,16 +3311,11 @@ class AlmacenController extends Controller
         // Entrega solo se genera si TODO el material solicitado existe físicamente — NO se
         // permite negativo en este flujo, ni siquiera a super.admin.
         //
-        // El disponible es TODO el saldo del almacén, no solo el de una bolsa: una salida
-        // consume primero la bolsa de la que sale (la elegida, o la del proyecto destino),
-        // luego la común y, si aún falta, el material asignado a otros proyectos
-        // (InventarioService::aplicarSalidaConCascada).
-        // Ese préstamo entre proyectos es deliberado — el material está físicamente en la
-        // bodega y prestarlo es un ajuste normal de almacén; queda registrado tramo por
-        // tramo en el kardex.
-        //
-        // Lo que sí se avisa es CUÁNTO va a salir de bolsas ajenas, para que quien despacha
-        // lo sepa ANTES de firmar la nota (ver $avisos más abajo).
+        // Dos comprobaciones, las mismas que hará el registro: (1) que haya tanto material en
+        // TODO el almacén y (2) que alcance entre la bolsa de la que sale (la elegida, o la del
+        // proyecto destino) y la común. De otro proyecto no se toma por su cuenta
+        // (InventarioService::aplicarSalidaConCascada): apoyarse en otro se elige en «¿De qué
+        // proyecto sale?», y si no alcanza se dice quién tiene saldo.
         $almacenOrigen = Almacen::with('frentes:ID_FRENTE')->find((int) $data['id_almacen']);
         $separaSaldo   = $almacenOrigen?->separaPorProyecto() ?? false;
         // Saldo de estos productos en el almacén, FILA POR FILA (una por bolsa) y con el
@@ -3361,8 +3358,8 @@ class AlmacenController extends Controller
 
         $num = fn ($v) => rtrim(rtrim(number_format((float) $v, 3, '.', ''), '0'), '.');
 
-        $excesos = [];
-        $avisos  = [];
+        $excesos  = [];
+        $sinSaldo = [];
         foreach ($pedidoPorProducto as $idp => $pedido) {
             $nombre = $productos[$idp]->NOMBRE ?? ('#' . $idp);
             $filas  = $filasStock->get($idp, collect());
@@ -3374,29 +3371,22 @@ class AlmacenController extends Controller
                 continue;
             }
 
-            // Bolsas propias de ESTE producto: las que eligió su fila y, si no eligió, la del
-            // proyecto destino — más la común. De ahí sale el material sin tocar el de nadie.
-            // El criterio y el orden los define InventarioService, que es quien luego las
-            // consume: así el aviso no puede contradecir al despacho. Lo elegido a mano NO se
-            // avisa como préstamo (fue una decisión explícita); el aviso queda para lo que la
-            // cascada tenga que tomar ADEMÁS. Sin separación por proyecto el almacén es una
-            // sola bolsa y no hay nada de nadie que tomar.
+            // Bolsas de las que puede salir ESTE producto: las que eligió su fila y, si no eligió,
+            // la del proyecto destino — más la común. De otro proyecto no se toma por su cuenta
+            // (ver InventarioService::aplicarSalidaConCascada): si no alcanza, la vista previa lo
+            // rechaza igual que el registro, en vez de dejar seguir hasta que falle al guardar.
+            // Sin separación por proyecto el almacén es una sola bolsa.
             $propias = array_values(array_unique(array_merge(...array_map(
                 fn ($b) => InventarioService::bolsasPropias($b),
                 $bolsasPorProducto[$idp] ?? [$data['id_frente_destino'] ?? null],
             ))));
             $propio = !$separaSaldo ? $disp : (float) $filas->whereIn('ID_FRENTE', $propias)->sum('CANTIDAD');
 
-            // Alcanza, pero parte sale de la bolsa de otro proyecto → aviso, no error.
-            $prestado = round($pedido - $propio, 3);
-            if ($prestado > 0) {
-                $otros = $filas->whereNotIn('ID_FRENTE', $propias)
-                    ->where('CANTIDAD', '>', 0)
-                    ->sortByDesc('CANTIDAD')
-                    ->map(fn ($o) => $o->NOMBRE_FRENTE ?: 'sin proyecto')
-                    ->unique()->values();
-                $avisos[] = $nombre . ': ' . $num($prestado) . ' del saldo de '
-                    . ($otros->isEmpty() ? 'otros proyectos' : $otros->implode(', '));
+            // El resto está en otros proyectos: se dice quién tiene, para elegirlo como apoyo.
+            if (round($pedido - $propio, 3) > 0) {
+                $otros = $filas->whereNotIn('ID_FRENTE', $propias)->where('CANTIDAD', '>', 0)->sortByDesc('CANTIDAD')
+                    ->map(fn ($o) => ($o->NOMBRE_FRENTE ?: 'sin proyecto') . ' (' . $num($o->CANTIDAD) . ')')->values();
+                $sinSaldo[] = $nombre . ' tiene ' . $num($propio) . ' en su proyecto; tienen saldo: ' . $otros->implode(', ');
             }
         }
         if (!empty($excesos)) {
@@ -3404,19 +3394,23 @@ class AlmacenController extends Controller
                 'message' => 'Las cantidades superan el saldo disponible en: ' . implode(', ', $excesos) . '.',
             ], 422);
         }
+        if (!empty($sinSaldo)) {
+            return response()->json([
+                'message' => implode('. ', $sinSaldo) . '. Si lo van a apoyar, elige ese proyecto en «¿De qué proyecto sale?».',
+            ], 422);
+        }
 
         // $almacenOrigen ya se cargó arriba para decidir las bolsas de saldo: no se vuelve a consultar.
-        return $this->respuestaVistaPreviaNota($data, $productos, $almacenOrigen, $avisos);
+        return $this->respuestaVistaPreviaNota($data, $productos, $almacenOrigen);
     }
 
     /**
      * El PDF de la VISTA PREVIA de una Nota de Entrega (NE-VISTA-PREVIA), sin tocar BD. Lo
      * usan las dos pantallas que despachan con nota, cada una después de sus propias
      * validaciones: la salida de /admin/almacen (previewSalidaPdf) y "Registrar y despachar"
-     * de la recepción (previewRecepcionDespacho). $avisos = lo que sale del saldo de otros
-     * proyectos; viaja en la cabecera X-Salida-Aviso.
+     * de la recepción (previewRecepcionDespacho).
      */
-    private function respuestaVistaPreviaNota(array $data, $productos, ?Almacen $almacen, array $avisos = [])
+    private function respuestaVistaPreviaNota(array $data, $productos, ?Almacen $almacen)
     {
         // ── Armar $datos y $movs en MEMORIA (mismas claves que notaEntregaPdf) ──
         // Los atributos de modelos (frente, almacen, productos) pasan por el cast
@@ -3495,27 +3489,6 @@ class AlmacenController extends Controller
             'Cache-Control'       => 'no-store, no-cache, must-revalidate, max-age=0',
             'Pragma'              => 'no-cache',
         ];
-        // El cuerpo de esta respuesta es el PDF, así que el aviso de "esto sale del saldo de
-        // otro proyecto" viaja en una cabecera y lo pinta el modal de vista previa — el paso
-        // donde el usuario revisa antes de registrar. rawurlencode porque una cabecera HTTP
-        // solo admite ASCII y los nombres de proyecto llevan acentos.
-        //
-        // ACOTADO a unos pocos productos, y el resto contado: hay un aviso por producto que
-        // toma prestado, cada uno con su nombre y el de los proyectos de los que sale, y
-        // rawurlencode triplica cada byte acentuado. Una nota larga en un almacén
-        // multi-proyecto generaba varios KB de cabecera y nginx responde a eso con
-        // "upstream sent too big header" -> 502: la vista previa moría justo en las salidas
-        // para las que existe el aviso. El detalle completo no se pierde: cada tramo queda
-        // en el kardex con su "tomado de".
-        if (!empty($avisos)) {
-            $MAX_AVISOS = 3;
-            $sobran = count($avisos) - $MAX_AVISOS;
-            $texto  = implode(' · ', array_slice($avisos, 0, $MAX_AVISOS));
-            if ($sobran > 0) {
-                $texto .= ' · y ' . $sobran . ' producto(s) más';
-            }
-            $headers['X-Salida-Aviso'] = rawurlencode($texto);
-        }
 
         return response($binary, 200, $headers);
     }

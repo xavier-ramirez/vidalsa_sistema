@@ -184,6 +184,21 @@ class TraspasoService
             // (InventarioService::frenteDelSaldo) usa array_key_exists, y mandarla en null
             // significaría "bolsa común" en vez de "no eligió, usa la del destino".
             $bolsaPorProducto = $opts['bolsa_por_producto'] ?? [];
+
+            // Las dos reglas del inventario por proyecto, también aquí y no solo al crear el
+            // borrador: un borrador viejo o hecho por la API podía saltárselas.
+            //  · Destino que separa: el envío va a uno de sus proyectos, o entraría «sin asignar».
+            //  · Origen que separa: sin bolsa elegida, la salida buscaría el saldo en el proyecto
+            //    DESTINO, que en el origen no tiene nada (salvo que ese proyecto esté en los dos).
+            $this->validarProyectoDestino((int) $traspasoLock->ID_ALMACEN_DESTINO, $traspasoLock->ID_FRENTE_DESTINO);
+            $almOrigen = Almacen::with('frentes:ID_FRENTE')->find((int) $traspasoLock->ID_ALMACEN_ORIGEN);
+            if ($almOrigen?->separaPorProyecto() && ! $almOrigen->frentes->contains('ID_FRENTE', (int) $traspasoLock->ID_FRENTE_DESTINO)) {
+                $sinBolsa = $traspasoLock->lineas()->pluck('ID_PRODUCTO')
+                    ->reject(fn ($idp) => array_key_exists((int) $idp, $bolsaPorProducto));
+                if ($sinBolsa->isNotEmpty()) {
+                    throw new InvalidArgumentException('«' . $almOrigen->NOMBRE . '» lleva el inventario por proyecto: elige de qué proyecto sale cada material del envío.');
+                }
+            }
             // Destino escrito en cada renglón de la nota horizontal (columna DESTINO).
             $destinoPorProducto = $opts['destino_por_producto'] ?? [];
 

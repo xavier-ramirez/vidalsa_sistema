@@ -1388,13 +1388,10 @@
             <i class="material-icons alm-x" onclick="window.almPreviewCerrar()">close</i>
         </div>
         <div class="alm-modal-body" style="padding:0;gap:0;background:#475569;">
-            {{-- Aviso "esto sale del saldo de otro proyecto". Lo manda previewSalidaPdf en la
-                 cabecera X-Salida-Aviso (el cuerpo de esa respuesta es el PDF). Va AQUÍ, en el
-                 paso donde se revisa antes de registrar: la salida se permite —el material
-                 está en la bodega y prestarlo entre frentes es un ajuste normal— pero quien
-                 firma tiene que enterarse. Se llena/vacía en cada vista previa. --}}
-            {{-- Texto oscuro con el ícono en ámbar: con letra ámbar sobre fondo ámbar se leía
-                 como amarillo sobre amarillo. Lo pinta almSalidaVistaPrevia. --}}
+            {{-- Aviso de la vista previa SIN INTERNET (la Nota se descarga y la salida se registra
+                 al volver la conexión). Con internet va vacío y oculto. Texto oscuro con el ícono
+                 en ámbar: con letra ámbar sobre fondo ámbar se leía como amarillo sobre amarillo.
+                 Lo pinta almSalidaVistaPrevia. --}}
             <div id="almPreviewAviso" style="display:none;align-items:flex-start;gap:8px;background:#fffbeb;color:#0f172a;border-bottom:1px solid #fde68a;padding:9px 16px;font-size:12.5px;font-weight:500;line-height:1.45;"></div>
             {{-- ESCRITORIO: el visor de PDF nativo del navegador en un iframe (zoom/imprimir). --}}
             <iframe id="almPreviewFrame" src="about:blank" style="width:100%;height:82vh;min-height:560px;border:none;background:#fff;" title="Vista previa Nota de Entrega"></iframe>

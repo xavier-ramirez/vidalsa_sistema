@@ -1605,8 +1605,10 @@
     // lineas = [{id_producto, cantidad}], con la cantidad YA multiplicada por los kits. Es lo
     // mismo que seleccionar cada fila a mano: trae las filas del almacén actual aunque no estén
     // en pantalla (id_producto_in), crea cada entrada con almSelNuevaEntrada y, si el producto ya
-    // estaba en la salida, SUMA. La bolsa queda en automático (la cascada del servidor) y el nº
-    // de parte, cuando hay varios, lo pide la fila como siempre. Termina mostrando solo lo
+    // estaba en la salida, SUMA. Con el saldo en un solo proyecto la bolsa se toma sola, igual
+    // que al tocar la fila (almSelEnsureRow); con varios queda sin elegir: sale del proyecto
+    // destino y la común, y si no alcanza el servidor dice qué proyecto tiene saldo para que se
+    // elija en la fila. El nº de parte, cuando hay varios, lo pide la fila como siempre. Termina mostrando solo lo
     // seleccionado. Resuelve con { sinParte, noEstan } (cuántos piden parte / no llegaron).
     window.almKitCargarEnSalida = function (lineas, motivo) {
         if (!ensurePerm(HAS_MOVER, 'No tienes permiso para registrar movimientos de inventario.')) return Promise.reject(new Error('permiso'));
@@ -1627,8 +1629,10 @@
                     var s = almSeleccion[id] || (almSeleccion[id] = almSelNuevaEntrada(tr));
                     var previa = parseFloat(String(s.cantidad || '').replace(',', '.')) || 0;
                     s.cantidad = String(Math.round((previa + Number(l.cantidad)) * 1000) / 1000);
-                    // La suma ya no es la del reparto por proyecto: vuelve a automático.
+                    // La suma ya no es la del reparto por proyecto: se vuelve a elegir la bolsa.
                     if (s.reparto) { s.reparto = null; s.bolsa = ''; }
+                    var bolsas = almBolsasDeFila(tr);
+                    if (s.bolsa === '' || s.bolsa == null) s.bolsa = bolsas.length === 1 ? String(parseInt(bolsas[0].f, 10)) : '';
                     delete almFaltantes[id];
                     if (almPideParte(id)) res.sinParte++;
                 });
@@ -3164,7 +3168,8 @@
             if (raw === '') { total += sistema; continue; }
             var q = parseFloat(raw);
             if (isNaN(q) || q < 0) return { error: 'El conteo debe ser un número ≥ 0.' };
-            if (parseInt(inp.getAttribute('data-frente'), 10) === 0 && q > sistema) {
+            // «Sin asignar» solo se cuenta a la baja; si quedó en negativo, se puede llevar a 0.
+            if (parseInt(inp.getAttribute('data-frente'), 10) === 0 && q > Math.max(sistema, 0)) {
                 return { error: 'El material que sobra cuéntalo en el proyecto al que pertenece, no en «sin asignar».' };
             }
             total += q;
@@ -3930,14 +3935,27 @@
     };
     // Si el almacén separa por proyecto, la cantidad inicial va a uno de sus proyectos: no
     // puede quedar material «sin asignar». Los proyectos salen de la copia local (sirve sin internet).
+    // Cada apertura del modal lleva su número: la respuesta de una apertura anterior (crear) que
+    // llega tarde no pinta el selector en la siguiente (editar, que no lo usa).
+    var _almProdProyTurno = 0;
     function almProdPintarProyectos(idAlmacen) {
         var wrap = el('almProdProyectoWrap'), sel = el('almProdProyecto');
         if (!wrap || !sel) return;
+        var turno = ++_almProdProyTurno;
         wrap.style.display = 'none';
         sel.innerHTML = '<option value="">Elige el proyecto…</option>';
         if (!idAlmacen) return;
         almVista().then(function (vista) {
-            if (!vista.estado.listo) return;
+            if (turno !== _almProdProyTurno) return;
+            // Copia local aún cargando (recién abierta la página): se pinta cuando esté lista.
+            if (!vista.estado.listo) {
+                window.addEventListener('copia-local', function listo(e) {
+                    if (e.detail.dominio !== 'almacen' || !e.detail.estado || !e.detail.estado.listo) return;
+                    window.removeEventListener('copia-local', listo);
+                    if (turno === _almProdProyTurno && el('almProductoModal').classList.contains('open')) almProdPintarProyectos(idAlmacen);
+                });
+                return;
+            }
             var alm = vista.catalogo('almacenes').filter(function (a) { return String(a.id) === String(idAlmacen); })[0];
             if (!alm || !alm.separa) return;
             var nombres = {};
@@ -4309,9 +4327,6 @@
     // cerrar el modal y no acumular memoria.
     var almSalidaDraft   = null;
     var almPreviewBlobUrl = null;
-    // Texto del aviso de saldo prestado de la ÚLTIMA vista previa (cabecera X-Salida-Aviso).
-    // Se guarda entre el fetch y el pintado del modal, y se limpia en cada previsualización.
-    var almPreviewAvisoTexto = '';
 
     // Construye el payload desde los campos del modal + almSeleccion. Devuelve
     // null y muestra error si falta el frente destino o no hay lineas validas.
@@ -4388,11 +4403,6 @@
             body: JSON.stringify(payload)
         })
         .then(function (r) {
-            // Aviso de saldo prestado (cabecera, no cuerpo: el cuerpo es el PDF). Viene
-            // rawurlencode-ado porque una cabecera HTTP no admite acentos.
-            almPreviewAvisoTexto = '';
-            var av = r.headers.get('X-Salida-Aviso');
-            if (av) { try { almPreviewAvisoTexto = decodeURIComponent(av); } catch (e) { almPreviewAvisoTexto = av; } }
             // El backend devuelve PDF binario en exito, JSON con {message} en error.
             var ct = r.headers.get('Content-Type') || '';
             if (!r.ok) {
@@ -4413,14 +4423,9 @@
             // quita .open, los valores quedan listos para "Editar") y abrir el preview
             // ANTES de renderizar, para que el canvas mida bien el ancho disponible.
             almCerrar('almSalidaModal');
+            // Con internet no hay aviso: se quita el «Sin internet» de una vista previa anterior.
             var avisoBox = el('almPreviewAviso');
-            if (avisoBox) {
-                avisoBox.innerHTML = almPreviewAvisoTexto
-                    ? '<i class="material-icons" style="font-size:18px;color:#b45309;flex-shrink:0;">info</i>'
-                      + '<span><b>Saldo de otros proyectos:</b> ' + window.escapeHtml(almPreviewAvisoTexto) + '</span>'
-                    : '';
-                avisoBox.style.display = almPreviewAvisoTexto ? 'flex' : 'none';
-            }
+            if (avisoBox) { avisoBox.innerHTML = ''; avisoBox.style.display = 'none'; }
             almOpen('almPreviewModal');
             window.mostrarPdfPrevia(el('almPreviewFrame'), el('almPreviewCanvas'), blob, almPreviewBlobUrl);   // dom_helpers.js
         })

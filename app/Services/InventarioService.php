@@ -707,6 +707,9 @@ class InventarioService
             // Mismo conjunto de filas que el reverso (la propia + su contraparte de
             // traspaso) para no dejar media pata colgando — pero aquí NO se toca el stock.
             $ids = $this->idsMovimientoYContraparte($mov);
+            // Se bloquean TODAS (la contraparte, sus devoluciones y retornos), no solo $mov: así
+            // quien llama revisa las mismas filas que después se borran.
+            MovimientoInventario::whereIn('ID_MOVIMIENTO', $ids)->orderBy('ID_MOVIMIENTO')->lockForUpdate()->pluck('ID_MOVIMIENTO');
             // Quien llama revisa esas filas ya bloqueadas (p. ej. que el usuario vea todos sus
             // almacenes); si lanza, la transacción se deshace y no se borra nada.
             if ($antesDeBorrar) $antesDeBorrar($ids->all());
@@ -894,10 +897,9 @@ class InventarioService
      * fila cuando un proyecto le presta material a otro (ver frenteDelSaldo). Quien llama ya
      * resolvió cuál de las dos es — aquí solo se ordena.
      *
-     * FUENTE ÚNICA de ese criterio: lo usan la cascada al despachar
-     * (aplicarSalidaConCascada, que después sigue con las bolsas ajenas) y la vista previa
-     * de la Nota, que compara contra ellas para avisar cuánto se va a tomar prestado. Si
-     * los dos no coinciden, el aviso miente sobre lo que va a pasar al registrar.
+     * FUENTE ÚNICA de ese criterio: lo usan la cascada al despachar (aplicarSalidaConCascada,
+     * que no toma de otras) y la vista previa de la Nota, que comprueba con ellas si alcanza.
+     * Si los dos no coinciden, la vista previa deja pasar lo que el registro rechaza.
      */
     public static function bolsasPropias(?int $bolsaPreferente): array
     {
@@ -1040,8 +1042,8 @@ class InventarioService
         // La misma clave llega desde FUERA cuando el usuario elige el proyecto en el modal
         // «¿De qué proyecto sale?» de la tabla: es el mismo dato —de qué bolsa se descuenta—, y
         // así una entrega de apoyo (sale del saldo de un proyecto y se entrega a otro)
-        // empieza por la bolsa elegida en vez de por la del destino. Desde ahí la cascada
-        // sigue igual: común y después el resto, si no alcanza.
+        // sale de la bolsa elegida en vez de la del destino. Desde ahí la cascada solo sigue con
+        // la común: si no alcanza se rechaza, nunca se toma de otro proyecto por su cuenta.
         if (array_key_exists('_frente_saldo', $opts)) {
             return (int) $opts['_frente_saldo'];
         }
