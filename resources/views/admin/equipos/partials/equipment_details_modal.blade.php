@@ -11,11 +11,9 @@ Estructura: overlay > modal-content > header + sub-header + body
 
             {{-- Fila principal: titulo + Ver GPS, editar y cerrar --}}
             <div style="padding: 12px 20px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
-                <div style="display: flex; flex-direction: column; flex: 1; min-width: 0;">
-                    <div>
-                        <h2 id="modal_equipo_title" style="margin: 0; font-size: 14px; font-weight: 700; word-break: break-word; line-height: 1.2;"></h2>
-                        <p id="modal_equipo_subtitle" style="margin: 2px 0 0 0; opacity: 0.8; font-size: 12px; word-break: break-word;"></p>
-                    </div>
+                <div style="flex: 1; min-width: 0;">
+                    <h2 id="modal_equipo_title" style="margin: 0; font-size: 14px; font-weight: 700; word-break: break-word; line-height: 1.2;"></h2>
+                    <p id="modal_equipo_subtitle" style="margin: 2px 0 0 0; opacity: 0.8; font-size: 12px; word-break: break-word;"></p>
                 </div>
                 <div style="display: flex; gap: 6px; flex-shrink: 0; align-items: center;">
                     {{-- Solo con enlace de GPS: uicomponents.js lo muestra (inline-flex) y le pone los data-*. --}}

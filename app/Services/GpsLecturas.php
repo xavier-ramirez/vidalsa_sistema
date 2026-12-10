@@ -52,7 +52,6 @@ class GpsLecturas
             $filas[] = [
                 'ID_EQUIPO' => (int) $id,
                 'KM'        => $p['km_total'],
-                'SENAL'     => !empty($p['ultima_senal']) ? Carbon::createFromTimestampMs($p['ultima_senal'])->setTimezone(config('app.timezone')) : null,
                 'LEIDO_EN'  => $ahora,
             ];
         }

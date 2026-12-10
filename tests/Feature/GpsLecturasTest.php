@@ -34,13 +34,10 @@ class GpsLecturasTest extends MySqlTestCase
         }
     }
 
-    private function lectura(string $cuando, float $km, ?string $senal = null, int $id = self::EQ): void
+    private function lectura(string $cuando, float $km, int $id = self::EQ): void
     {
         $this->necesitaTabla();
-        DB::table('gps_lecturas')->insert([
-            'ID_EQUIPO' => $id, 'KM' => $km,
-            'SENAL' => $senal ?? $cuando, 'LEIDO_EN' => $cuando,
-        ]);
+        DB::table('gps_lecturas')->insert(['ID_EQUIPO' => $id, 'KM' => $km, 'LEIDO_EN' => $cuando]);
     }
 
     public function test_el_promedio_es_km_entre_primera_y_ultima_lectura_del_dia_entre_las_horas(): void
@@ -69,9 +66,9 @@ class GpsLecturasTest extends MySqlTestCase
     public function test_un_equipo_parado_con_el_gps_dormido_da_cero(): void
     {
         $ahora = Carbon::parse('2026-12-02 16:05:00');
-        // Todo el día con la última señal de ayer a las 17:00 (motor apagado, GPS dormido).
-        $this->lectura('2026-12-02 07:00:00', 500, '2026-12-01 17:00:00');
-        $this->lectura('2026-12-02 16:00:00', 500, '2026-12-01 17:00:00');
+        // Todo el día con el mismo kilometraje (motor apagado, GPS dormido).
+        $this->lectura('2026-12-02 07:00:00', 500);
+        $this->lectura('2026-12-02 16:00:00', 500);
         $p = GpsLecturas::promedios([self::EQ], $ahora)[self::EQ];
         $this->assertSame(0.0, $p['kmh']);
         $this->assertSame('hoy', $p['dia']);
@@ -83,14 +80,14 @@ class GpsLecturasTest extends MySqlTestCase
 
         // Kilometraje que baja (GPS reiniciado): ese día no da promedio.
         $otro = self::EQ + 1;
-        $this->lectura('2026-12-02 07:00:00', 5000, null, $otro);
-        $this->lectura('2026-12-02 16:00:00', 10, null, $otro);
+        $this->lectura('2026-12-02 07:00:00', 5000, $otro);
+        $this->lectura('2026-12-02 16:00:00', 10, $otro);
         $this->assertArrayNotHasKey($otro, GpsLecturas::promedios([$otro], $ahora));
 
         // Menos de MIN_HORAS entre la primera y la última: tampoco.
         $tercero = self::EQ + 2;
-        $this->lectura('2026-12-02 07:00:00', 0.5, null, $tercero);
-        $this->lectura('2026-12-02 08:00:00', 40, null, $tercero);
+        $this->lectura('2026-12-02 07:00:00', 0.5, $tercero);
+        $this->lectura('2026-12-02 08:00:00', 40, $tercero);
         $this->assertArrayNotHasKey($tercero, GpsLecturas::promedios([$tercero], $ahora));
     }
 
