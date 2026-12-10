@@ -47,7 +47,8 @@ class FrenteTrabajo extends Model
 
     /**
      * Tipos de frente FUERA DE LA FLOTA: sus equipos no entran en los totales, las alertas
-     * ni el listado general (solo se ven entrando al frente o buscándolos). ESPECIAL =
+     * ni el listado general (solo se ven entrando al frente o buscándolos; el Excel de todos
+     * los frentes de Equipos sí los trae). ESPECIAL =
      * asignaciones especiales, no flota propia; VENDIDO y TRÁMITE DE VENTA = activos con los
      * que la empresa ya no cuenta. Punto ÚNICO: un tipo agregado aquí sale de todas las cuentas.
      */

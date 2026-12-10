@@ -21,7 +21,8 @@
  *   · Sin ningún filtro la tabla abre VACÍA y las cifras en '--' (pedido del cliente).
  *   · "Todos los frentes" sin búsqueda ni filtro concreto deja fuera los frentes fuera de la
  *     flota (ESPECIAL, VENDIDO, TRÁMITE DE VENTA). Con un filtro concreto entran y suman en el
- *     TOTAL y van en rojo en la Distribución. Filtrando SOLO por un tipo, el desglose del
+ *     TOTAL y van en rojo en la Distribución. El Excel de "todos los frentes" sí los trae
+ *     (idsExportar). Filtrando SOLO por un tipo, el desglose del
  *     Consolidado (flota) los pone en «Flota con la que no contamos», junto con los desincorporados y los
  *     de los frentes `sinContar` (FrenteTrabajo::FRENTES_SIN_CONTAR_EN_FLOTA), que van en rojo
  *     como ellos.

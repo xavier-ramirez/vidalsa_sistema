@@ -215,7 +215,8 @@ class EquipoController extends Controller
     }
 
     /**
-     * Excel de lo que lista /admin/equipos. La pantalla filtra en el navegador (equipos_local.js)
+     * Excel de lo que lista /admin/equipos (con "todos los frentes", también los frentes fuera
+     * de la flota que la tabla esconde). La pantalla filtra en el navegador (equipos_local.js)
      * y manda aquí los ids, en el orden de la tabla y separados por comas (IdsEnviados): ids
      * (equipos) y aux_ids (auxiliares). Se vuelven a recortar al alcance del usuario por si
      * alguien manda ids ajenos. id_frente solo da el título; modo_aux = la tabla era de
