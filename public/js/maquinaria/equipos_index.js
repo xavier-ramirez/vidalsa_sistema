@@ -3608,8 +3608,9 @@ window.exportEquipos = function () {
         return;
     }
 
-    // El Excel trae justo lo que lista la tabla (todas las filas, no solo el lote pintado), en su
-    // orden: los ids salen de la MISMA consulta (EquiposLocal.idsExportar), sobre la copia puesta
+    // El Excel trae lo que lista la tabla (todas las filas, no solo el lote pintado) más los frentes
+    // fuera de la flota que la tabla esconde con «todos los frentes», en su orden: los ids salen
+    // de la MISMA consulta (EquiposLocal.idsExportar), sobre la copia puesta
     // al día en este momento (CopiaLocal.fresca). El servidor arma el archivo con los datos de la
     // base y vuelve a comprobar que el usuario puede verlos.
     window.exportarDesdeCopia('equipos', function (vista) {

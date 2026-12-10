@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\Documentacion;
 use App\Models\Equipo;
+use App\Models\FrenteTrabajo;
+use Illuminate\Support\Facades\DB;
 use Tests\EquiposLocal;
 use Tests\MySqlTestCase;
 
@@ -56,5 +58,20 @@ class ExportEquiposDocumentosTest extends MySqlTestCase
         $this->assertSame(\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING, $hoja->getCell('M6')->getDataType(),
             'el número del título va como texto, no como 2,6E+11');
         $this->assertSame('FECHA: ' . date('d/m/Y'), (string) $hoja->getCell('U3')->getValue(), 'EDICIÓN/REVISIÓN/FECHA siguen en las 6 últimas columnas (U..Z)');
+    }
+
+    public function test_el_excel_de_todos_los_frentes_trae_los_de_fuera_de_flota(): void
+    {
+        // Con «todos los frentes» la tabla esconde los frentes fuera de la flota (aquí, uno
+        // ESPECIAL como Asignaciones Especiales), pero el Excel tiene que traerlos (10-12-2026).
+        $frente = FrenteTrabajo::create(['NOMBRE_FRENTE' => 'ESPECIAL PRUEBA ' . strtoupper(substr(uniqid(), -6)),
+            'TIPO_FRENTE' => 'ESPECIAL', 'ESTATUS_FRENTE' => 'ACTIVO']);
+        $equipo = Equipo::create(['MARCA' => 'PRUEBA', 'MODELO' => 'ESPECIAL', 'ANIO' => 2026,
+            'SERIAL_CHASIS' => 'TESTESP' . strtoupper(substr(uniqid(), -9))]);
+        DB::table('equipos')->where('ID_EQUIPO', $equipo->ID_EQUIPO)->update(['ID_FRENTE_ACTUAL' => $frente->ID_FRENTE]);
+
+        $admin = $this->superAdminGlobal();
+        $this->assertContains($equipo->ID_EQUIPO, $this->idsExportarLocal($admin, ['id_frente' => 'all'])['equipos']);
+        $this->assertContains($equipo->ID_EQUIPO, $this->idsExportarLocal($admin, ['id_frente' => (string) $frente->ID_FRENTE])['equipos']);
     }
 }

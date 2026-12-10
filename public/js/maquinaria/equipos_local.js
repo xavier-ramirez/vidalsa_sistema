@@ -13,7 +13,7 @@
  *       `filtros` = window.eqFiltrosActivos() (+ ids_in); `puede` = { editar,
  *       subirPdf } de la página; `cuantos` = filas del lote (150 si no se dice).
  *   EquiposLocal.idsExportar(vista, filtros) → { equipos, auxiliares, modoAux }: lo que el
- *       Excel tiene que traer, en el orden de la tabla.
+ *       Excel tiene que traer, en el orden de la tabla (con los frentes fuera de la flota).
  *   EquiposLocal.opcionesDocumento(vista, filtros, campo) → nombres de las ventanas
  *       «Titular» / «Aseguradora» con los demás filtros puestos.
  *
@@ -672,16 +672,20 @@
         return r;
     }
 
-    // Lo que trae el Excel: todo lo que lista la tabla (no solo el lote pintado), en su orden.
+    // Lo que trae el Excel: lo que lista la tabla (no solo el lote pintado), en su orden, MÁS los
+    // frentes fuera de la flota (Asignaciones Especiales, vendidos, en trámite de venta): la tabla
+    // los esconde con «todos los frentes», pero el Excel de todos los frentes los trae todos
+    // (pedido del cliente, 10-12-2026). Con un frente concreto no cambia nada.
     function idsExportar(vista, f) {
         const ctx = contexto(vista);
+        const todos = Object.assign({}, ctx, { fuera: () => false });
         const aux = vista.filas('auxiliares');
         if (modoAux(f)) {
-            return { equipos: [], auxiliares: ordenarAux(aux.filter(filtroAux(auxModo(f), ctx))).map((a) => a.id), modoAux: true };
+            return { equipos: [], auxiliares: ordenarAux(aux.filter(filtroAux(auxModo(f), todos))).map((a) => a.id), modoAux: true };
         }
-        const equipos = ordenarEquipos(encima(vista.filas('equipos'), ctx).filter(filtroEquipos(f, ctx)), ctx).map((e) => e.id);
+        const equipos = ordenarEquipos(encima(vista.filas('equipos'), ctx).filter(filtroEquipos(f, todos)), ctx).map((e) => e.id);
         const auxiliares = !soloEquipos(f) && ejeCompartido(f)
-            ? ordenarAux(aux.filter(filtroAux(auxCompartido(f), ctx))).map((a) => a.id) : [];
+            ? ordenarAux(aux.filter(filtroAux(auxCompartido(f), todos))).map((a) => a.id) : [];
         return { equipos, auxiliares, modoAux: false };
     }
 
