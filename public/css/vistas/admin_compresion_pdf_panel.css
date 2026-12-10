@@ -1,7 +1,7 @@
 /* Estilos de admin/compresion_pdf/panel.blade.php (antes en un <style> dentro de la vista: viajaban en el HTML de cada visita y no se cacheaban). El <link> ocupa EXACTAMENTE el sitio del <style>, asi que la cascada no cambia. */
     /* Como /admin/usuarios: a la izquierda una tarjeta blanca con los FILTROS arriba y la
        tabla debajo; a la derecha, el aviso de la tarea y el resumen, uno debajo del otro. */
-    .cpdf-layout { width: 98%; max-width: 1400px; margin: 0 auto; display: flex; gap: 18px; align-items: flex-start; }
+    .cpdf-layout { width: 98%; max-width: var(--ancho-sistema, 2200px); margin: 0 auto; display: flex; gap: 18px; align-items: flex-start; }
     .cpdf-main {
         flex: 1 1 auto; min-width: 0;
         background: #fff; border: 1px solid #e2e8f0; border-radius: 14px;
