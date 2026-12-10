@@ -725,6 +725,12 @@ window.showDetailsImproved = function (target, event) {
 
     // Reset Accordions (Close all sections so they are closed by default)
     if (modal) {
+        // Movilizaciones oculta la ficha (visibility) y la devuelve tras su fundido; si se
+        // reabre antes, se quita aqui para que no quede invisible comiendose los clics.
+        // Con Movilizaciones ABIERTO no: esta funcion tambien re-pinta la ficha (p. ej. al
+        // terminar una subida de PDF) y la volveria a mostrar detras.
+        const movAbierto = document.getElementById("movilizacionesModal");
+        if (!movAbierto || !movAbierto.classList.contains("active")) modal.style.visibility = "";
         modal
             .querySelectorAll("details")
             .forEach((det) => det.removeAttribute("open"));
@@ -1193,7 +1199,9 @@ window.closeDetailsModal = function (event) {
         const dur = parseFloat(getComputedStyle(modal).transitionDuration);
         const ms  = Number.isFinite(dur) ? dur * 1000 : 180;
         setTimeout(() => {
-            modal.style.display = "none";
+            // Si se REABRIO durante el fundido, no ocultar (mismo cuidado que Movilizaciones).
+            // _rafAbrir: reabierto y esperando el frame que le pone .active.
+            if (!modal.classList.contains("active") && !modal._rafAbrir) modal.style.display = "none";
         }, ms);
     }
 
@@ -1782,15 +1790,25 @@ window.toggleConfirmacionSitioAux = function (el) {
         // Recién movilizado: se espera a que la copia traiga ese movimiento (alDia).
         window.CopiaLocal.usar('movilizaciones')
             .then(function (vista) { return window.CopiaLocal.alDia('movilizaciones').then(function () { return vista; }); })
-            .then(function (vista) { if (miTurno === turno) pintarDesdeCopia(vista, quien); });
+            // Segundo argumento de then y no .catch: solo cuenta como «no se pudo abrir» un
+            // fallo de la copia, no un error al pintar.
+            .then(function (vista) { if (miTurno === turno) pintarDesdeCopia(vista, quien); },
+                  function (err) {
+                      console.error(err);
+                      if (miTurno === turno) pintarError('No se pudo abrir la copia de movilizaciones.');
+                  });
     }
 
     // Llegaron movilizaciones nuevas con el modal abierto: se repinta.
     window.addEventListener('copia-local', function (e) {
         var modal = $(ID_MODAL);
         if (e.detail.dominio !== 'movilizaciones' || !e.detail.cambio || !modal || !modal.classList.contains('active')) return;
-        window.CopiaLocal.usar('movilizaciones').then(function (vista) { pintarDesdeCopia(vista, ultimo); });
+        window.CopiaLocal.usar('movilizaciones')
+            .then(function (vista) { pintarDesdeCopia(vista, ultimo); })
+            .catch(function (err) { console.error(err); });
     });
+
+    var fichaOculta = null;   // modal de detalles oculto mientras este esta abierto
 
     function abrir(quien, idTitulo) {
         var modal = $(ID_MODAL);
@@ -1804,6 +1822,13 @@ window.toggleConfirmacionSitioAux = function (el) {
         var sub = $('mov_subtitulo');
         if (sub) sub.textContent = titulo ? (titulo.textContent || '').trim() : '';
 
+        // La ficha de detalles NO se ve detras mientras esta abierto este modal (pedido
+        // 09-12-2026): se oculta y al cerrar con la X o Escape se cierra tambien.
+        // Se oculta cuando Movilizaciones YA aparecio (tras su fundido): ocultarla en el
+        // mismo frame dejaba ver la tabla sin fondo mientras el overlay subia de opacidad.
+        var ficha = titulo && titulo.closest ? titulo.closest('.modal-overlay') : null;
+        fichaOculta = (ficha && ficha !== modal) ? ficha : null;
+
         // MISMO patron de apertura que #detailsModal (mas arriba en este archivo): el
         // display tiene que aplicarse ANTES de .active o la transicion de opacidad no
         // arranca —.modal-overlay nace en opacity:0— y el modal aparece de golpe mientras
@@ -1815,6 +1840,14 @@ window.toggleConfirmacionSitioAux = function (el) {
         modal._rafAbrir = requestAnimationFrame(function () {
             modal._rafAbrir = null;
             modal.classList.add('active');
+            // Ocultar la ficha al terminar el fundido (se arma aqui, ya con .active, para
+            // que funcione aunque la transicion dure 0 s). Si entretanto se cerro, no.
+            if (!fichaOculta) return;
+            var ficha = fichaOculta;
+            var durA = parseFloat(getComputedStyle(modal).transitionDuration);
+            setTimeout(function () {
+                if (fichaOculta === ficha) ficha.style.visibility = 'hidden';
+            }, Number.isFinite(durA) ? durA * 1000 : 180);
         });
 
         cargar(quien);
@@ -1847,6 +1880,23 @@ window.toggleConfirmacionSitioAux = function (el) {
                 if (!modal.classList.contains('active')) modal.style.display = 'none';
             }, ms);
         }
+        // Al cerrar se vuelve al MODULO, no a la ficha (pedido 09-12-2026): la ficha que se
+        // oculto al abrir se cierra con su propia funcion (guarda el responsable, etc.) y
+        // recupera la visibilidad cuando ya esta en display:none, para la proxima vez.
+        if (fichaOculta) {
+            var ficha = fichaOculta;
+            fichaOculta = null;
+            try {
+                if (ficha.id === 'auxDetailsModal' && window.closeAuxDetailsModal) window.closeAuxDetailsModal();
+                else if (ficha.id === 'detailsModal' && window.closeDetailsModal) window.closeDetailsModal();
+                else { ficha.classList.remove('active'); ficha.style.display = 'none'; }
+            } catch (err) { console.error(err); }
+            // Tras SU fundido (duracion leida del CSS, como el resto del archivo) y solo si no
+            // se volvio a ocultar entretanto (cerrar y reabrir rapido).
+            var durF = parseFloat(getComputedStyle(ficha).transitionDuration);
+            var msF  = (Number.isFinite(durF) ? durF * 1000 : 180) + 50;
+            setTimeout(function () { if (fichaOculta !== ficha) ficha.style.visibility = ''; }, msF);
+        }
         // Lo que siga abriendose ya no se pinta: el usuario ya no lo esta mirando.
         turno++;
     };
@@ -1863,8 +1913,9 @@ window.toggleConfirmacionSitioAux = function (el) {
         }
     });
 
-    // Captura (true) y stopPropagation: si no, el Escape lo atiende tambien el modal de
-    // detalles y se cerrarian los dos de un golpe.
+    // Captura (true) y stopPropagation: Escape cierra los dos (Movilizaciones y la ficha,
+    // pedido 09-12-2026) a traves de cerrarMovilizacionesEquipo; stopPropagation solo evita
+    // que los Escape propios de la ficha la cierren por segunda vez.
     document.addEventListener('keydown', function (e) {
         if (e.key !== 'Escape') return;
         // Una confirmacion encima (standardModal) se cierra primero: la atiende layout_ui.js.

@@ -84,6 +84,9 @@
             console.warn('openAuxDetailsModal: modal/body no encontrado en DOM');
             return;
         }
+        // Movilizaciones oculta la ficha (visibility) y la devuelve tras su fundido; si se
+        // reabre antes, se quita aqui para que no quede invisible.
+        modal.style.visibility = '';
 
         // Data pre-cargada en window.auxDetailsMap por loadEquipos (data.auxData de la
         // copia local). El modal abre INSTANTANEO sin fetch ni preloader — todos los

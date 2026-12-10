@@ -3600,14 +3600,7 @@ window.updateLocalStats = function (oldStatus, newStatus) {
 window.exportEquipos = function () {
     const filtros = window.eqFiltrosActivos();
     if (!window._eqVista || !window.EquiposLocal.hayFiltro(filtros)) {
-        window.showModal({
-            type: "warning",
-            title: "Filtro Requerido",
-            message:
-                "Debe aplicar al menos un filtro antes de exportar datos. Esto previene la descarga masiva de toda la base de datos.",
-            confirmText: "Entendido",
-            hideCancel: true,
-        });
+        window.avisoBreve({ titulo: "Filtro requerido", texto: "Aplica un filtro para exportar." });
         return;
     }
     if (!navigator.onLine || !window._eqVista.estado.conectado) {

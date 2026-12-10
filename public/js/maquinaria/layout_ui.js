@@ -3687,3 +3687,76 @@ if (!window.__fotoCamaraOGaleria) {
         window.addEventListener('popstate', cerrarHoja);
     })();
 }
+
+/**
+ * Aviso breve con el aspecto del modal de sesión (#sessionTimeoutModal): tarjeta blanca,
+ * título oscuro, texto gris, barra azul. Sin botón «Entendido»: X para cerrar y se quita
+ * solo a los `segundos` (pedido 09-12-2026). Escape o clic en el fondo también lo cierran.
+ * Un solo aviso a la vez: uno nuevo reemplaza al anterior.
+ *   window.avisoBreve({ titulo, texto, segundos = 4 })
+ */
+window.avisoBreve = function (o) {
+    o = o || {};
+    const ms = Math.max(1, Number(o.segundos) || 4) * 1000;
+    const previo = document.getElementById('avisoBreve');
+    // Si reemplaza a otro aviso, hereda SU foco previo (no la X del aviso que se va).
+    const focoPrevio = previo ? previo._focoPrevio : document.activeElement;
+    if (previo) previo._cerrar(true);
+
+    const capa = document.createElement('div');
+    capa.id = 'avisoBreve';
+    capa.className = 'modal-overlay';
+    capa.style.cssText = 'display:flex;z-index:1000002;';
+    capa.innerHTML =
+        '<div role="alertdialog" aria-modal="true" style="position:relative;width:90%;max-width:320px;box-sizing:border-box;padding:22px 22px 18px;border-radius:16px;overflow:hidden;background:#fff;margin:auto;box-shadow:0 20px 45px -12px rgba(15,23,42,0.30);border:1px solid #e2e8f0;text-align:center;">'
+        + '<button type="button" data-cerrar title="Cerrar" aria-label="Cerrar" style="position:absolute;top:8px;right:8px;width:28px;height:28px;border:none;background:transparent;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#64748b;padding:0;outline:none;">'
+        +   '<i class="material-icons" style="font-size:20px;">close</i>'
+        + '</button>'
+        + '<h3 style="margin:0 24px;color:#0f172a;font-size:15px;font-weight:800;line-height:1.3;"></h3>'
+        + '<p style="margin:6px 0 14px;color:#64748b;font-size:13px;line-height:1.4;"></p>'
+        + '<div style="background:#e2e8f0;height:4px;border-radius:999px;overflow:hidden;">'
+        +   '<div data-barra style="height:100%;width:100%;background:linear-gradient(90deg,#00004d 0%,#0067b1 100%);border-radius:999px;transition:width ' + ms + 'ms linear;"></div>'
+        + '</div>'
+        + '</div>';
+    // textContent: el texto nunca se interpreta como HTML.
+    capa.querySelector('h3').textContent = o.titulo || 'Aviso';
+    capa.querySelector('p').textContent = o.texto || '';
+
+    let reloj = null;
+    function alEscape(e) {
+        if (e.key !== 'Escape') return;
+        e.stopImmediatePropagation();
+        cerrar();
+    }
+    function cerrar(alInstante) {
+        clearTimeout(reloj);
+        document.removeEventListener('keydown', alEscape, true);
+        if (capa.id) capa.removeAttribute('id');   // ya no es «el» aviso abierto
+        capa.classList.remove('active');
+        // Foco de vuelta a donde estaba (si el foco sigue dentro del aviso que se va).
+        if (capa.contains(document.activeElement) && focoPrevio && focoPrevio.focus && document.contains(focoPrevio)) {
+            try { focoPrevio.focus({ preventScroll: true }); } catch (e) { /* noop */ }
+        }
+        if (alInstante) { capa.remove(); return; }
+        setTimeout(function () { capa.remove(); }, 200);   // tras el fundido de .modal-overlay (0.18s)
+    }
+    capa._cerrar = cerrar;
+    capa._focoPrevio = focoPrevio;
+    capa.addEventListener('click', function (e) {
+        if (e.target === capa || (e.target.closest && e.target.closest('[data-cerrar]'))) cerrar();
+    });
+    document.addEventListener('keydown', alEscape, true);
+
+    (window.raizVisible ? window.raizVisible() : document.body).appendChild(capa);
+    // Foco en la X: así Enter/Espacio cierran el aviso en vez de volver a pulsar «Exportar».
+    try { capa.querySelector('[data-cerrar]').focus({ preventScroll: true }); } catch (e) { /* noop */ }
+    // Doble rAF: el primer frame pinta el estado inicial (opacidad 0, barra llena); así el
+    // fundido y la barra que se vacía SÍ arrancan su transición.
+    requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+            capa.classList.add('active');
+            capa.querySelector('[data-barra]').style.width = '0%';
+        });
+    });
+    reloj = setTimeout(function () { cerrar(); }, ms);
+};
