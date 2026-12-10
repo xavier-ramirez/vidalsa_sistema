@@ -75,7 +75,7 @@ class GpsLecturas
      * pero tampoco un error (ver calcularSinTabla()): el mapa y la ficha siguen funcionando.
      *
      * @param  int[]  $ids
-     * @return array<int, array{kmh: float, km: float, dia: string, desde: string, hasta: string}>
+     * @return array<int, array{kmh: float, dia: string, desde: string, hasta: string}>
      */
     public static function promedios(array $ids, ?Carbon $ahora = null): array
     {
@@ -166,7 +166,6 @@ class GpsLecturas
                 }
                 $out[$id] = [
                     'kmh'   => round($km / $horas, 1),
-                    'km'    => round($km, 1),
                     'dia'   => $dia === $hoy ? 'hoy' : ($dia === $ayer ? 'ayer' : Carbon::parse($dia)->format('d/m')),
                     'desde' => $t0->format('G:i'),
                     'hasta' => $t1->format('G:i'),

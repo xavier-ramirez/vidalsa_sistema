@@ -49,7 +49,7 @@ class GpsLecturasTest extends MySqlTestCase
         $this->lectura('2026-12-02 16:00:00', 1090);
 
         $p = GpsLecturas::promedios([self::EQ], $ahora)[self::EQ];
-        $this->assertSame(['kmh' => 10.0, 'km' => 90.0, 'dia' => 'hoy', 'desde' => '7:00', 'hasta' => '16:00'], $p);
+        $this->assertSame(['kmh' => 10.0, 'dia' => 'hoy', 'desde' => '7:00', 'hasta' => '16:00'], $p);
     }
 
     public function test_sin_dos_lecturas_de_hoy_usa_el_ultimo_dia_que_las_tenga(): void
@@ -60,7 +60,7 @@ class GpsLecturasTest extends MySqlTestCase
         $this->lectura('2026-12-02 07:00:00', 680);   // hoy, una sola: todavía no da promedio
 
         $p = GpsLecturas::promedios([self::EQ], $ahora)[self::EQ];
-        $this->assertSame(['kmh' => 20.0, 'km' => 180.0, 'dia' => 'ayer', 'desde' => '7:00', 'hasta' => '16:00'], $p);
+        $this->assertSame(['kmh' => 20.0, 'dia' => 'ayer', 'desde' => '7:00', 'hasta' => '16:00'], $p);
     }
 
     public function test_un_equipo_parado_con_el_gps_dormido_da_cero(): void

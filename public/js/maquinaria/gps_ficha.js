@@ -231,12 +231,11 @@
                     celda('Kilometraje', num(g.km_total) + ' km') +
                     // Velocidad promedio de la jornada (pedido del cliente, 02-12-2026): la calcula
                     // el servidor con el kilometraje que lee 4 veces al día (GpsLecturas). Al lado,
-                    // de qué día y tramo es (hoy, ayer o la fecha) y cuánto recorrió. Desde cuándo no
-                    // reporta el GPS ya sale en "Última señal": aquí se repetía. Sin lecturas en la
-                    // última semana, "—".
+                    // de qué día y tramo es (hoy, ayer o la fecha). Ni los km recorridos ni desde
+                    // cuándo no reporta (eso ya sale en "Última señal"): pedido del cliente, 10-12-2026.
+                    // Sin lecturas en la última semana, "—".
                     celda('Velocidad promedio', p ? num(p.kmh, 1) + ' km/h' : '—',
-                          p ? [p.dia + ' de ' + p.desde + ' a ' + p.hasta, num(p.km, 1) + ' km recorridos']
-                            : 'sin lecturas recientes', true) +
+                          p ? p.dia + ' de ' + p.desde + ' a ' + p.hasta : 'sin lecturas recientes', true) +
                     // "Apagado  desde hace 1 día 11 h": antes salía "1d11h42m" suelto, sin decir qué era.
                     celda('Motor', hay(g.acc) ? (g.acc ? 'Encendido' : 'Apagado') : '—',
                           hay(g.acc) && motorDesde ? 'desde hace ' + motorDesde : '', true) +
