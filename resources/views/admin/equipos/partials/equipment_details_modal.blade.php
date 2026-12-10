@@ -17,14 +17,15 @@ Estructura: overlay > modal-content > header + sub-header + body
                     <p id="modal_equipo_subtitle" style="margin: 2px 0 0 0; opacity: 0.8; font-size: 12px; word-break: break-word;"></p>
                 </div>
                 <div style="display: flex; gap: 6px; flex-shrink: 0; align-items: center; margin-left: auto;">
-                    {{-- Solo con enlace de GPS: uicomponents.js lo muestra (inline-flex) y le pone los data-*. --}}
+                    {{-- Mismo fondo y hover que el lápiz y la X; el ícono verde lo distingue. Solo con enlace de GPS:
+                         uicomponents.js lo muestra (inline-flex) y le pone los data-*. --}}
                     <button id="modal_gps_btn" type="button" title="Ver el GPS del equipo"
                         onclick="openGpsModal(this)"
                         data-equipo-id="" data-url="" data-equipo-name="" data-equipo-serial="" data-equipo-tipo=""
-                        style="display: none; height: 30px; background: linear-gradient(135deg,#10b981,#059669); color: white; padding: 0 10px; border-radius: 15px; font-size: 11px; font-weight: 700; border: none; cursor: default; align-items: center; justify-content: center; gap: 3px; white-space: nowrap; transition: 0.2s; box-shadow: 0 2px 8px rgba(16,185,129,0.35);"
-                        onmouseover="this.style.boxShadow='0 4px 14px rgba(16,185,129,0.5)'"
-                        onmouseout="this.style.boxShadow='0 2px 8px rgba(16,185,129,0.35)'">
-                        <i class="material-icons" style="font-size: 15px;">gps_fixed</i>
+                        style="display: none; height: 30px; background: rgba(255,255,255,0.1); color: white; padding: 0 11px 0 9px; border-radius: 15px; font-size: 12px; font-weight: 700; border: none; cursor: default; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; transition: 0.2s;"
+                        onmouseover="this.style.background='rgba(255,255,255,0.2)'"
+                        onmouseout="this.style.background='rgba(255,255,255,0.1)'">
+                        <i class="material-icons" style="font-size: 17px; color: #34d399;">gps_fixed</i>
                         <span>GPS</span>
                     </button>
                     {{-- Confirmar presencia en sitio: estado e id los setea showDetailsImproved.
