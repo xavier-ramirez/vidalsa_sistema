@@ -236,21 +236,33 @@ class EquipoController extends Controller
             'SERIAL_CHASIS', 'SERIAL_DE_MOTOR',
             'CODIGO_PATIO', 'NUMERO_ETIQUETA', 'LINK_GPS',
         ])->whereIn('ID_EQUIPO', $ids);
-        $request->user()->aplicarScopeFrentesEquipos($equipos, 'ID_FRENTE_ACTUAL');
+        $usuario = $request->user();
+        $usuario->aplicarScopeFrentesEquipos($equipos, 'ID_FRENTE_ACTUAL');
 
         // Eager load solo los campos necesarios para el export (evitar SELECT * en relaciones pesadas).
         $colsDoc = 'ID_EQUIPO,PLACA,NRO_DE_DOCUMENTO,LINK_DOC_PROPIEDAD,NOMBRE_DEL_TITULAR,FECHA_EMISION_PROPIEDAD,'
             . 'LINK_POLIZA_SEGURO,FECHA_EMISION_POLIZA,FECHA_VENC_POLIZA,LINK_RACDA,FECHA_EMISION_RACDA,FECHA_RACDA,'
             . 'LINK_ROTC,FECHA_EMISION_ROTC,FECHA_ROTC,LINK_DOC_ADICIONAL,FECHA_ADICIONAL';
+        // Los anclados (y el equipo al que va anclado) con el MISMO alcance de frentes: sin esto, una
+        // batea de un frente que el usuario no ve salía en el Excel debajo de su chuto. Los que no
+        // tienen frente (S/A) siguen saliendo: van con el de su chuto (ver $frenteVal más abajo).
+        // Quien ve todos los frentes y no tiene ninguno bloqueado: sin filtro (el scope no pondría
+        // condición y el orWhere vacío se perdería, dejando solo los S/A).
+        $veTodo = $usuario->frentesVisiblesEquiposIds() === null && !$usuario->getFrentesBloqueadosIds();
+        $aSuAlcance = fn ($q) => $veTodo ? $q : $q->where(fn ($w) => $w->whereNull('ID_FRENTE_ACTUAL')
+            ->orWhere(fn ($x) => $usuario->aplicarScopeFrentesEquipos($x, 'ID_FRENTE_ACTUAL')));
         $equipos->with([
             'frenteActual:ID_FRENTE,NOMBRE_FRENTE',
             'tipo:id,nombre',
             'documentacion:' . $colsDoc,
-            'equiposAnclados:ID_EQUIPO,id_tipo_equipo,ID_FRENTE_ACTUAL,MARCA,MODELO,SERIAL_CHASIS,SERIAL_DE_MOTOR,ANIO,ESTADO_OPERATIVO,CATEGORIA_FLOTA,ID_ANCLAJE',
+            'equiposAnclados' => fn ($q) => $aSuAlcance($q->select([
+                'ID_EQUIPO', 'id_tipo_equipo', 'ID_FRENTE_ACTUAL', 'MARCA', 'MODELO', 'SERIAL_CHASIS',
+                'SERIAL_DE_MOTOR', 'ANIO', 'ESTADO_OPERATIVO', 'CATEGORIA_FLOTA', 'ID_ANCLAJE',
+            ])),
             'equiposAnclados.tipo:id,nombre',
             'equiposAnclados.documentacion:' . $colsDoc,
             'equiposAnclados.frenteActual:ID_FRENTE,NOMBRE_FRENTE',
-            'ancladoA:ID_EQUIPO,ID_FRENTE_ACTUAL',
+            'ancladoA' => fn ($q) => $aSuAlcance($q->select(['ID_EQUIPO', 'ID_FRENTE_ACTUAL'])),
             'ancladoA.frenteActual:ID_FRENTE,NOMBRE_FRENTE',
         ]);
         // En el orden en que llegaron, que es el de la tabla.
@@ -262,8 +274,10 @@ class EquipoController extends Controller
         if ($request->filled('id_frente') && $request->id_frente === 'none') {
             $nombreFrente = 'SIN ASIGNAR';
         } elseif ($request->filled('id_frente') && $request->id_frente !== 'all') {
-            $frente = FrenteTrabajo::find($request->id_frente);
-            if ($frente) $nombreFrente = mb_strtoupper($frente->NOMBRE_FRENTE);
+            // Solo un frente a su alcance da el título: pidiendo ids a mano no se lee el nombre de uno
+            // ajeno. Si no está a su alcance (o ya no existe), tampoco se dice que es "todos los frentes".
+            $frente = $usuario->aplicarScopeFrentesEquipos(FrenteTrabajo::query(), 'ID_FRENTE')->find($request->id_frente);
+            $nombreFrente = $frente ? mb_strtoupper($frente->NOMBRE_FRENTE) : 'FRENTE NO DISPONIBLE';
         }
 
         $currentDate = date('d/m/Y');
@@ -574,7 +588,7 @@ class EquipoController extends Controller
             $auxQuery = EquipoAuxiliar::whereIn('ID_AUXILIAR', $auxIds)
                 ->with('frente:ID_FRENTE,NOMBRE_FRENTE')
                 ->orderByRaw('FIELD(ID_AUXILIAR, ' . implode(',', $auxIds ?: [0]) . ')');
-            $request->user()->aplicarScopeFrentesEquipos($auxQuery, 'ID_FRENTE_ACTUAL');
+            $usuario->aplicarScopeFrentesEquipos($auxQuery, 'ID_FRENTE_ACTUAL');
             $this->appendAuxSheet($spreadsheet, $auxQuery, $nombreFrente);
         }
 

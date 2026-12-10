@@ -74,4 +74,41 @@ class ExportEquiposDocumentosTest extends MySqlTestCase
         $this->assertContains($equipo->ID_EQUIPO, $this->idsExportarLocal($admin, ['id_frente' => 'all'])['equipos']);
         $this->assertContains($equipo->ID_EQUIPO, $this->idsExportarLocal($admin, ['id_frente' => (string) $frente->ID_FRENTE])['equipos']);
     }
+
+    public function test_el_excel_no_trae_anclados_ni_el_nombre_de_frentes_que_el_usuario_no_ve(): void
+    {
+        // Chuto en un frente que el usuario ve; su batea, anclada a él, en uno que tiene bloqueado, y
+        // otra anclada sin frente (S/A), que sí tiene que salir.
+        $marca = strtoupper(substr(uniqid(), -6));
+        $visible = FrenteTrabajo::create(['NOMBRE_FRENTE' => 'VISIBLE PRUEBA ' . $marca, 'ESTATUS_FRENTE' => 'ACTIVO']);
+        $ajeno = FrenteTrabajo::create(['NOMBRE_FRENTE' => 'AJENO PRUEBA ' . $marca, 'ESTATUS_FRENTE' => 'ACTIVO']);
+        $chuto = Equipo::create(['MARCA' => 'PRUEBA', 'MODELO' => 'CHUTO', 'ANIO' => 2026, 'SERIAL_CHASIS' => 'TESTCHU' . $marca]);
+        $batea = Equipo::create(['MARCA' => 'PRUEBA', 'MODELO' => 'BATEA', 'ANIO' => 2026, 'SERIAL_CHASIS' => 'TESTBAT' . $marca]);
+        $sinFrente = Equipo::create(['MARCA' => 'PRUEBA', 'MODELO' => 'BATEA SA', 'ANIO' => 2026, 'SERIAL_CHASIS' => 'TESTBSA' . $marca]);
+        DB::table('equipos')->where('ID_EQUIPO', $chuto->ID_EQUIPO)->update(['ID_FRENTE_ACTUAL' => $visible->ID_FRENTE]);
+        DB::table('equipos')->where('ID_EQUIPO', $batea->ID_EQUIPO)->update(['ID_FRENTE_ACTUAL' => $ajeno->ID_FRENTE, 'ID_ANCLAJE' => $chuto->ID_EQUIPO]);
+        DB::table('equipos')->where('ID_EQUIPO', $sinFrente->ID_EQUIPO)->update(['ID_FRENTE_ACTUAL' => null, 'ID_ANCLAJE' => $chuto->ID_EQUIPO]);
+
+        $admin = $this->superAdminGlobal();
+        $excel = function (array $datos) use ($admin): string {
+            $resp = $this->descargarExcel(fn () => $this->actingAs($admin->fresh())->post(route('equipos.export'), $datos));
+            $resp->assertOk();
+            $hoja = \PhpOffice\PhpSpreadsheet\IOFactory::load($resp->baseResponse->getFile()->getPathname())->getSheetByName('Equipos');
+            return json_encode($hoja->toArray(null, false, false), JSON_UNESCAPED_UNICODE);
+        };
+
+        // Sin bloqueo, la batea sale debajo de su chuto y el título lleva el frente pedido.
+        $todo = $excel(['ids' => (string) $chuto->ID_EQUIPO, 'id_frente' => (string) $ajeno->ID_FRENTE]);
+        $this->assertStringContainsString('TESTBAT' . $marca, $todo);
+        $this->assertStringContainsString('AJENO PRUEBA ' . $marca, $todo);
+
+        // Con el frente de la batea bloqueado, ni ella ni el nombre de ese frente.
+        DB::table('usuarios')->where('ID_USUARIO', $admin->ID_USUARIO)->update(['ID_FRENTE_BLOQUEADO' => (string) $ajeno->ID_FRENTE]);
+        $recortado = $excel(['ids' => (string) $chuto->ID_EQUIPO, 'id_frente' => (string) $ajeno->ID_FRENTE]);
+        $this->assertStringContainsString('TESTCHU' . $marca, $recortado);
+        $this->assertStringNotContainsString('TESTBAT' . $marca, $recortado);
+        $this->assertStringNotContainsString('AJENO PRUEBA ' . $marca, $recortado);
+        $this->assertStringContainsString('TESTBSA' . $marca, $recortado, 'el anclado sin frente sigue saliendo con su chuto');
+        $this->assertStringContainsString('FRENTE NO DISPONIBLE', $recortado, 'un frente fuera de su alcance no se titula "todos los frentes"');
+    }
 }
