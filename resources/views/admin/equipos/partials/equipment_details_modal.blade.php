@@ -9,22 +9,23 @@ Estructura: overlay > modal-content > header + sub-header + body
         {{-- HEADER --}}
         <div style="background: var(--maquinaria-dark-blue); color: white;">
 
-            {{-- Fila principal: titulo + Ver GPS, editar y cerrar --}}
-            <div style="padding: 12px 20px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
-                <div style="flex: 1; min-width: 0;">
+            {{-- Fila principal: titulo + GPS, editar y cerrar. Si al título no le quedan 170px (teléfono),
+                 los botones bajan a su propio renglón, a la derecha, en vez de apretar el nombre. --}}
+            <div style="padding: 12px 20px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                <div style="flex: 1 1 170px; min-width: 0;">
                     <h2 id="modal_equipo_title" style="margin: 0; font-size: 14px; font-weight: 700; word-break: break-word; line-height: 1.2;"></h2>
                     <p id="modal_equipo_subtitle" style="margin: 2px 0 0 0; opacity: 0.8; font-size: 12px; word-break: break-word;"></p>
                 </div>
-                <div style="display: flex; gap: 6px; flex-shrink: 0; align-items: center;">
+                <div style="display: flex; gap: 6px; flex-shrink: 0; align-items: center; margin-left: auto;">
                     {{-- Solo con enlace de GPS: uicomponents.js lo muestra (inline-flex) y le pone los data-*. --}}
                     <button id="modal_gps_btn" type="button" title="Ver el GPS del equipo"
                         onclick="openGpsModal(this)"
                         data-equipo-id="" data-url="" data-equipo-name="" data-equipo-serial="" data-equipo-tipo=""
-                        style="display: none; height: 30px; background: linear-gradient(135deg,#10b981,#059669); color: white; padding: 0 12px; border-radius: 15px; font-size: 12px; font-weight: 700; border: none; cursor: default; align-items: center; gap: 4px; white-space: nowrap; transition: 0.2s; box-shadow: 0 2px 8px rgba(16,185,129,0.35);"
+                        style="display: none; height: 30px; background: linear-gradient(135deg,#10b981,#059669); color: white; padding: 0 10px; border-radius: 15px; font-size: 11px; font-weight: 700; border: none; cursor: default; align-items: center; justify-content: center; gap: 3px; white-space: nowrap; transition: 0.2s; box-shadow: 0 2px 8px rgba(16,185,129,0.35);"
                         onmouseover="this.style.boxShadow='0 4px 14px rgba(16,185,129,0.5)'"
                         onmouseout="this.style.boxShadow='0 2px 8px rgba(16,185,129,0.35)'">
-                        <i class="material-icons" style="font-size: 16px;">gps_fixed</i>
-                        <span>Ver GPS</span>
+                        <i class="material-icons" style="font-size: 15px;">gps_fixed</i>
+                        <span>GPS</span>
                     </button>
                     {{-- Confirmar presencia en sitio: estado e id los setea showDetailsImproved.
                          Mismo toggle que el chip de la lista (window.toggleConfirmacionSitio). --}}
@@ -825,7 +826,7 @@ if (!window._gpsModalScriptLoaded) {
                 });
         }
 
-        // Lo abre el botón "Ver GPS" del detalle (uicomponents.js le pone los data-*).
+        // Lo abre el botón "GPS" del detalle (uicomponents.js le pone los data-*).
         window.openGpsModal = function (btn) {
             var modal = $('gpsTrackerModal');
             if (!modal || !btn) return;
