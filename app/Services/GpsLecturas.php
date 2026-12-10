@@ -18,8 +18,7 @@ use Illuminate\Support\Facades\DB;
  *
  * Es el promedio de la JORNADA, paradas incluidas: un equipo que estuvo parado da 0 km/h, también
  * si su GPS se durmió (con el motor apagado muchos dejan de reportar, y su kilometraje sigue siendo
- * el bueno). Si la última lectura del día trae una señal de más de SENAL_MAX_HORAS, se avisa
- * ("GPS sin señal desde…"): puede ser un equipo parado o un GPS que no está reportando.
+ * el bueno). Desde cuándo no reporta lo dice la ficha en "Última señal", no este promedio.
  */
 class GpsLecturas
 {
@@ -28,9 +27,6 @@ class GpsLecturas
 
     /** Lecturas que se guardan, en días. */
     public const DIAS = 30;
-
-    /** Señal más vieja que esto en la última lectura del día = se avisa "sin señal desde…". */
-    public const SENAL_MAX_HORAS = 6;
 
     /** Lo mínimo entre la primera y la última lectura del día para dar un promedio. */
     public const MIN_HORAS = 2;
@@ -80,7 +76,7 @@ class GpsLecturas
      * pero tampoco un error (ver calcularSinTabla()): el mapa y la ficha siguen funcionando.
      *
      * @param  int[]  $ids
-     * @return array<int, array{kmh: float, km: float, dia: string, desde: string, hasta: string, sin_senal_desde: ?string}>
+     * @return array<int, array{kmh: float, km: float, dia: string, desde: string, hasta: string}>
      */
     public static function promedios(array $ids, ?Carbon $ahora = null): array
     {
@@ -145,7 +141,7 @@ class GpsLecturas
             ->where('LEIDO_EN', '>=', $ahora->copy()->startOfDay()->subDays(self::DIAS_BUSQUEDA))
             ->where('LEIDO_EN', '<=', $ahora)
             ->orderBy('LEIDO_EN')
-            ->get(['ID_EQUIPO', 'KM', 'SENAL', 'LEIDO_EN']);
+            ->get(['ID_EQUIPO', 'KM', 'LEIDO_EN']);
 
         // equipo → día → lecturas, en orden. El día sale del texto de la fecha (sin Carbon por fila).
         $porDia = [];
@@ -169,15 +165,12 @@ class GpsLecturas
                 if ($horas < self::MIN_HORAS || $km < 0) {
                     continue;
                 }
-                $senal = $b->SENAL ? Carbon::parse($b->SENAL) : null;
                 $out[$id] = [
                     'kmh'   => round($km / $horas, 1),
                     'km'    => round($km, 1),
                     'dia'   => $dia === $hoy ? 'hoy' : ($dia === $ayer ? 'ayer' : Carbon::parse($dia)->format('d/m')),
                     'desde' => $t0->format('G:i'),
                     'hasta' => $t1->format('G:i'),
-                    'sin_senal_desde' => $senal && $senal->lt($t1->copy()->subHours(self::SENAL_MAX_HORAS))
-                        ? $senal->format('d/m G:i') : null,
                 ];
                 break;
             }

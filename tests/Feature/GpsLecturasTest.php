@@ -52,7 +52,7 @@ class GpsLecturasTest extends MySqlTestCase
         $this->lectura('2026-12-02 16:00:00', 1090);
 
         $p = GpsLecturas::promedios([self::EQ], $ahora)[self::EQ];
-        $this->assertSame(['kmh' => 10.0, 'km' => 90.0, 'dia' => 'hoy', 'desde' => '7:00', 'hasta' => '16:00', 'sin_senal_desde' => null], $p);
+        $this->assertSame(['kmh' => 10.0, 'km' => 90.0, 'dia' => 'hoy', 'desde' => '7:00', 'hasta' => '16:00'], $p);
     }
 
     public function test_sin_dos_lecturas_de_hoy_usa_el_ultimo_dia_que_las_tenga(): void
@@ -63,10 +63,10 @@ class GpsLecturasTest extends MySqlTestCase
         $this->lectura('2026-12-02 07:00:00', 680);   // hoy, una sola: todavía no da promedio
 
         $p = GpsLecturas::promedios([self::EQ], $ahora)[self::EQ];
-        $this->assertSame(['kmh' => 20.0, 'km' => 180.0, 'dia' => 'ayer', 'desde' => '7:00', 'hasta' => '16:00', 'sin_senal_desde' => null], $p);
+        $this->assertSame(['kmh' => 20.0, 'km' => 180.0, 'dia' => 'ayer', 'desde' => '7:00', 'hasta' => '16:00'], $p);
     }
 
-    public function test_un_equipo_parado_con_el_gps_dormido_da_cero_y_avisa_desde_cuando(): void
+    public function test_un_equipo_parado_con_el_gps_dormido_da_cero(): void
     {
         $ahora = Carbon::parse('2026-12-02 16:05:00');
         // Todo el día con la última señal de ayer a las 17:00 (motor apagado, GPS dormido).
@@ -75,7 +75,6 @@ class GpsLecturasTest extends MySqlTestCase
         $p = GpsLecturas::promedios([self::EQ], $ahora)[self::EQ];
         $this->assertSame(0.0, $p['kmh']);
         $this->assertSame('hoy', $p['dia']);
-        $this->assertSame('01/12 17:00', $p['sin_senal_desde']);
     }
 
     public function test_no_dan_promedio_un_kilometraje_que_baja_ni_menos_de_dos_horas(): void
