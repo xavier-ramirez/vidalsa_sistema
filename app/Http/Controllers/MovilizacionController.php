@@ -353,7 +353,7 @@ class MovilizacionController extends Controller
                 $auxiliares = $consultaAux
                     ->lockForUpdate()
                     // TIPO/MARCA/MODELO: el nombre del auxiliar en su apunte de auditoría.
-                    ->get(['ID_AUXILIAR', 'ID_FRENTE_ACTUAL', 'TIPO', 'MARCA', 'MODELO']);
+                    ->get(['ID_AUXILIAR', 'ID_FRENTE_ACTUAL', 'ID_EQUIPO_HOST', 'TIPO', 'MARCA', 'MODELO']);
             }
             // Lo anclado a un equipo viaja con él (las máquinas de soldar con su camión):
             // antes se quedaban en el frente viejo si nadie las marcaba aparte, y sin internet
@@ -365,7 +365,7 @@ class MovilizacionController extends Controller
                     ->whereNotIn('ID_AUXILIAR', $auxiliares->pluck('ID_AUXILIAR'));
                 $authUser->aplicarScopeFrentesEquipos($consultaAnclados, 'equipos_auxiliares.ID_FRENTE_ACTUAL');
                 $auxiliares = $auxiliares->concat(
-                    $consultaAnclados->lockForUpdate()->get(['ID_AUXILIAR', 'ID_FRENTE_ACTUAL', 'TIPO', 'MARCA', 'MODELO'])
+                    $consultaAnclados->lockForUpdate()->get(['ID_AUXILIAR', 'ID_FRENTE_ACTUAL', 'ID_EQUIPO_HOST', 'TIPO', 'MARCA', 'MODELO'])
                 );
             }
 
@@ -419,6 +419,7 @@ class MovilizacionController extends Controller
             // Crear movilizaciones una por una para obtener IDs exactos
             // (sin depender de timestamp match entre Carbon µs y MySQL TIMESTAMP sin fracción).
             $movilizacionIds = [];
+            $movDelEquipo    = [];   // ID_EQUIPO → su movilización (para atarle lo anclado)
             foreach ($aMovilizar as $equipo) {
                 $mov = Movilizacion::create([
                     'CODIGO_CONTROL'    => $generarPdf ? $nextId : null,
@@ -433,12 +434,16 @@ class MovilizacionController extends Controller
                     'USUARIO_REGISTRO'  => $userEmail,
                 ]);
                 $movilizacionIds[] = $mov->ID_MOVILIZACION;
+                $movDelEquipo[(int) $equipo->ID_EQUIPO] = $mov->ID_MOVILIZACION;
             }
             foreach ($auxAMovilizar as $aux) {
                 $mov = Movilizacion::create([
                     'CODIGO_CONTROL'    => $generarPdf ? $nextId : null,
                     'ID_EQUIPO'         => null,
                     'ID_AUXILIAR'       => $aux->ID_AUXILIAR,
+                    // Viaja con su camión (que se moviliza en esta misma operación): su registro
+                    // queda atado al del camión — sale dentro de su tarjeta y se deshace con él.
+                    'ID_MOV_HOST'       => $movDelEquipo[(int) $aux->ID_EQUIPO_HOST] ?? null,
                     'ID_FRENTE_ORIGEN'  => $aux->ID_FRENTE_ACTUAL ?? 1,
                     'ID_FRENTE_DESTINO' => $frente->ID_FRENTE,
                     'NOMBRE_FRENTE_ORIGEN_SNAPSHOT'  => $origenNombres[$aux->ID_FRENTE_ACTUAL] ?? null,
@@ -1091,6 +1096,15 @@ class MovilizacionController extends Controller
         try {
             $mov = Movilizacion::lockForUpdate()->findOrFail($id);
 
+            // Lo que viajó anclado a su camión se deshace con el camión, no por separado: si no,
+            // la máquina volvería sola y quedaría lejos de su camión.
+            if ($mov->ID_MOV_HOST && Movilizacion::whereKey($mov->ID_MOV_HOST)->exists()) {
+                DB::rollBack();
+                return response()->json(['success' => false, 'message' => 'Este auxiliar viajó con su camión: se deshace desde la movilización del camión.'], 422);
+            }
+            // Lo que viajó con este camión vuelve con él.
+            $atados = Movilizacion::where('ID_MOV_HOST', $mov->ID_MOVILIZACION)->lockForUpdate()->get();
+
             if ($mov->ID_EQUIPO) {
                 $equipo = \App\Models\Equipo::lockForUpdate()->find($mov->ID_EQUIPO);
                 if ($equipo) {
@@ -1122,6 +1136,18 @@ class MovilizacionController extends Controller
                 }
             }
 
+            foreach ($atados as $atado) {
+                $aux = $atado->ID_AUXILIAR ? \App\Models\EquipoAuxiliar::lockForUpdate()->find($atado->ID_AUXILIAR) : null;
+                if ($aux) {
+                    if ((int) $aux->ID_FRENTE_ACTUAL !== (int) $atado->ID_FRENTE_DESTINO) {
+                        DB::rollBack();
+                        return response()->json(['success' => false, 'message' => 'No se puede deshacer: un auxiliar que viajó con este equipo ya fue movilizado a otro frente después.'], 422);
+                    }
+                    $aux->update(['ID_FRENTE_ACTUAL' => $atado->ID_FRENTE_ORIGEN, 'CONFIRMADO_EN_SITIO' => 1]);
+                }
+                $atado->delete();
+            }
+
             // Borrado DURO (Movilizacion no usa SoftDeletes) → no deja rastro.
             $mov->delete();
 
@@ -1146,7 +1172,11 @@ class MovilizacionController extends Controller
         ]);
 
         try {
-            $n = Movilizacion::whereIn('ID_MOVILIZACION', $request->ids)->delete();
+            // Con cada registro se van los de lo que viajó anclado a él (salen en su tarjeta).
+            $n = DB::transaction(function () use ($request) {
+                Movilizacion::whereIn('ID_MOV_HOST', $request->ids)->whereNotIn('ID_MOVILIZACION', $request->ids)->delete();
+                return Movilizacion::whereIn('ID_MOVILIZACION', $request->ids)->delete();
+            });
             return response()->json(['success' => true, 'message' => $n === 1 ? '1 registro eliminado.' : $n . ' registros eliminados.']);
         } catch (\Exception $e) {
             Log::error('bulkDestroy movilizacion error: ' . $e->getMessage());

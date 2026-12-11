@@ -82,7 +82,24 @@ function _mvCoincideBusqueda(m, search) {
         || (!!a && (_mvContiene(a.serial, S) || _mvContiene(a.marca, S) || _mvContiene(a.modelo, S)));
 }
 
+// Lo que viajó anclado a su camión (m.host = la movilización del camión) va DENTRO de la
+// tarjeta del camión, no como tarjeta aparte: se le cuelga al camión en «_hijos». Si el
+// registro del camión no está en la copia (no visible), sale suelto como siempre.
+function _mvAgrupar(filas) {
+    const porId = {};
+    filas.forEach(function (m) { porId[m.id] = m; });
+    const sueltas = [];
+    filas.forEach(function (m) { m._hijos = []; });
+    filas.forEach(function (m) {
+        const camion = m.host ? porId[m.host] : null;
+        if (camion && camion !== m) camion._hijos.push(m); else sueltas.push(m);
+    });
+    return sueltas;
+}
+window._mvAgrupar = _mvAgrupar;
+
 window._mvFiltrar = function (filas, p) {
+    filas = _mvAgrupar(filas);
     const search = p.get('search') || '';
     const frente = p.get('id_frente') ? Number(p.get('id_frente')) : null;
     const direccion = p.get('direccion_frente') || '';
@@ -91,13 +108,15 @@ window._mvFiltrar = function (filas, p) {
     const hasta = p.get('fecha_hasta') || '';
 
     return filas.filter(function (m) {
-        if (search && !_mvCoincideBusqueda(m, search)) return false;
+        if (search && !_mvCoincideBusqueda(m, search)
+            && !m._hijos.some(function (x) { return _mvCoincideBusqueda(x, search); })) return false;
         if (frente !== null) {
             const entra = m.idDestino === frente, sale = m.idOrigen === frente;
             if (direccion === 'entrada' ? !entra : direccion === 'salida' ? !sale : !(entra || sale)) return false;
         }
         if (tipo.indexOf('tipo_aux:') === 0) {
-            if (!m.aux || m.aux.tipo !== tipo.slice(9)) return false;
+            const t = tipo.slice(9);
+            if (!(m.aux && m.aux.tipo === t) && !m._hijos.some(function (x) { return x.aux && x.aux.tipo === t; })) return false;
         } else if (tipo) {
             const idTipo = Number(tipo.indexOf('tipo_eq:') === 0 ? tipo.slice(8) : tipo);
             if (!m.equipo || m.equipo.idTipo !== idTipo) return false;
@@ -123,7 +142,12 @@ window._exportarHistorial = function () {
     window.exportarDesdeCopia('movilizaciones', function (vista) {
         const fd = new FormData();
         params.forEach(function (v, k) { fd.append(k, v); });
-        fd.append('ids', window._mvFiltrar(vista.filas('movilizaciones'), params).map(function (m) { return m.id; }).join(','));
+        const ids = [];
+        window._mvFiltrar(vista.filas('movilizaciones'), params).forEach(function (m) {
+            ids.push(m.id);
+            (m._hijos || []).forEach(function (x) { ids.push(x.id); });
+        });
+        fd.append('ids', ids.join(','));
         return window.descargarArchivo('/admin/movilizaciones/export', fd, 'Historial_Movilizaciones.xlsx', 'No se pudo generar el Excel.');
     });
 };
@@ -133,6 +157,21 @@ function _mvFoto(fotoId) {
     return fotoId
         ? '<div class="table-image-wrapper"><img src="/storage/google/' + encodeURIComponent(fotoId) + '?sz=w120" alt="Foto"></div>'
         : '<div class="table-image-wrapper placeholder"><span class="material-icons">image_not_supported</span></div>';
+}
+
+// «+ Máquina de Soldar (2): 2025070024 · 2025070026»: lo que viajó anclado con el camión.
+function _mvConSuCamion(hijos) {
+    if (!hijos || !hijos.length) return '';
+    const h = window.escapeHtml;
+    const grupos = {};
+    hijos.forEach(function (x) {
+        const t = (x.aux && (x.aux.tipoLabel || x.aux.tipo)) || 'Auxiliar';
+        (grupos[t] = grupos[t] || []).push((x.aux && x.aux.serial) || 'S/S');
+    });
+    return Object.keys(grupos).map(function (t) {
+        return '<div class="mv-con-camion" style="color: #3730a3; font-size: 12.5px; margin-top: 3px;">'
+            + '<strong>+ ' + h(t) + (grupos[t].length > 1 ? ' (' + grupos[t].length + ')' : '') + ':</strong> ' + h(grupos[t].join(' · ')) + '</div>';
+    }).join('');
 }
 
 function _mvFila(m, superAdmin) {
@@ -157,7 +196,8 @@ function _mvFila(m, superAdmin) {
             '<div style="color: #4a5568; font-size: 13px;"><strong>S:</strong> ' + h(a.serial || '—') + '</div>')
         : _mvFoto(e && e.fotoId) + datos((e && e.tipo) || 'N/A', e && e.marca, e && e.modelo,
             '<div style="color: #4a5568; font-size: 13px;"><strong>S:</strong> ' + h((e && e.serial) || 'S/S') + '</div>'
-            + '<div style="color: var(--maquinaria-blue); font-size: 13px;"><strong>P:</strong> ' + h((e && e.placa) || 'S/P') + '</div>');
+            + '<div style="color: var(--maquinaria-blue); font-size: 13px;"><strong>P:</strong> ' + h((e && e.placa) || 'S/P') + '</div>'
+            + _mvConSuCamion(m._hijos));
 
     const tramo = function (etiqueta, color, nombre, peso, colorNombre) {
         return '<div class="mv-trayecto-item" style="display: flex; flex-direction: column; align-items: center; max-width: 160px; text-align: center;">'
@@ -174,7 +214,9 @@ function _mvFila(m, superAdmin) {
         : '';
     // Deshacer: devuelve el equipo a su frente de ORIGEN y borra el registro. Solo super.admin.
     const deshacer = superAdmin
-        ? '<button type="button" onclick="window.movDeshacer(' + m.id + ')" title="Deshacer: devolver el equipo a su frente de origen"'
+        ? '<button type="button" onclick="window.movDeshacer(' + m.id + ')" title="' + (m._hijos && m._hijos.length
+              ? 'Deshacer: devolver el equipo y lo que viajó con él a su frente de origen'
+              : 'Deshacer: devolver el equipo a su frente de origen') + '"'
           + ' aria-label="Deshacer movilización" class="mv-undo-btn"><i class="material-icons">undo</i><span class="mv-undo-text">Deshacer</span></button>'
         : '';
     const estado = (m.tipoMov === 'RECEPCION_DIRECTA' || m.tipoMov === 'ACT.')

@@ -83,11 +83,70 @@ class MovilizacionArrastraAncladosTest extends MySqlTestCase
         $this->assertSame($antes, Movilizacion::count(), 'La vista previa no registra nada.');
     }
 
+    public function test_las_maquinas_quedan_atadas_al_registro_del_camion(): void
+    {
+        [$usuario, $camion, $maquinas, $destino] = $this->escenario();
+
+        $r = $this->actingAs($usuario)->postJson(route('equipos.bulkMobilize'), [
+            'ids' => [$camion->ID_EQUIPO], 'destination' => $destino->NOMBRE_FRENTE, 'generar_pdf' => false,
+        ])->assertOk();
+
+        $movs = Movilizacion::whereIn('ID_MOVILIZACION', $r->json('movilizacion_ids'))->get();
+        $delCamion = $movs->firstWhere('ID_EQUIPO', $camion->ID_EQUIPO);
+        $this->assertNull($delCamion->ID_MOV_HOST);
+        foreach ($maquinas as $m) {
+            $this->assertSame((int) $delCamion->ID_MOVILIZACION, (int) $movs->firstWhere('ID_AUXILIAR', $m->ID_AUXILIAR)->ID_MOV_HOST);
+        }
+
+        // La copia local lleva el «host» para que la pantalla las pinte dentro del camión.
+        $filas = collect((new \App\Support\Sincronizacion\DominioMovilizaciones($usuario))
+            ->cambios(['movilizaciones' => $movs->pluck('ID_MOVILIZACION')->all()])['datos']['movilizaciones']);
+        $this->assertSame((int) $delCamion->ID_MOVILIZACION, $filas->firstWhere('idAuxiliar', $maquinas->first()->ID_AUXILIAR)['host']);
+    }
+
+    public function test_deshacer_el_camion_devuelve_tambien_sus_maquinas(): void
+    {
+        [$usuario, $camion, $maquinas, $destino] = $this->escenario('super.admin');
+        $origen = (int) $camion->ID_FRENTE_ACTUAL;
+
+        $r = $this->actingAs($usuario)->postJson(route('equipos.bulkMobilize'), [
+            'ids' => [$camion->ID_EQUIPO], 'destination' => $destino->NOMBRE_FRENTE, 'generar_pdf' => false,
+        ])->assertOk();
+        $ids = $r->json('movilizacion_ids');
+        $delCamion = Movilizacion::whereIn('ID_MOVILIZACION', $ids)->where('ID_EQUIPO', $camion->ID_EQUIPO)->value('ID_MOVILIZACION');
+        $deMaquina = Movilizacion::whereIn('ID_MOVILIZACION', $ids)->whereNotNull('ID_AUXILIAR')->value('ID_MOVILIZACION');
+
+        // La máquina no se deshace sola: se quedaría lejos de su camión.
+        $this->actingAs($usuario)->postJson(route('movilizaciones.deshacer', $deMaquina))->assertStatus(422);
+
+        $this->actingAs($usuario)->postJson(route('movilizaciones.deshacer', $delCamion))->assertOk();
+        $this->assertSame($origen, (int) Equipo::find($camion->ID_EQUIPO)->ID_FRENTE_ACTUAL);
+        foreach ($maquinas as $m) {
+            $this->assertSame($origen, (int) EquipoAuxiliar::find($m->ID_AUXILIAR)->ID_FRENTE_ACTUAL, 'La máquina vuelve con su camión.');
+        }
+        $this->assertSame(0, Movilizacion::whereIn('ID_MOVILIZACION', $ids)->count(), 'No queda ningún registro de ese traslado.');
+    }
+
+    public function test_borrar_el_registro_del_camion_borra_el_de_sus_maquinas(): void
+    {
+        [$usuario, $camion, , $destino] = $this->escenario('super.admin');
+
+        $r = $this->actingAs($usuario)->postJson(route('equipos.bulkMobilize'), [
+            'ids' => [$camion->ID_EQUIPO], 'destination' => $destino->NOMBRE_FRENTE, 'generar_pdf' => false,
+        ])->assertOk();
+        $ids = $r->json('movilizacion_ids');
+        $delCamion = Movilizacion::whereIn('ID_MOVILIZACION', $ids)->where('ID_EQUIPO', $camion->ID_EQUIPO)->value('ID_MOVILIZACION');
+
+        $this->actingAs($usuario)->postJson(route('movilizaciones.bulkDestroy'), ['ids' => [$delCamion]])
+            ->assertOk()->assertJson(['message' => '1 registro eliminado.']);
+        $this->assertSame(0, Movilizacion::whereIn('ID_MOVILIZACION', $ids)->count());
+    }
+
     /**
      * Un camión con máquinas ancladas, todo en el MISMO frente, y otro frente activo como
      * destino. Usuario creado desde cero dentro de la transacción.
      */
-    private function escenario(): array
+    private function escenario(string $permisos = 'equipos.assign'): array
     {
         $hostId = EquipoAuxiliar::whereNotNull('ID_EQUIPO_HOST')->value('ID_EQUIPO_HOST');
         $camion = $hostId ? Equipo::find($hostId) : null;
@@ -115,7 +174,7 @@ class MovilizacionArrastraAncladosTest extends MySqlTestCase
             'NIVEL_ACCESO_ALMACEN' => 1,
             'ESTATUS'              => 'ACTIVO',
             'REQUIERE_CAMBIO_CLAVE'=> 0,
-            'PERMISOS'             => 'equipos.assign',
+            'PERMISOS'             => $permisos,
             'created_at'           => now(),
             'updated_at'           => now(),
         ]);

@@ -16,6 +16,7 @@ class Movilizacion extends Model
         'CODIGO_CONTROL',
         'ID_EQUIPO',
         'ID_AUXILIAR',             // Movilizacion de un EquipoAuxiliar (XOR con ID_EQUIPO)
+        'ID_MOV_HOST',             // Auxiliar que viajó anclado: la movilización de su camión
         'ID_FRENTE_ORIGEN',
         'ID_FRENTE_DESTINO',
         // Nombre del frente CONGELADO al momento del movimiento (ver migración

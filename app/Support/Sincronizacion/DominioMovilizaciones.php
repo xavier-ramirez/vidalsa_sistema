@@ -24,7 +24,7 @@ use App\Models\Usuario;
 class DominioMovilizaciones
 {
     /** Súbelo cuando cambie la forma de las filas: los clientes recargan su copia. */
-    public const ESQUEMA = 4;
+    public const ESQUEMA = 5;   // 5: «host» (11-12)
 
     public function __construct(private Usuario $usuario)
     {
@@ -144,6 +144,9 @@ class DominioMovilizaciones
                     // (uicomponents.js).
                     'idEquipo'  => $m->ID_EQUIPO ? (int) $m->ID_EQUIPO : null,
                     'idAuxiliar' => $m->ID_AUXILIAR ? (int) $m->ID_AUXILIAR : null,
+                    // Viajó anclado a su camión: la movilización del camión (la pantalla lo
+                    // pinta dentro de esa tarjeta, sin «Deshacer» propio).
+                    'host'      => $m->ID_MOV_HOST ? (int) $m->ID_MOV_HOST : null,
                     'detalle'   => $m->DETALLE_UBICACION,
                     'equipo'    => $e ? [
                         'idTipo'   => $e->id_tipo_equipo ? (int) $e->id_tipo_equipo : null,
