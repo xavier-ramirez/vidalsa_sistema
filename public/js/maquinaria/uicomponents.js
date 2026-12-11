@@ -766,18 +766,6 @@ window.showDetailsImproved = function (target, event) {
     const titleEl = document.getElementById("modal_equipo_title");
     if (titleEl) titleEl.style.textTransform = "uppercase";
 
-    // Botón "confirmar en sitio" del header: sincroniza id + estado del equipo abierto
-    // (lo togglea window.toggleConfirmacionSitio). Solo existe con permiso equipos.edit.
-    const confBtn = document.getElementById("btn_confirmar_sitio_modal");
-    if (confBtn) {
-        const conf = String(d.confirmado) === "1";
-        confBtn.dataset.equipoId = d.equipoId;
-        confBtn.dataset.confirmado = conf ? "1" : "0";
-        const ci = confBtn.querySelector(".material-icons");
-        if (ci) ci.textContent = conf ? "check_circle" : "radio_button_unchecked";
-        confBtn.style.color = conf ? "#4ade80" : "white";
-        confBtn.title = conf ? "Confirmado en sitio (click para quitar)" : "Confirmar presencia en sitio";
-    }
 
     // Boton "Movilizaciones" del cuerpo: solo se le pasa el id del equipo abierto.
     // NO se piden datos aqui — el historial se trae al pulsar (ver #movilizacionesModal
@@ -1609,15 +1597,6 @@ window._pintarConfirmSitioAux = function (id, confirmado) {
         el.textContent = confirmado ? 'check_circle' : 'radio_button_unchecked';
         el.title = confirmado ? 'Confirmado en sitio (click para quitar)' : 'Sin confirmar (click para confirmar)';
     });
-    // Sincronizar el botón del modal de detalles (si está abierto para este auxiliar)
-    var mb = document.getElementById('btn_confirmar_sitio_aux_modal');
-    if (mb && mb.dataset.auxId === String(id)) {
-        mb.dataset.confirmado = confirmado ? '1' : '0';
-        var ic = mb.querySelector('.material-icons');
-        if (ic) ic.textContent = confirmado ? 'check_circle' : 'radio_button_unchecked';
-        mb.style.color = confirmado ? '#4ade80' : 'white';
-        mb.title = confirmado ? 'Confirmado en sitio (click para quitar)' : 'Confirmar presencia en sitio';
-    }
 };
 
 window.toggleConfirmacionSitioAux = function (el) {
@@ -1704,54 +1683,46 @@ window.toggleConfirmacionSitioAux = function (el) {
         if (!cont) return;
         var esc = window.escapeHtml;   // helper central (dom_helpers.js)
 
-        // Tipografia UNIFICADA en toda la fila. Antes convivian 11, 12, 13 y 16px con
-        // cuatro grises distintos, y el bloque parecia escrito con varias letras.
-        // Ahora hay DOS tamanos y solo por jerarquia: 11px para los rotulos
-        // (ORIGEN/DESTINO, que son etiquetas) y 13px para todo lo que es dato.
-        var ROTULO = 'font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;';
-        var DATO   = 'font-size:13px;line-height:1.25;';
+        // UNA sola letra en toda la tarjeta (pedido del cliente 09-12-2026): la fija la tarjeta
+        // (misma familia, 13px, mismo interlineado) y las partes solo cambian color y grosor.
+        var LETRA = 'font-family:inherit;font-size:13px;line-height:1.2;';
+        var GRIS  = 'color:#64748b;';
 
-        // Un frente por columna, igual que el trayecto de /admin/movilizaciones:
-        // rotulo encima y el nombre debajo, cada uno con SU color. Origen en gris y
-        // destino en azul deja ver de un vistazo hacia donde se movio el equipo.
-        function trayecto(nombre, esDestino) {
-            return '<div style="display:flex;flex-direction:column;align-items:center;max-width:160px;text-align:center;gap:1px;">'
-                 +     '<span style="' + ROTULO + 'color:' + (esDestino ? '#0067b1' : '#64748b') + ';">'
-                 +         (esDestino ? 'Destino' : 'Origen')
-                 +     '</span>'
-                 +     '<span style="' + DATO + 'font-weight:' + (esDestino ? '700' : '600') + ';'
-                 +         'color:' + (esDestino ? 'var(--maquinaria-dark-blue)' : '#4a5568') + ';">'
-                 +         esc(nombre || '-')
-                 +     '</span>'
+        // Un frente por columna, igual que el trayecto de /admin/movilizaciones: rotulo
+        // encima y el nombre debajo. Origen y destino con el MISMO color (pedido del cliente
+        // 09-12-2026): rotulo en gris y nombre en azul oscuro; la flecha dice hacia donde va.
+        function trayecto(nombre, rotulo) {
+            return '<div style="display:flex;flex-direction:column;align-items:center;flex:1 1 0;min-width:0;">'
+                 +     '<span style="font-weight:500;' + GRIS + '">' + rotulo + '</span>'
+                 +     '<span style="font-weight:700;color:var(--maquinaria-dark-blue);">' + esc(nombre || '-') + '</span>'
                  + '</div>';
         }
 
         cont.innerHTML = filas.map(function (m) {
-            return '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:9px 12px;text-align:center;">'
-                + '<div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;">'
+            return '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:7px 10px;text-align:center;' + LETRA + '">'
+                + '<div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:4px;flex-wrap:wrap;">'
                     // El codigo solo viaja cuando hay acta; sin ella no se pinta hueco ni
                     // rotulo inventado, igual que en el listado de /admin/movilizaciones.
+                    // En negro (pedido del cliente 09-12-2026).
                     + (m.codigo
-                        // El codigo del acta en el AZUL de la casa (--maquinaria-blue), no en
-                        // el gris casi negro de antes: es el unico dato de la fila que
-                        // identifica un documento, y el color lo separa del resto de un vistazo.
-                        ? '<span style="' + DATO + 'font-weight:700;color:var(--maquinaria-blue);">' + esc(m.codigo) + '</span>'
+                        ? '<span style="font-weight:700;color:#000;">' + esc(m.codigo) + '</span>'
                         : '')
-                    + '<span style="' + DATO + 'color:#64748b;white-space:nowrap;">' + esc(m.fecha || 'Sin fecha') + '</span>'
+                    + '<span style="' + GRIS + 'white-space:nowrap;">' + esc(m.fecha || 'Sin fecha') + '</span>'
                 + '</div>'
-                + '<div style="display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;">'
-                    + trayecto(m.origen, false)
-                    // Misma flecha que el listado (east), no arrow_forward: alli ya se
-                    // eligio esta y las dos pantallas cuentan lo mismo.
-                    + '<i class="material-icons" style="font-size:18px;color:#cbd5e0;flex-shrink:0;">east</i>'
-                    + trayecto(m.destino, true)
+                // Arriba, no al centro: si un nombre ocupa dos lineas, los rotulos Origen y
+                // Destino siguen a la misma altura. La flecha si va al centro.
+                + '<div style="display:flex;align-items:flex-start;justify-content:center;gap:8px;">'
+                    + trayecto(m.origen, 'Origen')
+                    // Misma flecha que el listado de /admin/movilizaciones (east).
+                    + '<i class="material-icons" style="font-size:16px;color:#cbd5e0;flex-shrink:0;align-self:center;">east</i>'
+                    + trayecto(m.destino, 'Destino')
                 + '</div>'
                 + (m.detalle
-                    ? '<div style="margin-top:6px;' + DATO + 'color:#64748b;">Ubicación: ' + esc(m.detalle) + '</div>'
+                    ? '<div style="margin-top:4px;' + GRIS + '">Ubicación: ' + esc(m.detalle) + '</div>'
                     : '')
                 // NOMBRE de quien registro, no su correo: lo resuelve el servidor.
                 + (m.usuario
-                    ? '<div style="margin-top:6px;' + DATO + 'color:#64748b;">Registró: ' + esc(m.usuario) + '</div>'
+                    ? '<div style="margin-top:4px;' + GRIS + '">Registró: ' + esc(m.usuario) + '</div>'
                     : '')
                 + '</div>';
         }).join('');

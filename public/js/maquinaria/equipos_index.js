@@ -425,9 +425,9 @@ window.changeStatusLite = function (id, newStatus, url, triggerEl) {
 };
 
 // ── Confirmación de presencia en sitio (CONFIRMADO_EN_SITIO) ──────────────────
-// Toggle desde el chip de la lista (celda del frente) o el botón del modal de
-// detalles. Update OPTIMISTA de todos los elementos del mismo equipo (chips +
-// botón del modal) + PATCH. Mismo patrón que changeStatusLite.
+// Toggle desde el chip de la lista (celda del frente); el modal de detalles ya no lo
+// lleva (09-12-2026: sale en la tabla). Update OPTIMISTA de los chips del mismo
+// equipo + PATCH. Mismo patrón que changeStatusLite.
 function _pintarConfirmSitio(id, confirmado) {
     document.querySelectorAll('.confirm-sitio-chip[data-equipo-id="' + id + '"]').forEach(function (el) {
         el.dataset.confirmado = confirmado ? '1' : '0';
@@ -436,19 +436,6 @@ function _pintarConfirmSitio(id, confirmado) {
         el.textContent = confirmado ? 'check_circle' : 'radio_button_unchecked';
         el.title = confirmado ? 'Confirmado en sitio (click para quitar)' : 'Sin confirmar (click para confirmar)';
     });
-    // «Ver Detalles» de la fila: showDetailsImproved abre el modal con este estado. Sin esto,
-    // tras quitarlo desde la lista el modal salía confirmado y su botón mandaba lo mismo otra vez.
-    document.querySelectorAll('.btn-details-mini[data-equipo-id="' + id + '"]').forEach(function (b) {
-        b.dataset.confirmado = confirmado ? '1' : '0';
-    });
-    var mb = document.getElementById('btn_confirmar_sitio_modal');
-    if (mb && String(mb.dataset.equipoId) === String(id)) {
-        mb.dataset.confirmado = confirmado ? '1' : '0';
-        var mic = mb.querySelector('.material-icons');
-        if (mic) mic.textContent = confirmado ? 'check_circle' : 'radio_button_unchecked';
-        mb.style.color = confirmado ? '#4ade80' : 'white';
-        mb.title = confirmado ? 'Confirmado en sitio (click para quitar)' : 'Confirmar presencia en sitio';
-    }
 }
 
 window.toggleConfirmacionSitio = function (el) {

@@ -510,7 +510,7 @@
             + ' data-rol-anclaje="' + h(e.rolAnclaje) + '" data-anchor-code="' + h(e.anchorCode) + '" data-anchor-placa="' + h(e.anchorPlaca) + '"'
             + ' data-anchor-serial="' + h(e.anchorSerial) + '" data-anchor-rol="' + h(e.anchorRol) + '" data-anchor-tipo-nombre="' + h(e.anchorTipoNombre) + '"'
             + (e.anchorOtroFrente ? ' data-anchor-otro-frente="1"' : '')
-            + ' data-confirmado="' + cfd + '" onclick="showDetailsImproved(this, event)" class="btn-details-mini" title="Ver Detalles">'
+            + ' onclick="showDetailsImproved(this, event)" class="btn-details-mini" title="Ver Detalles">'
             + '<i class="material-icons">visibility</i></button></div></td></tr>';
     }
 
