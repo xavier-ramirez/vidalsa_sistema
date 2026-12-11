@@ -355,6 +355,19 @@ class MovilizacionController extends Controller
                     // TIPO/MARCA/MODELO: el nombre del auxiliar en su apunte de auditoría.
                     ->get(['ID_AUXILIAR', 'ID_FRENTE_ACTUAL', 'TIPO', 'MARCA', 'MODELO']);
             }
+            // Lo anclado a un equipo viaja con él (las máquinas de soldar con su camión):
+            // antes se quedaban en el frente viejo si nadie las marcaba aparte, y sin internet
+            // ni siquiera se podían marcar. Se suman aquí, en el servidor, para que valga igual
+            // con red y desde la bandeja; salen en la misma acta. Misma barrera por frente.
+            $auxPedidos = $auxiliares->pluck('ID_AUXILIAR')->all();
+            if ($equipos->isNotEmpty()) {
+                $consultaAnclados = \App\Models\EquipoAuxiliar::whereIn('ID_EQUIPO_HOST', $equipos->pluck('ID_EQUIPO'))
+                    ->whereNotIn('ID_AUXILIAR', $auxiliares->pluck('ID_AUXILIAR'));
+                $authUser->aplicarScopeFrentesEquipos($consultaAnclados, 'equipos_auxiliares.ID_FRENTE_ACTUAL');
+                $auxiliares = $auxiliares->concat(
+                    $consultaAnclados->lockForUpdate()->get(['ID_AUXILIAR', 'ID_FRENTE_ACTUAL', 'TIPO', 'MARCA', 'MODELO'])
+                );
+            }
 
             if ($equipos->isEmpty() && $auxiliares->isEmpty()) {
                 DB::rollBack();
@@ -371,7 +384,10 @@ class MovilizacionController extends Controller
             $auxAMovilizar = $auxiliares->filter(
                 fn ($a) => (int) $a->ID_FRENTE_ACTUAL !== (int) $frente->ID_FRENTE
             )->values();
-            $omitidos = ($equipos->count() - $aMovilizar->count()) + ($auxiliares->count() - $auxAMovilizar->count());
+            // Omitidos = lo PEDIDO que ya estaba en el destino (un anclado que ya estaba ahí no cuenta).
+            $omitidos = ($equipos->count() - $aMovilizar->count())
+                + $auxiliares->filter(fn ($a) => in_array($a->ID_AUXILIAR, $auxPedidos))->count()
+                - $auxAMovilizar->filter(fn ($a) => in_array($a->ID_AUXILIAR, $auxPedidos))->count();
 
             if ($aMovilizar->isEmpty() && $auxAMovilizar->isEmpty()) {
                 DB::rollBack();
@@ -576,7 +592,7 @@ class MovilizacionController extends Controller
                 'equipo.tipo',
                 'equipo.documentacion',
                 'equipo.especificaciones',
-                'auxiliar',
+                'auxiliar.equipoHost:ID_EQUIPO,SERIAL_CHASIS',
                 'frenteOrigen',
                 'frenteDestino',
                 'usuario'
@@ -757,7 +773,14 @@ class MovilizacionController extends Controller
         $s->NUMERO_ETIQUETA  = '';
         $s->ESTADO_OPERATIVO = $a->ESTADO_OPERATIVO ?? 'OPERATIVO';
         $s->FOTO_EQUIPO      = $a->FOTO ?? null;
-        $s->tipo             = (object) ['nombre' => $a->TIPO ?? 'AUXILIAR'];
+        // «MAQUINA_DE_SOLDAR» → «MAQUINA DE SOLDAR», y si va anclada, en qué camión va
+        // (su serial de chasis): así el acta dice qué máquina viaja en qué camión.
+        $nombre = str_replace('_', ' ', (string) ($a->TIPO ?: 'AUXILIAR'));
+        $host   = $a->ID_EQUIPO_HOST && $a->relationLoaded('equipoHost') ? $a->equipoHost : null;
+        if ($host && trim((string) $host->SERIAL_CHASIS) !== '') {
+            $nombre .= ' (CAMIÓN ' . trim((string) $host->SERIAL_CHASIS) . ')';
+        }
+        $s->tipo             = (object) ['nombre' => $nombre];
         $s->documentacion    = (object) ['PLACA' => 'S/P'];
         $s->especificaciones = null;
         // 'FLOTA LIVIANA' hace que los responsables del frente con RESP_N_EQU='FLOTA LIVIANA'
@@ -925,8 +948,23 @@ class MovilizacionController extends Controller
                 $request->user()->aplicarScopeFrentesEquipos($consulta, 'equipos.ID_FRENTE_ACTUAL');
                 $equipos = $consulta->get();
             }
-            if (!empty($data['aux_ids'])) {
-                $consultaAux = \App\Models\EquipoAuxiliar::whereIn('ID_AUXILIAR', $data['aux_ids']);
+            // Auxiliares pedidos + los anclados a los equipos elegidos (viajan con su equipo,
+            // como en bulkStore); los anclados que ya están en el destino no salen, igual que allá.
+            $idDestino = FrenteTrabajo::where('NOMBRE_FRENTE', self::nombreDeFrente($data['destination']))->value('ID_FRENTE');
+            if (!empty($data['aux_ids']) || $equipos->isNotEmpty()) {
+                $pedidos = array_map('intval', $data['aux_ids'] ?? []);
+                $consultaAux = \App\Models\EquipoAuxiliar::with('equipoHost:ID_EQUIPO,SERIAL_CHASIS')
+                    ->where(function ($q) use ($pedidos, $equipos, $idDestino) {
+                        $q->whereIn('ID_AUXILIAR', $pedidos ?: [0]);
+                        if ($equipos->isNotEmpty()) {
+                            $q->orWhere(function ($q) use ($equipos, $idDestino) {
+                                $q->whereIn('ID_EQUIPO_HOST', $equipos->pluck('ID_EQUIPO'));
+                                if ($idDestino) {
+                                    $q->where(fn ($q) => $q->whereNull('ID_FRENTE_ACTUAL')->orWhere('ID_FRENTE_ACTUAL', '!=', $idDestino));
+                                }
+                            });
+                        }
+                    });
                 $request->user()->aplicarScopeFrentesEquipos($consultaAux, 'equipos_auxiliares.ID_FRENTE_ACTUAL');
                 $equipos = $equipos->toBase()->concat(
                     $consultaAux->get()->map(fn ($a) => $this->auxiliarComoEquipo($a))
