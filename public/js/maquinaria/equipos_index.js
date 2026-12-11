@@ -733,8 +733,9 @@ function handleRowClick(e) {
     // Toggle main equipment — isPrimary=true: actualiza lastSelectedEquipoId
     toggleSelection(id, code, placa, chasis, tipo, frenteId, rolAnclaje, anchorId, row, true);
 
-    // Toggle anchored partner if exists
-    if (anchorId && anchorId !== "" && anchorId !== "null") {
+    // Toggle anchored partner if exists. Si está en un frente que el usuario no tiene
+    // asignado (data-anchor-otro-frente), no se arrastra: no lo ve ni tiene sus datos.
+    if (anchorId && anchorId !== "" && anchorId !== "null" && btnDetails.dataset.anchorOtroFrente !== "1") {
         const partnerCode = btnDetails.dataset.anchorCode;
         const partnerPlaca = btnDetails.dataset.anchorPlaca;
         const partnerSerial = btnDetails.dataset.anchorSerial;

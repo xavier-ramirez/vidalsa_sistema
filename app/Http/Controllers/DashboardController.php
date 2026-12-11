@@ -22,6 +22,13 @@ class DashboardController extends Controller
      */
     public const DATA_VER_KEY = 'dashboard_data_ver';
 
+    /**
+     * Súbelo cuando cambie QUÉ se guarda en la caché de alertas por un cambio de PHP (las
+     * vistas ya las cubre VersionVistas): así un despliegue no sirve 10 min lo de antes.
+     * 2: la pareja anclada solo si el usuario la ve (10-12-2026).
+     */
+    private const FORMATO_ALERTAS = 2;
+
     public static function bumpDataVersion(): void
     {
         \App\Support\CacheVersion::bump(self::DATA_VER_KEY);
@@ -120,7 +127,7 @@ class DashboardController extends Controller
         // también: con él o sin él cambia el botón de gestión (y un super.admin ve todos los
         // frentes igual, así que $frentesVisibles no lo distingue).
         $frenteAsignado = $user ? $user->getFrentesIds() : [];
-        $huella = substr(sha1(json_encode([$frentesVisibles, $frentesBloqueados, $permisosUser, $frenteAsignado, \App\Support\VersionVistas::actual()])), 0, 10);
+        $huella = substr(sha1(json_encode([$frentesVisibles, $frentesBloqueados, $permisosUser, $frenteAsignado, \App\Support\VersionVistas::actual(), self::FORMATO_ALERTAS])), 0, 10);
 
         return "{$userId}_v{$ver}_{$huella}";
     }
@@ -259,6 +266,8 @@ class DashboardController extends Controller
             'tipo',
             'frenteActual',
             ...Equipo::conFoto(),
+            // La pareja anclada solo si el usuario la ve (o no tiene frente), como en la copia local.
+            'ancladoA' => fn ($q) => \App\Models\Usuario::aplicarScopeIdsOSinFrente($q, $frenteIds, $bloqueados),
             'ancladoA.documentacion',
             'ancladoA.tipo',
             ...Equipo::conFoto('ancladoA.'),

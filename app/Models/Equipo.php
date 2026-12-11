@@ -302,6 +302,11 @@ class Equipo extends Model
             'foto'            => $foto,
             'rolAnclaje'      => optional($this->tipo)->ROL_ANCLAJE ?? 'NEUTRO',
             'anchorId'        => $this->ID_ANCLAJE ?? '',
+            // Pareja en un frente que el usuario no ve (se cargó con su alcance y no vino, pero
+            // existe: si la borraron, no es "otro frente"): la ficha dice "anclado a un equipo de
+            // otro frente", sin su placa, serial ni foto. La consulta solo corre en ese caso.
+            'anchorOtroFrente'=> $this->ID_ANCLAJE && $this->relationLoaded('ancladoA') && !$this->ancladoA
+                                 && static::whereKey($this->ID_ANCLAJE)->exists(),
             'anchorCode'      => optional($this->ancladoA)->CODIGO_PATIO ?? '',
             'anchorRol'       => optional(optional($this->ancladoA)->tipo)->ROL_ANCLAJE ?? '',
             'anchorTipoNombre'=> optional(optional($this->ancladoA)->tipo)->nombre ?? 'Equipo',

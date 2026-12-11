@@ -32,9 +32,10 @@ class DominioEquipos
      * copia. 3: el catálogo de frentes trae `sinContar` (los catálogos solo se reenvían si cambia
      * un frente o un tipo, así que sin subirlo una copia vieja no lo recibiría). 4: el payload
      * del modal trae `serialBrazo` (Equipo::toDetailsPayload). 5: `serialBrazoReal`, para que el
-     * buscador de seriales encuentre el equipo por el serial del brazo.
+     * buscador de seriales encuentre el equipo por el serial del brazo. 6: la pareja anclada y el
+     * anfitrión de un auxiliar salen solo si el usuario los ve (las filas viejas los traían).
      */
-    public const ESQUEMA = 5;
+    public const ESQUEMA = 6;
 
     public function __construct(private Usuario $usuario)
     {
@@ -189,6 +190,9 @@ class DominioEquipos
                     'tipo',
                     'frenteActual',
                     'fallaAbierta:ID_FALLA,ACTIVO_ID,ACTIVO_TIPO,ESTADO_REPORTE,CODIGO_REPORTE,TIPO_REPORTE,FECHA_EMISION,DESCRIPCION_AVERIA,NOMBRE_REPORTA',
+                    // La pareja anclada solo si el usuario la ve (o no tiene frente): si no, la
+                    // ficha no lleva su placa, serial ni foto.
+                    'ancladoA' => fn ($q) => $this->usuario->aplicarScopeFrentesEquiposOSinFrente($q),
                     'ancladoA.tipo',
                     'ancladoA.documentacion',
                     ...Equipo::conFoto('ancladoA.'),
@@ -245,7 +249,7 @@ class DominioEquipos
 
         $filas = [];
         foreach (array_chunk($ids, 500) as $tanda) {
-            $auxs = EquipoAuxiliar::whereIn('ID_AUXILIAR', $tanda)->with(EquipoAuxiliar::conDetalles())->get();
+            $auxs = EquipoAuxiliar::whereIn('ID_AUXILIAR', $tanda)->with(EquipoAuxiliar::conDetalles($this->usuario))->get();
 
             if ($fotoModelo === null && $auxs->contains(fn ($a) => ! $a->FOTO)) {
                 $fotoModelo = [];

@@ -221,13 +221,16 @@
     <div>
         @php
             $hostId = old('ID_EQUIPO_HOST', $auxiliar->ID_EQUIPO_HOST);
-            $hostPreload = null;
-            if ($hostId) {
-                $h = \App\Models\Equipo::with('documentacion')->find($hostId);
-                if ($h) {
-                    $hostPreload = trim(($h->CODIGO_PATIO ?? '#'.$h->ID_EQUIPO).' — '.($h->MARCA ?? '').' '.($h->MODELO ?? '').(optional($h->documentacion)->PLACA ? ' ('.$h->documentacion->PLACA.')' : ''));
-                }
-            }
+            $h = $hostId ? \App\Models\Equipo::with('documentacion')->find($hostId) : null;
+            // Sus datos salen si es de sus frentes (o S/A) o si es el equipo donde YA está montado
+            // (puede tenerlo delante). Si no —un frente bloqueado, o un id de otro frente que
+            // vuelve del formulario—, la tarjeta dice "Equipo de otro frente" sin sus datos; el
+            // vínculo se conserva al guardar.
+            $hostBloqueado = $h && (
+                in_array((string) $h->ID_FRENTE_ACTUAL, array_map('strval', auth()->user()->getFrentesBloqueadosIds()), true)
+                || ((string) $h->ID_EQUIPO !== (string) $auxiliar->ID_EQUIPO_HOST
+                    && !auth()->user()->aplicarScopeFrentesEquiposOSinFrente(\App\Models\Equipo::whereKey($h->ID_EQUIPO))->exists())
+            );
         @endphp
         <label for="hostSearchInput" style="display: block; font-weight: 700; margin-bottom: 8px; color: var(--maquinaria-dark-blue);">
             Equipo Vinculado
@@ -239,7 +242,10 @@
             // camion salia como "#1327" al abrir la ficha y como su serial de chasis al
             // volver a elegirlo. El #id es el ultimo recurso: no le dice nada a nadie.
             $hostPickedCard = null;
-            if (isset($h) && $h) {
+            if ($hostBloqueado) {
+                $hostPickedCard = ['id' => $h->ID_EQUIPO, 'codigo' => null, 'titulo' => 'Equipo de otro frente',
+                                   'marca' => null, 'modelo' => null, 'placa' => null];
+            } elseif ($h) {
                 $hostCodigo = trim((string) ($h->CODIGO_PATIO ?? '')) ?: null;
                 $hostTitulo = (optional($h->documentacion)->PLACA ?: null)
                     ?? $hostCodigo

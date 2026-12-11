@@ -371,7 +371,7 @@ class EquipoAuxiliarController extends Controller
      */
     public function details($id)
     {
-        $aux = EquipoAuxiliar::with(EquipoAuxiliar::conDetalles())->findOrFail($id);
+        $aux = EquipoAuxiliar::with(EquipoAuxiliar::conDetalles(auth()->user()))->findOrFail($id);
         $this->authorizeAuxScope($aux);
         $user = auth()->user();
         return response()->json($aux->toDetailsPayload() + [
@@ -871,21 +871,36 @@ class EquipoAuxiliarController extends Controller
         $hostQuery = Equipo::with(['documentacion', 'tipo', 'equiposAuxiliares', ...Equipo::conFoto('', true), 'frenteActual'])
             ->leftJoin('documentacion as doc_host', 'equipos.ID_EQUIPO', '=', 'doc_host.ID_EQUIPO')
             ->select('equipos.*');
-        $this->scopeFrentes($hostQuery, 'equipos.ID_FRENTE_ACTUAL');
 
         // Modo recomendacion: FLOTA LIVIANA con cupo disponible. Los auxiliares
         // (compresores, soldadoras, etc.) tipicamente se anclan a unidades de
         // flota liviana que las transportan, asi que sugerimos esas primero.
         if ($recommend) {
+            $this->scopeFrentes($hostQuery, 'equipos.ID_FRENTE_ACTUAL');
             $hostQuery->where('equipos.CATEGORIA_FLOTA', 'FLOTA LIVIANA');
         } elseif ($q !== '') {
+            // De sus frentes, por cualquier campo (también pedazos); de CUALQUIER frente, escribiendo
+            // su placa o serial COMPLETOS (puede tener delante un equipo de un frente que no tiene
+            // asignado; con un pedazo saldría media flota ajena).
             $hostQuery->where(function ($w) use ($q) {
-                $w->where('equipos.CODIGO_PATIO', 'like', "%{$q}%")
-                  ->orWhere('equipos.SERIAL_CHASIS', 'like', "%{$q}%")
-                  ->orWhere('equipos.SERIAL_DE_MOTOR', 'like', "%{$q}%")
-                  ->orWhere('equipos.MARCA', 'like', "%{$q}%")
-                  ->orWhere('equipos.MODELO', 'like', "%{$q}%")
-                  ->orWhere('doc_host.PLACA', 'like', "%{$q}%");
+                $w->where(function ($suyos) use ($q) {
+                    $this->scopeFrentes($suyos, 'equipos.ID_FRENTE_ACTUAL');
+                    $suyos->where(fn ($m) => $m->where('equipos.CODIGO_PATIO', 'like', "%{$q}%")
+                        ->orWhere('equipos.SERIAL_CHASIS', 'like', "%{$q}%")
+                        ->orWhere('equipos.SERIAL_DE_MOTOR', 'like', "%{$q}%")
+                        ->orWhere('equipos.MARCA', 'like', "%{$q}%")
+                        ->orWhere('equipos.MODELO', 'like', "%{$q}%")
+                        ->orWhere('doc_host.PLACA', 'like', "%{$q}%"));
+                })
+                  ->when(\App\Models\Usuario::sirveParaBuscarEnOtrosFrentes($q), fn ($w) => $w->orWhere(function ($otros) use ($q) {
+                      // Los frentes BLOQUEADOS no se ven nunca, ni así; tampoco los de fuera de la flota.
+                      // Los S/A sí (un whereNotIn solo los dejaría fuera).
+                      \App\Models\Usuario::aplicarScopeIdsOSinFrente($otros, null, auth()->user()->getFrentesBloqueadosIds(), 'equipos.ID_FRENTE_ACTUAL');
+                      $otros->excludeFueraDeFlota()
+                          ->where(fn ($m) => $m->where('equipos.SERIAL_CHASIS', $q)
+                              ->orWhere('equipos.SERIAL_DE_MOTOR', $q)
+                              ->orWhere('doc_host.PLACA', $q));
+                  }));
             });
         }
 
@@ -1341,7 +1356,16 @@ class EquipoAuxiliarController extends Controller
             // just needs to exist in the table — active-only filtering belongs in the UI,
             // not in the save validation (otherwise editing becomes impossible).
             'ID_FRENTE_ACTUAL' => 'required|exists:frentes_trabajo,ID_FRENTE,deleted_at,NULL',
-            'ID_EQUIPO_HOST'   => 'nullable|exists:equipos,ID_EQUIPO',
+            // Un equipo de un frente BLOQUEADO no se ve nunca: no se ELIGE para montarle un auxiliar.
+            // El que ya tenía sí se acepta (la ficha lo conserva oculto al guardar otro dato).
+            'ID_EQUIPO_HOST'   => ['nullable', Rule::exists('equipos', 'ID_EQUIPO')->where(function ($q) use ($currentId) {
+                $bloqueados = auth()->user()?->getFrentesBloqueadosIds() ?? [];
+                $actual = $currentId ? EquipoAuxiliar::whereKey($currentId)->value('ID_EQUIPO_HOST') : null;
+                if ($bloqueados) {
+                    $q->where(fn ($w) => $w->whereNull('ID_FRENTE_ACTUAL')->orWhereNotIn('ID_FRENTE_ACTUAL', $bloqueados)
+                        ->when($actual, fn ($a) => $a->orWhere('ID_EQUIPO', $actual)));
+                }
+            })],
             'OBSERVACIONES'    => 'nullable|string|max:500',
             // Documentacion (opcional). En UPDATE aceptamos fecha pasada para no
             // bloquear edicion de registros con certificados ya vencidos. La fecha es

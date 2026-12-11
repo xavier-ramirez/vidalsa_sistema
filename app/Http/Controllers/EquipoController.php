@@ -244,13 +244,9 @@ class EquipoController extends Controller
             . 'LINK_POLIZA_SEGURO,FECHA_EMISION_POLIZA,FECHA_VENC_POLIZA,LINK_RACDA,FECHA_EMISION_RACDA,FECHA_RACDA,'
             . 'LINK_ROTC,FECHA_EMISION_ROTC,FECHA_ROTC,LINK_DOC_ADICIONAL,FECHA_ADICIONAL';
         // Los anclados (y el equipo al que va anclado) con el MISMO alcance de frentes: sin esto, una
-        // batea de un frente que el usuario no ve salía en el Excel debajo de su chuto. Los que no
-        // tienen frente (S/A) siguen saliendo: van con el de su chuto (ver $frenteVal más abajo).
-        // Quien ve todos los frentes y no tiene ninguno bloqueado: sin filtro (el scope no pondría
-        // condición y el orWhere vacío se perdería, dejando solo los S/A).
-        $veTodo = $usuario->frentesVisiblesEquiposIds() === null && !$usuario->getFrentesBloqueadosIds();
-        $aSuAlcance = fn ($q) => $veTodo ? $q : $q->where(fn ($w) => $w->whereNull('ID_FRENTE_ACTUAL')
-            ->orWhere(fn ($x) => $usuario->aplicarScopeFrentesEquipos($x, 'ID_FRENTE_ACTUAL')));
+        // batea de un frente que el usuario no ve salía en el Excel debajo de su chuto. Los S/A
+        // siguen saliendo: van con el frente de su chuto (ver $frenteVal más abajo).
+        $aSuAlcance = fn ($q) => $usuario->aplicarScopeFrentesEquiposOSinFrente($q);
         $equipos->with([
             'frenteActual:ID_FRENTE,NOMBRE_FRENTE',
             'tipo:id,nombre',
@@ -3673,26 +3669,41 @@ class EquipoController extends Controller
             ])
             ->select('ID_EQUIPO', 'CODIGO_PATIO', 'MARCA', 'MODELO', 'COLOR', 'ID_ESPEC', 'FOTO_EQUIPO', 'SERIAL_CHASIS', 'id_tipo_equipo', 'ID_FRENTE_ACTUAL');
 
+        $usuario = $request->user();
         if ($search !== '') {
-            // Modo búsqueda global: busca en TODA la flota (excluye ESPECIAL: no son flota propia).
+            // Modo búsqueda (excluye ESPECIAL: no son flota propia). De sus frentes, por cualquier
+            // campo (también pedazos de placa o serial); de CUALQUIER frente, escribiendo su placa
+            // o serial COMPLETOS (puede tener delante un equipo de un frente que no tiene
+            // asignado; con un pedazo saldría media flota ajena).
             $s = '%' . $search . '%';
-            $query->where(function ($q) use ($s) {
-                $q->where('MARCA', 'LIKE', $s)
-                  ->orWhere('MODELO', 'LIKE', $s)
-                  ->orWhere('SERIAL_CHASIS', 'LIKE', $s)
-                  ->orWhere('CODIGO_PATIO', 'LIKE', $s)
-                  ->orWhereHas('documentacion', fn($dq) => $dq->where('PLACA', 'LIKE', $s))
-                  ->orWhereHas('tipo', fn($tq) => $tq->where('nombre', 'LIKE', $s));
+            $query->where(function ($q) use ($s, $search, $usuario) {
+                $q->where(function ($suyos) use ($s, $usuario) {
+                    $usuario->aplicarScopeFrentesEquiposOSinFrente($suyos);
+                    $suyos->where(fn ($m) => $m->where('MARCA', 'LIKE', $s)
+                        ->orWhere('MODELO', 'LIKE', $s)
+                        ->orWhere('SERIAL_CHASIS', 'LIKE', $s)
+                        ->orWhereHas('documentacion', fn($dq) => $dq->where('PLACA', 'LIKE', $s))
+                        ->orWhere('CODIGO_PATIO', 'LIKE', $s)
+                        ->orWhereHas('tipo', fn($tq) => $tq->where('nombre', 'LIKE', $s)));
+                })
+                  ->when(\App\Models\Usuario::sirveParaBuscarEnOtrosFrentes($search), fn ($q) => $q->orWhere(function ($otros) use ($search, $usuario) {
+                      // Los frentes BLOQUEADOS no se ven nunca, ni así (los S/A sí).
+                      \App\Models\Usuario::aplicarScopeIdsOSinFrente($otros, null, $usuario->getFrentesBloqueadosIds());
+                      $otros->where(fn ($m) => $m->where('SERIAL_CHASIS', $search)
+                          ->orWhereHas('documentacion', fn($dq) => $dq->where('PLACA', $search)));
+                  }));
             });
             if (!FrenteTrabajo::esFueraDeFlota($currentFrenteId)) {
                 $query->excludeFueraDeFlota();
             }
         } else {
-            // Modo normal: se listan equipos de TODOS los frentes (no solo el
-            // del origen). El anclaje ya no se restringe al mismo frente —
-            // permite enlazar REMOLCADOR del frente A con REMOLCABLE del frente B.
+            // Modo normal: se listan equipos de TODOS los frentes que ve (no solo el
+            // del origen); los de otros, escribiendo su placa o serial completos. El anclaje ya no se
+            // restringe al mismo frente — permite enlazar REMOLCADOR del frente A con
+            // REMOLCABLE del frente B.
             // Excluimos ESPECIAL (patio/almacen) para no contaminar la lista con
             // unidades que no son flota productiva.
+            $usuario->aplicarScopeFrentesEquiposOSinFrente($query);
             if (!FrenteTrabajo::esFueraDeFlota($currentFrenteId)) {
                 $query->excludeFueraDeFlota();
             }
@@ -4135,6 +4146,35 @@ class EquipoController extends Controller
     }
 
     /**
+     * La pareja (ancladoA) o el anfitrión (equipoHost) se cargan con el alcance del usuario.
+     * Si existe pero está en un frente que no ve, en su lugar va un "Equipo de otro frente"
+     * sin sus datos (como la ficha): el par sigue saliendo en el modal y en el Excel de
+     * Anclajes. Si ya no existe (borrado), se queda vacío y el par no sale, como antes.
+     *
+     * @param  iterable<\Illuminate\Database\Eloquent\Model>  $modelos
+     */
+    private function rellenarDeOtroFrente(iterable $modelos, string $relacion, string $fk): void
+    {
+        $modelos = collect($modelos);
+        $faltan = $modelos->filter(fn ($m) => $m->$fk && !$m->$relacion)->pluck($fk)->unique()->values();
+        if ($faltan->isEmpty()) return;
+        // Solo su ROL de anclaje (remolcador/remolcable): ordena las columnas del Excel y no
+        // dice nada del equipo.
+        $rol = Equipo::whereIn('ID_EQUIPO', $faltan)->with('tipo:id,ROL_ANCLAJE')->get(['ID_EQUIPO', 'id_tipo_equipo'])
+            ->mapWithKeys(fn ($e) => [(int) $e->ID_EQUIPO => $e->tipo?->ROL_ANCLAJE]);
+        foreach ($modelos as $m) {
+            if ($m->$fk && !$m->$relacion && $rol->has((int) $m->$fk)) {
+                $otro = (new Equipo())->forceFill(['ID_EQUIPO' => (int) $m->$fk, 'MARCA' => 'EQUIPO DE OTRO FRENTE']);
+                $otro->setRelation('tipo', (new TipoEquipo())->forceFill(['nombre' => 'EQUIPO DE OTRO FRENTE', 'ROL_ANCLAJE' => $rol[(int) $m->$fk]]));
+                $otro->setRelation('documentacion', null);
+                $otro->setRelation('especificaciones', null);
+                $otro->setRelation('frenteActual', (new FrenteTrabajo())->forceFill(['NOMBRE_FRENTE' => 'OTRO FRENTE']));
+                $m->setRelation($relacion, $otro);
+            }
+        }
+    }
+
+    /**
      * Get anchored equipment pairs for a specific frente (or all if not specified)
      */
     public function getAnchoredEquipos(Request $request)
@@ -4142,13 +4182,19 @@ class EquipoController extends Controller
         // Se cargan también las relaciones ANIDADAS de ancladoA (especificaciones,
         // documentacion, tipo) porque el map de abajo las accede; sin esto cada par
         // anclado dispara ~3 queries lazy (N+1). Espeja lo que hace exportAnclajes.
+        // La pareja con su alcance: una de un frente que no ve sale como "Equipo de otro frente"
+        // (rellenarDeOtroFrente); una ya borrada, no (ver !eq_b abajo).
+        $usuario = $request->user();
         $query = Equipo::with([
-            'ancladoA', ...Equipo::conFoto('ancladoA.', true), 'ancladoA.documentacion', 'ancladoA.tipo',
+            'ancladoA' => fn ($q) => $usuario->aplicarScopeFrentesEquiposOSinFrente($q),
+            ...Equipo::conFoto('ancladoA.', true), 'ancladoA.documentacion', 'ancladoA.tipo',
             'tipo', ...Equipo::conFoto('', true), 'documentacion',
         ])->whereNotNull('ID_ANCLAJE');
         // El modal tambien muestra los equipos con auxiliares anclados (anchorage 1:N): una
         // sola tarjeta por equipo host con todos sus aux.
         $auxQuery = \App\Models\EquipoAuxiliar::with([
+            // El anfitrión con su alcance: de otro frente sale como "Equipo de otro frente".
+            'equipoHost' => fn ($q) => $usuario->aplicarScopeFrentesEquiposOSinFrente($q),
             'equipoHost.documentacion',
             'equipoHost.tipo',
             ...Equipo::conFoto('equipoHost.'),
@@ -4156,7 +4202,9 @@ class EquipoController extends Controller
         ])->whereNotNull('ID_EQUIPO_HOST');
         $this->filtrarAnclajes($request, $query, $auxQuery);
 
-        $anchored = $query->get()->map(function ($eq) {
+        $anchored = $query->get();
+        $this->rellenarDeOtroFrente($anchored, 'ancladoA', 'ID_ANCLAJE');
+        $anchored = $anchored->map(function ($eq) {
             // Get mutual pair to avoid duplicates, we can just return all since we'll group them in JS, or we can format it here.
             // A mutual pair means Eq A is anchored to Eq B. In this system Eq A has ID_ANCLAJE = B.ID, and Eq B has ID_ANCLAJE = A.ID
             // Let's standardise so we only return one pair, where master is the one with smaller ID_EQUIPO, just for uniqueness if mutual.
@@ -4209,7 +4257,9 @@ class EquipoController extends Controller
 
         // ─── Anclajes equipo→auxiliar ──────────────────────────────────
         $tiposAuxMap = $this->auxTiposLabelMap();
-        $byHost = $auxQuery->get()->groupBy('ID_EQUIPO_HOST');
+        $auxRows = $auxQuery->get();
+        $this->rellenarDeOtroFrente($auxRows, 'equipoHost', 'ID_EQUIPO_HOST');
+        $byHost = $auxRows->groupBy('ID_EQUIPO_HOST');
         $auxAnchorages = [];
         foreach ($byHost as $hostId => $auxes) {
             $host = $auxes->first()->equipoHost;
@@ -4326,13 +4376,22 @@ class EquipoController extends Controller
         $frenteId = $request->input('frente_id');
 
         // Mismos pares y mismos filtros que getAnchoredEquipos (filtrarAnclajes)
-        $query = Equipo::with(['ancladoA', 'tipo', 'ancladoA.tipo', 'documentacion', 'ancladoA.documentacion', 'frenteActual'])
+        // La pareja con su alcance: de otro frente, "Equipo de otro frente" (rellenarDeOtroFrente).
+        $usuario = $request->user();
+        $query = Equipo::with([
+            'ancladoA' => fn ($q) => $usuario->aplicarScopeFrentesEquiposOSinFrente($q),
+            'tipo', 'ancladoA.tipo', 'documentacion', 'ancladoA.documentacion', 'frenteActual',
+        ])
             ->whereNotNull('ID_ANCLAJE');
-        $auxQuery = \App\Models\EquipoAuxiliar::with(['equipoHost.documentacion','equipoHost.tipo','equipoHost.frenteActual'])
+        $auxQuery = \App\Models\EquipoAuxiliar::with([
+            'equipoHost' => fn ($q) => $usuario->aplicarScopeFrentesEquiposOSinFrente($q),
+            'equipoHost.documentacion', 'equipoHost.tipo', 'equipoHost.frenteActual',
+        ])
             ->whereNotNull('ID_EQUIPO_HOST');
         $this->filtrarAnclajes($request, $query, $auxQuery);
 
         $anchored = $query->get();
+        $this->rellenarDeOtroFrente($anchored, 'ancladoA', 'ID_ANCLAJE');
 
         // Deduplicar pares mutuos (A→B y B→A)
         $pairs = [];
@@ -4351,8 +4410,9 @@ class EquipoController extends Controller
         if ($frenteId === 'none') {
             $nombreFrente = 'SIN ASIGNAR';
         } elseif ($frenteId && $frenteId !== 'all') {
-            $f = \App\Models\FrenteTrabajo::find($frenteId);
-            if ($f) $nombreFrente = mb_strtoupper($f->NOMBRE_FRENTE);
+            // Como en export(): el nombre solo de un frente a su alcance.
+            $f = $usuario->aplicarScopeFrentesEquipos(\App\Models\FrenteTrabajo::query(), 'ID_FRENTE')->find($frenteId);
+            $nombreFrente = $f ? mb_strtoupper($f->NOMBRE_FRENTE) : 'FRENTE NO DISPONIBLE';
         }
 
         $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
@@ -4491,7 +4551,9 @@ class EquipoController extends Controller
         // Mismo formato pero con merge vertical en columnas del host (1 host
         // se ve como 1 sola fila visual con N filas de aux). Solo se imprime
         // si hay anclajes equipo→aux que respeten los filtros activos (filtrarAnclajes, arriba).
-        $byHost = $auxQuery->orderBy('ID_EQUIPO_HOST')->orderBy('TIPO')->get()->groupBy('ID_EQUIPO_HOST');
+        $auxRows = $auxQuery->orderBy('ID_EQUIPO_HOST')->orderBy('TIPO')->get();
+        $this->rellenarDeOtroFrente($auxRows, 'equipoHost', 'ID_EQUIPO_HOST');
+        $byHost = $auxRows->groupBy('ID_EQUIPO_HOST');
 
         if ($byHost->count() > 0) {
             // Subtitulo entre secciones
@@ -4582,6 +4644,69 @@ class EquipoController extends Controller
     /**
      * Perform bulk anchoring of equipment (mutual link between two equipos)
      */
+    private const MSJ_PAREJA_OCULTA = 'Ese anclaje incluye un equipo de un frente que no puedes modificar. Pide que lo cambien desde ese frente.';
+
+    /**
+     * Regla ÚNICA de los anclajes con frentes que el usuario no ve. Un par está "a ciegas" si
+     * tiene algún equipo OCULTO (en un frente que no ve) y ninguno SUYO (en sus frentes; un S/A
+     * no cuenta como suyo ni como oculto). Un par a ciegas no se crea ni se rompe: no saldría
+     * en su pantalla. Si tiene uno suyo (su chuto con la batea en otro frente), la ficha le
+     * dice que está anclado y lo puede soltar, salvo que el otro esté en un frente BLOQUEADO:
+     * ahí no se escribe nunca (tocaFrenteBloqueado). Los equipos ya borrados no cuentan.
+     *
+     * @param  array<array{0:int,1:int}>  $pares
+     */
+    private function hayParACiegas(Request $request, $pares): bool
+    {
+        $usuario = $request->user();
+        $pares = collect($pares);
+        if ($pares->isEmpty() || ($usuario->frentesVisiblesEquiposIds() === null && !$usuario->getFrentesBloqueadosIds())) {
+            return false; // ve todos los frentes
+        }
+        // Un par con un equipo ya borrado no cuenta (el borrado no limpia el ID_ANCLAJE).
+        $existen = Equipo::whereIn('ID_EQUIPO', $pares->flatten()->unique()->values()->all())
+            ->pluck('ID_EQUIPO')->map(fn ($id) => (int) $id)->flip();
+        $pares = $pares->filter(fn ($p) => isset($existen[$p[0]], $existen[$p[1]]));
+        if ($pares->isEmpty()) return false;
+        $todos = $pares->flatten()->unique()->values()->all();
+        $conFrente = fn () => Equipo::whereIn('ID_EQUIPO', $todos)->whereNotNull('ID_FRENTE_ACTUAL');
+        $suyos = $usuario->aplicarScopeFrentesEquipos($conFrente(), 'ID_FRENTE_ACTUAL')->pluck('ID_EQUIPO')->map(fn ($id) => (int) $id)->flip();
+        $ocultos = $conFrente()->pluck('ID_EQUIPO')->map(fn ($id) => (int) $id)->flip()->diffKeys($suyos);
+        return $pares->contains(fn ($p) => (isset($ocultos[$p[0]]) || isset($ocultos[$p[1]]))
+            && !isset($suyos[$p[0]]) && !isset($suyos[$p[1]]));
+    }
+
+    /**
+     * ¿Soltar $ids rompe algún par a ciegas (hayParACiegas)? Solo cuentan los pares que se
+     * rompen de verdad: cada uno de $ids con su pareja. Los enlaces viejos de un solo lado que
+     * APUNTAN a ellos son basura que se limpia (fueraDeBloqueados) y no traban la operación.
+     *
+     * @param  array<int|string>  $ids
+     */
+    private function rompeParOculto(Request $request, array $ids): bool
+    {
+        if (!$ids) return false;
+        $pares = Equipo::whereIn('ID_EQUIPO', $ids)->whereNotNull('ID_ANCLAJE')->get(['ID_EQUIPO', 'ID_ANCLAJE'])
+            ->map(fn ($e) => [(int) $e->ID_EQUIPO, (int) $e->ID_ANCLAJE]);
+        return $this->hayParACiegas($request, $pares);
+    }
+
+    /**
+     * La limpieza de huérfanos (equipos que APUNTAN a los que se sueltan) no toca los de un
+     * frente BLOQUEADO: ahí no se escribe. Ese enlace de un solo lado ya estaba roto.
+     */
+    private function fueraDeBloqueados(Request $request, $query)
+    {
+        return \App\Models\Usuario::aplicarScopeIdsOSinFrente($query, null, $request->user()->getFrentesBloqueadosIds());
+    }
+
+    /** ¿Alguno de estos equipos está en un frente que el usuario tiene BLOQUEADO? Ahí no se escribe. */
+    private function tocaFrenteBloqueado(Request $request, array $ids): bool
+    {
+        $bloqueados = $request->user()->getFrentesBloqueadosIds();
+        return $bloqueados && Equipo::whereIn('ID_EQUIPO', $ids)->whereIn('ID_FRENTE_ACTUAL', $bloqueados)->exists();
+    }
+
     public function bulkAnchor(Request $request)
     {
         $request->validate([
@@ -4604,8 +4729,17 @@ class EquipoController extends Controller
             $previos = Equipo::whereIn('ID_EQUIPO', [$sourceId, $targetId])
                              ->pluck('ID_ANCLAJE')->filter()->all();
             $aSoltar = array_unique(array_merge([$sourceId, $targetId], $previos));
+
+            // Anclar A un equipo LIBRE de otro frente sí se puede (se encuentra por su placa o
+            // serial completos); romper un par del que no ve ninguno de los dos, no.
+            if ($this->rompeParOculto($request, $aSoltar) || $this->tocaFrenteBloqueado($request, $aSoltar)
+                || $this->hayParACiegas($request, [[(int) $sourceId, (int) $targetId]])) {
+                DB::rollBack();
+                return response()->json(['success' => false, 'message' => self::MSJ_PAREJA_OCULTA], 422);
+            }
+
             Equipo::whereIn('ID_EQUIPO', $aSoltar)->update(['ID_ANCLAJE' => null]);
-            Equipo::whereIn('ID_ANCLAJE', $aSoltar)->update(['ID_ANCLAJE' => null]);
+            $this->fueraDeBloqueados($request, Equipo::whereIn('ID_ANCLAJE', $aSoltar))->update(['ID_ANCLAJE' => null]);
 
             // Create mutual anchor link
             Equipo::where('ID_EQUIPO', $sourceId)->update(['ID_ANCLAJE' => $targetId]);
@@ -4656,6 +4790,13 @@ class EquipoController extends Controller
 
             $idsAfectados = array_unique(array_filter($idsAfectados));
 
+            // Mismo freno que bulkAnchor: no se suelta un par del que no ve ninguno de los dos
+            // (p. ej. pidiéndolo a mano con ids de otro frente).
+            if ($this->rompeParOculto($request, $idsAfectados) || $this->tocaFrenteBloqueado($request, $idsAfectados)) {
+                DB::rollBack();
+                return response()->json(['success' => false, 'message' => self::MSJ_PAREJA_OCULTA], 422);
+            }
+
             if (empty($idsAfectados)) {
                 DB::rollBack();
                 return response()->json([
@@ -4669,7 +4810,7 @@ class EquipoController extends Controller
                   ->update(['ID_ANCLAJE' => null]);
             
             // 5. Garantía de integridad: eliminar huérfanos que apunten a los IDs afectados
-            Equipo::whereIn('ID_ANCLAJE', $idsAfectados)
+            $this->fueraDeBloqueados($request, Equipo::whereIn('ID_ANCLAJE', $idsAfectados))
                   ->update(['ID_ANCLAJE' => null]);
             // Mass-update sin eventos Eloquent (el anclaje alimenta el modal de
             // alertas de /menu) → bump explícito del dashboard.

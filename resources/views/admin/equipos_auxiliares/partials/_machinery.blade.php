@@ -247,13 +247,27 @@
 
         // Tarjeta del equipo vinculado (host) - estilo "etiqueta" del modal de anclajes /admin/equipos
         let hostCard;
-        if (d.host_id) {
-            const idPrincipal = d.host_placa || d.host_serial_chasis || ('#' + d.host_id);
-            const tipoUpper   = (d.host_tipo || 'Sin Tipo').toUpperCase();
-            const marca       = d.host_marca || '';
-            const frente      = d.host_frente || '';
+        if (d.host_id && d.host_otro_frente) {
+            // Montado en un equipo de un frente que el usuario no tiene asignado: se dice, sin
+            // su placa, serial ni foto (como la ficha del chuto anclado a otro frente).
+            hostCard = `
+                <div style="display:flex;align-items:center;gap:10px;padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;">
+                    <div style="width:48px;height:40px;border-radius:6px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;border:1px solid #e2e8f0;flex-shrink:0;"><i class="material-icons" style="color:#64748b;font-size:20px;">lock</i></div>
+                    <div style="min-width:0;">
+                        <div style="font-weight:800;font-size:12.5px;color:#1e293b;text-transform:uppercase;">Equipo de otro frente</div>
+                        <div style="font-size:11.5px;color:#475569;">Montado en un equipo de un frente que no tienes asignado.</div>
+                    </div>
+                </div>`;
+        } else if (d.host_id) {
+            // Datos del equipo (placa, serial, marca…): se pintan escapados, como la tarjeta
+            // gemela de uicomponents.js (una placa escrita como HTML no se ejecuta).
+            const esc = window.escapeHtml;
+            const idPrincipal = esc(d.host_placa || d.host_serial_chasis || ('#' + d.host_id));
+            const tipoUpper   = esc((d.host_tipo || 'Sin Tipo').toUpperCase());
+            const marca       = esc(d.host_marca || '');
+            const frente      = esc(d.host_frente || '');
             const fotoThumb = d.host_foto
-                ? `<img src="${d.host_foto}" alt="" style="width:48px;height:40px;object-fit:contain;border-radius:6px;background:#fff;border:1px solid #e2e8f0;flex-shrink:0;" onerror="this.outerHTML='<div style=&quot;width:48px;height:40px;border-radius:6px;background:#fff;display:flex;align-items:center;justify-content:center;border:1px solid #e2e8f0;flex-shrink:0;&quot;><i class=&quot;material-icons&quot; style=&quot;color:#cbd5e1;font-size:20px;&quot;>directions_car</i></div>'">`
+                ? `<img src="${esc(d.host_foto)}" alt="" style="width:48px;height:40px;object-fit:contain;border-radius:6px;background:#fff;border:1px solid #e2e8f0;flex-shrink:0;" onerror="this.outerHTML='<div style=&quot;width:48px;height:40px;border-radius:6px;background:#fff;display:flex;align-items:center;justify-content:center;border:1px solid #e2e8f0;flex-shrink:0;&quot;><i class=&quot;material-icons&quot; style=&quot;color:#cbd5e1;font-size:20px;&quot;>directions_car</i></div>'">`
                 : `<div style="width:48px;height:40px;border-radius:6px;background:#fff;display:flex;align-items:center;justify-content:center;border:1px solid #e2e8f0;flex-shrink:0;"><i class="material-icons" style="color:#cbd5e1;font-size:20px;">directions_car</i></div>`;
             // Tipo y marca van en la MISMA linea (separados por punto medio)
             const tipoMarcaLine = marca
@@ -266,7 +280,7 @@
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 0;border-bottom:1px dashed #f1f5f9;">
                     <span style="color:#64748b;font-size:12px;">${label}</span>
                     ${link
-                        ? `<button class="pdf-doc-btn" type="button" title="Ver PDF" onclick="event.stopPropagation(); window.openPdfPreview('${link}','${docType}','${label}',0,'',true);" ><i class="material-icons">description</i></button>`
+                        ? `<button class="pdf-doc-btn" type="button" title="Ver PDF" onclick="event.stopPropagation(); window.openPdfPreview(${esc(JSON.stringify(link))},'${docType}','${label}',0,'',true);" ><i class="material-icons">description</i></button>`
                         : `<span style="color:#94a3b8;font-size:12px;">No cargado</span>`}
                 </div>`;
             // Tarjeta desplegable: la fila (summary) + los DOCUMENTOS del equipo host (los

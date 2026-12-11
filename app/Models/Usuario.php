@@ -396,6 +396,41 @@ class Usuario extends Authenticatable
     }
 
     /**
+     * Como aplicarScopeFrentesEquipos(), pero los que NO tienen frente (S/A) pasan siempre. Es
+     * para el equipo ENGANCHADO a uno que el usuario sí ve (ancladoA / equiposAnclados): si
+     * está en un frente que no ve, no se carga (ni placa, ni serial, ni foto); sin frente, va
+     * con el de su pareja. whereIn/whereNotIn solos dejarían fuera también los NULL.
+     */
+    public function aplicarScopeFrentesEquiposOSinFrente($query, string $columna = 'ID_FRENTE_ACTUAL')
+    {
+        return static::aplicarScopeIdsOSinFrente($query, $this->frentesVisiblesEquiposIds(), $this->getFrentesBloqueadosIds(), $columna);
+    }
+
+    /**
+     * ¿$texto sirve para buscar un equipo de un frente que el usuario NO tiene asignado por su
+     * placa o serial COMPLETOS? (lo puede tener delante). Con un pedazo, o con un comodín como
+     * "S/P", "N/A" o "NO APLICA", saldría media flota ajena: hace falta un valor real, de 5+
+     * caracteres y con algún número (las placas y los seriales los llevan; los comodines no).
+     */
+    public static function sirveParaBuscarEnOtrosFrentes(string $texto): bool
+    {
+        $t = trim($texto);
+        return mb_strlen($t) >= 5 && preg_match('/\d/', $t) === 1;
+    }
+
+    /** aplicarScopeFrentesEquiposOSinFrente() con el alcance ya resuelto (convención de aplicarScopeIds). */
+    public static function aplicarScopeIdsOSinFrente($query, ?array $ids, array $bloqueados, string $columna = 'ID_FRENTE_ACTUAL')
+    {
+        if ($ids === null && count($bloqueados) === 0) {
+            return $query; // ve todo: sin condición
+        }
+        return $query->where(fn ($w) => $w->whereNull($columna)->orWhere(function ($x) use ($ids, $bloqueados, $columna) {
+            static::aplicarScopeIds($x, $ids, $columna);
+            static::aplicarBloqueoIds($x, $bloqueados, $columna);
+        }));
+    }
+
+    /**
      * Resuelve el almacén "natural" del usuario para los módulos de Almacén.
      *
      * Convención (en orden de preferencia, primer match gana):

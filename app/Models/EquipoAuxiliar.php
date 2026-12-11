@@ -169,6 +169,10 @@ class EquipoAuxiliar extends Model
             'fecha_vencimiento_cert' => $this->FECHA_VENCIMIENTO_CERT?->format('Y-m-d'),
             'frente'             => $this->frente?->NOMBRE_FRENTE,
             'host_id'            => $this->ID_EQUIPO_HOST,
+            // Anfitrión en un frente que el usuario no ve: el modal dice "equipo de otro frente",
+            // sin su placa, serial ni foto (como la ficha del chuto: Equipo::anchorOtroFrente).
+            'host_otro_frente'   => $this->ID_EQUIPO_HOST && $this->relationLoaded('equipoHost') && !$host
+                                    && Equipo::whereKey($this->ID_EQUIPO_HOST)->exists(),   // borrado ≠ otro frente
             'host_codigo'        => $host?->CODIGO_PATIO,
             'host_placa'         => $doc?->PLACA,
             'host_serial_chasis' => $host?->SERIAL_CHASIS,
@@ -191,11 +195,15 @@ class EquipoAuxiliar extends Model
         ];
     }
 
-    /** Relaciones que necesita toDetailsPayload(). */
-    public static function conDetalles(): array
+    /**
+     * Relaciones que necesita toDetailsPayload(). Con $usuario, el equipo anfitrión solo se
+     * carga si está a su alcance (o sin frente): si no, el modal no lleva su placa ni su foto.
+     */
+    public static function conDetalles(?Usuario $usuario = null): array
     {
         return [
             'frente',
+            ...($usuario ? ['equipoHost' => fn ($q) => $usuario->aplicarScopeFrentesEquiposOSinFrente($q)] : []),
             'equipoHost.documentacion',
             'equipoHost.tipo',
             ...Equipo::conFoto('equipoHost.', true),

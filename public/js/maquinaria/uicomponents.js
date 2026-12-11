@@ -1002,7 +1002,19 @@ window.showDetailsImproved = function (target, event) {
     const anclajeCard      = document.getElementById('anclaje_card');
     const hasAnchor = isValid(d.anchorId);
     if (anclajeAccordion && anclajeCard) {
-        if (hasAnchor) {
+        if (hasAnchor && d.anchorOtroFrente) {
+            // Anclado a un equipo de un frente que el usuario no tiene asignado: se dice que
+            // está anclado, pero sin la placa, el serial ni la foto de ese equipo.
+            anclajeCard.innerHTML = `
+                <div style="width:48px;height:48px;border-radius:8px;background:#f1f5f9;color:#64748b;display:flex;align-items:center;justify-content:center;flex-shrink:0;border:1px solid #cbd5e0;"><i class="material-icons" style="font-size:22px;">lock</i></div>
+                <div style="flex:1;min-width:0;">
+                    <strong style="font-size:13px;color:#000;text-transform:uppercase;letter-spacing:0.3px;">Equipo de otro frente</strong>
+                    <div style="font-size:12px;color:#000;margin-top:3px;">Anclado a un equipo de un frente que no tienes asignado.</div>
+                </div>
+                <i class="material-icons" style="color:#10b981;font-size:18px;flex-shrink:0;" title="Anclado">link</i>
+            `;
+            anclajeAccordion.style.display = 'block';
+        } else if (hasAnchor) {
             // Datos del equipo (serial, placa, marca, rol...): se pintan escapados.
             const esc = window.escapeHtml;
             const anchorTipo   = d.anchorTipoNombre || 'Equipo';
