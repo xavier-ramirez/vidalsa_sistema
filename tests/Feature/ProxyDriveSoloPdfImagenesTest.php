@@ -72,6 +72,43 @@ class ProxyDriveSoloPdfImagenesTest extends MySqlTestCase
         $this->assertSame(1, $this->drive->bajadas);
     }
 
+    /**
+     * Una foto que se borró de Drive (la del F-350 Ambulancia del catálogo, 11-12-2026):
+     * Google se consulta UNA vez y el "no existe" se recuerda. Antes, cada visita le
+     * preguntaba dos veces (miniatura + archivo completo) y frenaba el catálogo 11,7 s.
+     */
+    public function test_una_foto_borrada_de_drive_se_pregunta_una_sola_vez(): void
+    {
+        $drive = DriveFalso::usar(new class extends DriveFalso {
+            public int $consultas = 0;
+
+            public function getDrive()
+            {
+                $padre = $this;
+                return (object) ['files' => new class($padre) {
+                    public function __construct(private $padre) {}
+
+                    public function get($id, $opciones)
+                    {
+                        $this->padre->consultas++;
+                        throw new \RuntimeException('File not found: ' . $id . '.', 404);
+                    }
+                }];
+            }
+        });
+        $u = $this->usuario();
+
+        foreach (['PRUEBA_' . Str::random(12) . '?sz=w300', 'PRUEBA_' . Str::random(12)] as $ruta) {
+            $drive->consultas = 0;
+            $this->actingAs($u)->get('/storage/google/' . $ruta)->assertNotFound();
+            $this->assertSame(1, $drive->consultas, "Primera visita a $ruta: una sola consulta a Google.");
+
+            $this->actingAs($u)->get('/storage/google/' . $ruta)->assertNotFound();
+            $this->assertSame(1, $drive->consultas, "Segunda visita a $ruta: ya no se pregunta.");
+        }
+        $this->assertSame(0, $drive->bajadas, 'Nunca se intenta bajar el archivo.');
+    }
+
     private function copiaLocal(string $contenido): string
     {
         $id = 'PRUEBA_' . Str::random(12);

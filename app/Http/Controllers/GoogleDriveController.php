@@ -97,6 +97,13 @@ class GoogleDriveController extends Controller
                 ]));
             }
 
+            // Drive ya dijo que este archivo no existe (lo marca miniatura() o metadatos()):
+            // se contesta al instante, sin volver a preguntarle a Google. Una foto borrada
+            // de Drive frenaba asi la carga del catalogo entero (11,7 s la primera vez).
+            if (\Illuminate\Support\Facades\Cache::has('gdrive_no_existe_' . $fileId)) {
+                return self::noDisponible();
+            }
+
             // 3. FULL FILE: descargar via API (mantiene comportamiento legacy)
             $driveService = \App\Services\GoogleDriveService::getInstance();
             $metadata = \App\Services\GoogleDriveService::metadatos($fileId);

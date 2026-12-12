@@ -538,13 +538,28 @@ class GoogleDriveService
      */
     public static function metadatos(string $fileId): array
     {
-        return Cache::remember('gdrive_meta_' . $fileId, 86400, function () use ($fileId) {
-            $f = self::getInstance()->getDrive()->files->get($fileId, [
-                'fields' => 'mimeType,size,modifiedTime',
-                'supportsAllDrives' => true,
-            ]);
-            return ['mime' => $f->getMimeType(), 'size' => $f->getSize() ?: 0];
-        });
+        // Lo que Drive ya dijo que no existe no se le vuelve a preguntar (misma marca que
+        // miniatura()). Antes solo se recordaba el "si existe": una foto borrada de Drive
+        // costaba una consulta a Google en CADA visita (11,7 s la primera en el catálogo,
+        // 1,4 s las siguientes) y retrasaba la carga de toda la pantalla.
+        if (Cache::has('gdrive_no_existe_' . $fileId)) {
+            throw new \RuntimeException('File not found: ' . $fileId . ' (recordado)', 404);
+        }
+
+        try {
+            return Cache::remember('gdrive_meta_' . $fileId, 86400, function () use ($fileId) {
+                $f = self::getInstance()->getDrive()->files->get($fileId, [
+                    'fields' => 'mimeType,size,modifiedTime',
+                    'supportsAllDrives' => true,
+                ]);
+                return ['mime' => $f->getMimeType(), 'size' => $f->getSize() ?: 0];
+            });
+        } catch (\Throwable $e) {
+            if ($e->getCode() === 404) {
+                Cache::put('gdrive_no_existe_' . $fileId, true, 3600);
+            }
+            throw $e;
+        }
     }
 
     /** Ruta (en el disco 'local') de la copia de un archivo, o de su miniatura si se da $sz. */
