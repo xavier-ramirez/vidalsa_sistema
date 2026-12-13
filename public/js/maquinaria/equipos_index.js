@@ -1335,6 +1335,7 @@ window.eqFiltrosActivos = function () {
         detalle: getVal('input[name="detalle"]', advancedPanel || document),
         titular: getVal('input[name="titular"]', advancedPanel || document),
         aseguradora: getVal('input[name="aseguradora"]', advancedPanel || document),
+        certificadora: getVal('input[name="certificadora"]', advancedPanel || document),
         confirmado: getVal('input[name="confirmado"]', advancedPanel || document),
         filter_propiedad: document.getElementById("chk_propiedad")?.checked
             ? "true"
@@ -1431,9 +1432,13 @@ window.eqTextoRestaurar = function (inp) {
 window.eqTextoLimpiar = function (id, recargar) {
     if (_eqTextoMarcar(document.getElementById(id), '') && recargar) window.loadEquipos();
 };
-// Todos a la vez: lo usan «Limpiar» y el paso a modo auxiliar (ninguno aplica a auxiliares).
-window.eqTextosLimpiar = function () {
-    ['detalleAdvFilter', 'titularAdvFilter', 'aseguradoraAdvFilter'].forEach(id => window.eqTextoLimpiar(id, false));
+// Todos a la vez: lo usan «Limpiar» y el paso a modo auxiliar. soloDeEquipos: solo los que no
+// aplican a auxiliares (el paso a modo aux); la certificadora es del certificado, que también tienen
+// los auxiliares, y se queda.
+window.eqTextosLimpiar = function (soloDeEquipos) {
+    const ids = ['detalleAdvFilter', 'titularAdvFilter', 'aseguradoraAdvFilter'];
+    if (!soloDeEquipos) ids.push('certificadoraAdvFilter');
+    ids.forEach(id => window.eqTextoLimpiar(id, false));
 };
 // Las lupas de «Documentación Cargada» abren su ventana en el centro de la pantalla con la lista ya
 // desplegada; el panel se esconde mientras tanto (el CSS con :has, admin_equipos_index.css). Se
@@ -1452,16 +1457,29 @@ window.eqVentanaAbrir = function (id) {
 
     const lista = ventana.querySelector('.dropdown-item-list');
     if (!lista || !window._eqVista) return;
-    const nombres = window.EquiposLocal.opcionesDocumento(window._eqVista, window.eqFiltrosActivos(), ventana.dataset.campo);
-    lista.replaceChildren(...nombres.map(n => {
+    // Cada nombre con cuántos equipos (o auxiliares) lo tienen con los filtros de ahora; el aplicado,
+    // marcado. Si no hay ninguno, un aviso en lugar de la lista vacía.
+    const aplicado = (ventana.querySelector('input[type="hidden"]')?.value || '').toUpperCase();
+    const nombres = window.EquiposLocal.opcionesDocumento(window._eqVista, window.eqFiltrosActivos(), ventana.dataset.campo, true);
+    lista.replaceChildren(...nombres.map(o => {
         const item = document.createElement('div');
-        item.className = 'dropdown-item';
-        item.dataset.value = n;
-        item.title = n;
-        item.textContent = n;
+        item.className = 'dropdown-item' + (o.nombre.toUpperCase() === aplicado ? ' eq-ventana-elegido' : '');
+        item.dataset.value = o.nombre;
+        item.title = o.nombre;
+        const nombre = document.createElement('span');
+        nombre.className = 'eq-ventana-nombre';
+        nombre.textContent = o.nombre;
+        const n = document.createElement('span');
+        n.className = 'eq-ventana-n';
+        n.textContent = o.n;
+        item.append(n, nombre);   // la cifra primero: flota a la derecha (la lista pone display:block a los items)
         item.onclick = function () { window.eqTextoElegir(this); };
         return item;
     }));
+    const total = ventana.querySelector('[data-ventana-total]');
+    if (total) total.textContent = nombres.length === 1 ? '1 opción' : nombres.length + ' opciones';
+    const vacio = ventana.querySelector('[data-ventana-vacio]');
+    if (vacio) vacio.hidden = nombres.length > 0;
 };
 window.eqVentanaCerrar = function (id) {
     const ventana = document.getElementById(id);
@@ -1479,7 +1497,7 @@ window.eqPintarBotonFiltros = function (filters) {
     const btnAdv = document.getElementById('btnAdvancedFilter');
     if (!btnAdv) return;
     const f = filters || window.eqFiltrosActivos();
-    btnAdv.classList.toggle('activo', !!(f.modelo || f.marca || f.anio || f.categoria || f.estado || f.gps || f.color || f.combustible || f.detalle || f.titular || f.aseguradora || f.confirmado || f.filter_propiedad || f.filter_poliza || f.filter_rotc || f.filter_racda || f.filter_adicional || f.filter_adicional_2));
+    btnAdv.classList.toggle('activo', !!(f.modelo || f.marca || f.anio || f.categoria || f.estado || f.gps || f.color || f.combustible || f.detalle || f.titular || f.aseguradora || f.certificadora || f.confirmado || f.filter_propiedad || f.filter_poliza || f.filter_rotc || f.filter_racda || f.filter_adicional || f.filter_adicional_2));
 };
 
 // Repintado sin rehacer la tabla (window.repintarFilas, dom_helpers.js): solo se crean las filas
@@ -1561,7 +1579,7 @@ window.loadEquipos = function (url = null, silent = false, opts = {}) {
             ['modeloAdvFilter', 'marcaAdvFilter', 'anioAdvFilter', 'categoriaAdvFilter', 'gpsAdvFilter', 'colorAdvFilter', 'combustibleAdvFilter'].forEach(function(id) {
                 window.clearDropdownFilter(id);
             });
-            window.eqTextosLimpiar();
+            window.eqTextosLimpiar(true);
             ['chk_poliza', 'chk_rotc', 'chk_racda', 'chk_adicional_2'].forEach(function(id) {
                 const chk = document.getElementById(id);
                 if (chk) chk.checked = false;

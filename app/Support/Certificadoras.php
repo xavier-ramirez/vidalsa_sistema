@@ -108,6 +108,21 @@ class Certificadoras
         return array_merge($equipos, $auxiliares);
     }
 
+    /**
+     * La empresa que se puede mostrar o filtrar: solo si se leyó del PDF que el certificado tiene
+     * AHORA (CERTIFICADORA_DE = id de Drive del enlace). Si cambiaron el PDF durante el día, null
+     * hasta que la tarea de la noche lea el nuevo (no se muestra la empresa del PDF viejo).
+     */
+    public static function delEnlaceActual(?string $link, ?string $leidaDe, ?string $empresa): ?string
+    {
+        if ($empresa === null || $empresa === '' || $link === null || ! str_contains($link, '/storage/google/')) {
+            return null;
+        }
+        $id = explode('?', substr($link, strrpos($link, '/storage/google/') + 16))[0];
+
+        return $id !== '' && $id === $leidaDe ? $empresa : null;
+    }
+
     /** ¿Queda algo que leer? Barato: lo pregunta el programador cada minuto de la franja. */
     public static function hayTrabajo(): bool
     {

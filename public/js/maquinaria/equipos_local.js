@@ -101,7 +101,7 @@
 
     function filtroConcreto(f) {
         if (lleno(f.search_query) || tipoPedido(f) !== null) return true;
-        if (['modelo', 'marca', 'detalle_ubicacion', 'detalle', 'titular', 'aseguradora', 'combustible', 'anio', 'categoria', 'estado', 'color']
+        if (['modelo', 'marca', 'detalle_ubicacion', 'detalle', 'titular', 'aseguradora', 'certificadora', 'combustible', 'anio', 'categoria', 'estado', 'color']
             .some((p) => lleno(f[p]))) return true;
         return siNo(f.gps) || siNo(f.confirmado) || docsActivos(f).length > 0;
     }
@@ -118,7 +118,8 @@
             || (cat !== '' && cat !== 'AUXILIARES')
             || docsActivos(f).some((p) => DOCS_COMPARTIDOS.indexOf(p) < 0);
     }
-    const ejeCompartido = (f) => lleno(f.id_frente) || lleno(f.search_query) || lleno(f.anio)
+    // La certificadora es del certificado, que tienen equipos Y auxiliares: es eje compartido.
+    const ejeCompartido = (f) => lleno(f.id_frente) || lleno(f.search_query) || lleno(f.anio) || lleno(f.certificadora)
         || DOCS_COMPARTIDOS.some((p) => f[p] === 'true');
     const porFrente = (f) => !(lleno(f.id_frente) && f.id_frente !== 'all')
         && ((lleno(f.id_tipo) && f.id_tipo !== 'all') || lleno(f.modelo));
@@ -173,6 +174,7 @@
             if (usa('detalle') && !como(e.detalleUbicacion, txt(f.detalle))) return false;
             if (usa('titular') && !como(e.titularReal, txt(f.titular))) return false;
             if (usa('aseguradora') && !como(e.aseguradoraReal, txt(f.aseguradora))) return false;
+            if (usa('certificadora') && !como(e.certificadoraReal, txt(f.certificadora))) return false;
             if (usa('anio') && !mismoNumero(e.anio, f.anio)) return false;
             if (categoria && !igual(e.categoria, f.categoria)) return false;
             if (usa('estado') && !igual(e.estado, f.estado)) return false;
@@ -200,7 +202,7 @@
             id_frente: f.id_frente, estado: f.estado, search: f.search_query,
             detalle_ubicacion: f.detalle_ubicacion, confirmado: f.confirmado, anio: f.anio,
             con_propiedad: f.filter_propiedad === 'true', con_certificado: f.filter_adicional === 'true',
-            doc_presence: f.doc_presence,
+            certificadora: f.certificadora, doc_presence: f.doc_presence,
         };
     }
     // Modo auxiliar: además el tipo (tipo_aux:X), la marca y el modelo.
@@ -210,7 +212,7 @@
             marca: f.marca, modelo: f.modelo, doc_presence: null,
         });
     }
-    const auxConcreto = (r) => ['search', 'marca', 'modelo', 'capacidad', 'anio', 'detalle_ubicacion'].some((p) => lleno(r[p]))
+    const auxConcreto = (r) => ['search', 'marca', 'modelo', 'capacidad', 'anio', 'detalle_ubicacion', 'certificadora'].some((p) => lleno(r[p]))
         || (lleno(r.tipo) && r.tipo !== 'all') || (lleno(r.estado) && r.estado !== 'all')
         || siNo(r.confirmado) || r.con_propiedad || r.con_certificado;
 
@@ -240,6 +242,7 @@
             if (lleno(r.modelo) && !como(a.modelo, txt(r.modelo))) return false;
             if (lleno(r.capacidad) && !como(a.capacidad, txt(r.capacidad))) return false;
             if (lleno(r.anio) && !mismoNumero(a.anio, r.anio)) return false;
+            if (lleno(r.certificadora) && sin.indexOf('certificadora') < 0 && !como(a.certificadora, txt(r.certificadora))) return false;
             if (modo !== 'all' && docs.some((d) => cargado(a[d]) !== (modo === 'con'))) return false;
             if (conf === 'SI' && a.confirmado !== 1) return false;
             if (conf === 'NO' && a.confirmado !== 0) return false;
@@ -691,18 +694,33 @@
         return { equipos, auxiliares, modoAux: false };
     }
 
-    // Nombres de la ventana «Titular» / «Aseguradora»: los de los equipos que deja la tabla con los
-    // DEMÁS filtros. Su propio eje cuenta como puesto (un filtro concreto incluye los frentes fuera
-    // de la flota) pero no recorta, para no quedarse solo con el nombre ya elegido.
-    function opcionesDocumento(vista, f, campo) {
+    // Nombres de la ventana «Titular» / «Aseguradora» / «Certificadora»: los de los equipos que deja
+    // la tabla con los DEMÁS filtros. Su propio eje cuenta como puesto (un filtro concreto incluye los
+    // frentes fuera de la flota) pero no recorta, para no quedarse solo con el nombre ya elegido.
+    // La certificadora también la tienen los AUXILIARES (su certificado): cuentan los que la tabla
+    // mostraría con esos filtros (en modo auxiliar, solo ellos).
+    // conCuenta: [{nombre, n}] con cuántos equipos/auxiliares tiene cada uno (la ventana lo muestra);
+    // sin él, solo los nombres.
+    const CAMPO_DOCUMENTO = { titular: 'titularReal', aseguradora: 'aseguradoraReal', certificadora: 'certificadoraReal' };
+    function opcionesDocumento(vista, f, campo, conCuenta) {
         const ctx = contexto(vista);
         const puesto = Object.assign({}, f, { [campo]: '*' });
-        const valor = campo === 'titular' ? 'titularReal' : 'aseguradoraReal';
         const vistos = new Map();
-        encima(vista.filas('equipos'), ctx).filter(filtroEquipos(puesto, ctx, [campo])).forEach((e) => {
-            if (lleno(e[valor]) && !vistos.has(norm(e[valor]))) vistos.set(norm(e[valor]), e[valor]);
-        });
-        return Array.from(vistos.values()).sort((a, b) => orden.compare(a, b));
+        const anotar = (v) => {
+            if (!lleno(v)) return;
+            const k = norm(v);
+            if (vistos.has(k)) vistos.get(k).n++; else vistos.set(k, { nombre: v, n: 1 });
+        };
+        const enAux = modoAux(f);
+        if (!enAux) {
+            encima(vista.filas('equipos'), ctx).filter(filtroEquipos(puesto, ctx, [campo])).forEach((e) => anotar(e[CAMPO_DOCUMENTO[campo]]));
+        }
+        if (campo === 'certificadora' && (enAux || !soloEquipos(puesto))) {
+            const r = enAux ? auxModo(puesto) : auxCompartido(puesto);
+            vista.filas('auxiliares').filter(filtroAux(r, ctx, ['certificadora'])).forEach((a) => anotar(a.certificadora));
+        }
+        const lista = Array.from(vistos.values()).sort((a, b) => orden.compare(a.nombre, b.nombre));
+        return conCuenta ? lista : lista.map((x) => x.nombre);
     }
 
     // Sin red, o con red pero sin llegar al servidor la última vez: lo que se guarde va a la bandeja.

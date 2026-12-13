@@ -10,6 +10,7 @@ use App\Models\Falla;
 use App\Models\FrenteTrabajo;
 use App\Models\TipoEquipo;
 use App\Models\Usuario;
+use App\Support\Certificadoras;
 
 /**
  * Dominio EQUIPOS de la copia local: qué equipos y auxiliares ve el usuario, cómo es cada
@@ -34,8 +35,10 @@ class DominioEquipos
      * del modal trae `serialBrazo` (Equipo::toDetailsPayload). 5: `serialBrazoReal`, para que el
      * buscador de seriales encuentre el equipo por el serial del brazo. 6: la pareja anclada y el
      * anfitrión de un auxiliar salen solo si el usuario los ve (las filas viejas los traían).
+     * 7: la empresa certificadora del certificado (`certificadoraReal` en equipos,
+     * `certificadora` en auxiliares), para la lupa de «Certificado».
      */
-    public const ESQUEMA = 6;
+    public const ESQUEMA = 7;
 
     public function __construct(private Usuario $usuario)
     {
@@ -224,6 +227,7 @@ class DominioEquipos
             'placaReal'         => $doc?->PLACA,
             'titularReal'       => $doc?->NOMBRE_DEL_TITULAR,
             'aseguradoraReal'   => $doc?->seguro?->NOMBRE_ASEGURADORA,
+            'certificadoraReal' => Certificadoras::delEnlaceActual($doc?->LINK_DOC_ADICIONAL, $doc?->CERTIFICADORA_DE, $doc?->CERTIFICADORA),
             'combustibleReal'   => $e->COMBUSTIBLE,
             'serialBrazoReal'   => $e->SERIAL_BRAZO,
             'fotoId'            => $e->fotoDriveId(),
@@ -278,6 +282,7 @@ class DominioEquipos
                     'fotoId'      => $foto ? basename((string) parse_url($foto, PHP_URL_PATH)) : null,
                     'propiedad'   => $a->LINK_DOC_PROPIEDAD,
                     'certificado' => $a->LINK_CERTIFICADO,
+                    'certificadora' => Certificadoras::delEnlaceActual($a->LINK_CERTIFICADO, $a->CERTIFICADORA_DE, $a->CERTIFICADORA),
                     'creado'      => $a->created_at?->format('Y-m-d H:i:s'),
                     'det'         => $a->toDetailsPayload(),
                 ];

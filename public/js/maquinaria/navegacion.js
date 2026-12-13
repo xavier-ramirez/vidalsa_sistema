@@ -369,8 +369,8 @@ document.addEventListener('DOMContentLoaded', () => {
         '/admin/equipos': {
             equipos: (k) => DOCUMENTOS.test(k) || ['estado', 'confirmado', 'falla', 'foto', 'fotoId', 'etiqueta', 'capacidad',
                 'codigo', 'chasis', 'motorSerial', 'serialBrazo', 'serialBrazoReal', 'consumo', 'placa', 'placaReal', 'titular', 'titularReal', 'nroDoc',
-                'seguro', 'aseguradoraReal', 'subCount'].includes(k),
-            auxiliares: (k) => ['estado', 'confirmado', 'fotoId', 'serial', 'codigo', 'capacidad', 'propiedad', 'certificado'].includes(k),
+                'seguro', 'aseguradoraReal', 'certificadoraReal', 'subCount'].includes(k),
+            auxiliares: (k) => ['estado', 'confirmado', 'fotoId', 'serial', 'codigo', 'capacidad', 'propiedad', 'certificado', 'certificadora'].includes(k),
         },
         // Frentes solo lista frentes: nada de los equipos ni de los auxiliares (true = la tabla entera).
         '/admin/frentes/create': { equipos: true, auxiliares: true },

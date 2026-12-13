@@ -289,7 +289,7 @@
             <div style="position: relative; flex-shrink: 0;">
                 @php
                     // Mismo criterio que eqPintarBotonFiltros (JS): los documentos cuentan solo si vienen como 'true'.
-                    $hasAnyAdv = request('modelo') || request('anio') || request('marca') || request('categoria') || request('estado') || request('gps') || request('color') || request('confirmado') || request('combustible') || request('detalle') || request('titular') || request('aseguradora')
+                    $hasAnyAdv = request('modelo') || request('anio') || request('marca') || request('categoria') || request('estado') || request('gps') || request('color') || request('confirmado') || request('combustible') || request('detalle') || request('titular') || request('aseguradora') || request('certificadora')
                         || collect(['filter_propiedad', 'filter_poliza', 'filter_rotc', 'filter_racda', 'filter_adicional', 'filter_adicional_2'])->contains(fn ($d) => request($d) === 'true');
                 @endphp
                 <button type="button" id="btnAdvancedFilter" class="btn-primary-maquinaria btn-filtro-avanzado {{ $hasAnyAdv ? 'activo' : '' }}" style="flex-shrink: 0;" onclick="const p = document.getElementById('advancedFilterPanel'); const s = document.getElementById('splitDropdownMenu'); if (s) s.style.display='none'; if (window.closeSharedStatusMenu) window.closeSharedStatusMenu(); document.querySelectorAll('.custom-dropdown.active').forEach(function(d){d.classList.remove('active');}); p.style.display = p.style.display === 'block' ? 'none' : 'block'; event.stopPropagation();">
@@ -683,11 +683,17 @@
                             </label>
 
                             {{-- Certificado: doc COMPARTIDO (equipo: LINK_DOC_ADICIONAL / auxiliar:
-                                 LINK_CERTIFICADO). Visible siempre, como Propiedad: filtra ambos. --}}
-                            <label for="chk_adicional" class="adv-check">
-                                <input type="checkbox" id="chk_adicional" onchange="toggleDocFilter('adicional')" {{ request('filter_adicional') == 'true' ? 'checked' : '' }}>
-                                Certificado
-                            </label>
+                                 LINK_CERTIFICADO). Visible siempre, como Propiedad: filtra ambos. Su lupa
+                                 filtra por la EMPRESA CERTIFICADORA (la lee de noche docs:leer-certificadoras),
+                                 también en modo auxiliar. --}}
+                            <div class="adv-check-con-lupa">
+                                <label for="chk_adicional" class="adv-check">
+                                    <input type="checkbox" id="chk_adicional" onchange="toggleDocFilter('adicional')" {{ request('filter_adicional') == 'true' ? 'checked' : '' }}>
+                                    Certificado
+                                </label>
+                                @include('admin.equipos.partials.lupa_filtro_lista', ['ventanaId' => 'certificadoraVentana', 'ddId' => 'certificadoraAdvFilter',
+                                    'nombre' => 'certificadora', 'ayuda' => 'Buscar por la empresa certificadora', 'clase' => ''])
+                            </div>
 
                             <label for="chk_adicional_2" class="adv-check adv-filter-eq-only">
                                 <input type="checkbox" id="chk_adicional_2" onchange="toggleDocFilter('adicional_2')" {{ request('filter_adicional_2') == 'true' ? 'checked' : '' }}>
@@ -702,6 +708,11 @@
                         @include('admin.equipos.partials.ventana_filtro_lista', [
                             'ventanaId' => 'aseguradoraVentana', 'ddId' => 'aseguradoraAdvFilter', 'nombre' => 'aseguradora',
                             'titulo' => 'Aseguradora de la póliza', 'icono' => 'health_and_safety', 'placeholder' => 'Nombre de la aseguradora...',
+                        ])
+                        @include('admin.equipos.partials.ventana_filtro_lista', [
+                            'ventanaId' => 'certificadoraVentana', 'ddId' => 'certificadoraAdvFilter', 'nombre' => 'certificadora',
+                            'titulo' => 'Empresa certificadora', 'icono' => 'verified', 'placeholder' => 'Nombre de la certificadora...',
+                            'claseVentana' => '',
                         ])
                     </div>
 

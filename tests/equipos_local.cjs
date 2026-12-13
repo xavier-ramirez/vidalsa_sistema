@@ -1,7 +1,7 @@
 // Corre public/js/maquinaria/equipos_local.js en Node para las pruebas (Tests\EquiposLocal).
 // Entrada (stdin, JSON): { copia, accion, filtros, offset, puede, campo }
 //   copia  → la respuesta completa de GET /sync/equipos
-//   accion → 'consultar' | 'opciones' | 'ids' | 'hayFiltro'
+//   accion → 'consultar' | 'opciones' | 'ids' | 'hayFiltro'   (opciones: conCuenta=true → [{nombre, n}])
 // Salida (stdout, JSON): lo que devuelve esa función de window.EquiposLocal.
 const fs = require('fs');
 const path = require('path');
@@ -19,7 +19,7 @@ const vista = {
     estado: { listo: true, conectado: true },
 };
 const L = window.EquiposLocal;
-const r = e.accion === 'opciones' ? L.opcionesDocumento(vista, e.filtros, e.campo)
+const r = e.accion === 'opciones' ? L.opcionesDocumento(vista, e.filtros, e.campo, e.conCuenta)
     : e.accion === 'ids' ? L.idsExportar(vista, e.filtros)
     : e.accion === 'hayFiltro' ? L.hayFiltro(e.filtros)
     : L.consultar(vista, e.filtros, e.offset || 0, e.puede);

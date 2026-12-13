@@ -42,24 +42,60 @@
        ventana está DENTRO del panel y se vuelve a hacer visible sola. */
     #advancedFilterPanel:has(.eq-ventana-filtro:not([hidden])) { visibility: hidden; }
     #advancedFilterPanel .eq-ventana-filtro:not([hidden]) { visibility: visible; }
-    #advancedFilterPanel .eq-ventana-caja { width: min(380px, calc(100vw - 32px)); background: #fff; border-radius: 12px;
-                                            padding: 14px; box-shadow: 0 25px 50px -12px rgba(0,0,0,.25); }
-    #advancedFilterPanel .eq-ventana-head { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px;
-                                            margin-bottom: 10px; font-size: 14px; font-weight: 700; color: #334155; }
-    #advancedFilterPanel .eq-ventana-head .material-icons { font-size: 18px; color: var(--maquinaria-blue); }
-    #advancedFilterPanel .eq-ventana-x { position: absolute; right: 0; display: flex; padding: 0; border: none; background: none; cursor: pointer; }
+    /* La caja: cabecera con su icono, título y cuántas opciones hay; buscador grande; la lista SIEMPRE
+       a la vista dentro de la caja (no como desplegable flotante), con la cifra de equipos de cada
+       nombre a la derecha y el aplicado marcado; «Quitar filtro» abajo. */
+    #advancedFilterPanel .eq-ventana-caja { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 48px); display: flex; flex-direction: column;
+                                            background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0,0,0,.35); }
+    #advancedFilterPanel .eq-ventana-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px;
+                                            background: linear-gradient(180deg, #f8fafc, #fff); border-bottom: 1px solid #e2e8f0; }
+    #advancedFilterPanel .eq-ventana-icono { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px;
+                                             border-radius: 10px; background: #eff6ff; }
+    #advancedFilterPanel .eq-ventana-icono .material-icons { font-size: 20px; color: var(--maquinaria-blue); }
+    #advancedFilterPanel .eq-ventana-titulos { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+    #advancedFilterPanel .eq-ventana-titulo { font-size: 15px; font-weight: 700; color: #1e293b; }
+    #advancedFilterPanel .eq-ventana-sub { font-size: 12px; color: #64748b; }
+    #advancedFilterPanel .eq-ventana-x { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px;
+                                         padding: 0; border: none; border-radius: 8px; background: none; cursor: pointer; }
     #advancedFilterPanel .eq-ventana-x .material-icons { color: #94a3b8; }
+    #advancedFilterPanel .eq-ventana-x:hover { background: #f1f5f9; }
     #advancedFilterPanel .eq-ventana-x:hover .material-icons { color: #334155; }
+    #advancedFilterPanel .eq-ventana-filtro .custom-dropdown { display: flex; flex-direction: column; min-height: 0; flex: 1; padding: 12px 16px 4px; }
+    #advancedFilterPanel .eq-ventana-filtro .adv-trigger { height: 42px; border-radius: 10px; background: #fff; border: 1px solid #cbd5e1;
+                                                           transition: border-color .15s, box-shadow .15s; }
+    #advancedFilterPanel .eq-ventana-filtro .adv-trigger:focus-within { border-color: var(--maquinaria-blue); box-shadow: 0 0 0 3px rgba(59,130,246,.15); }
+    #advancedFilterPanel .eq-ventana-lupa { display: flex; align-items: center; padding: 0 4px 0 12px; color: #94a3b8; }
+    #advancedFilterPanel .eq-ventana-lupa .material-icons { font-size: 20px; }
+    #advancedFilterPanel .eq-ventana-filtro input[type="text"] { width: 100%; min-width: 0; border: none; background: transparent; padding: 8px 6px;
+                                                                 font-size: 14px; color: #1e293b; outline: none; }
     /* Lo aplicado va de texto de fondo: más oscuro que un «escribe aquí» para que se lea. */
     #advancedFilterPanel .eq-ventana-filtro .filter-active input[type="text"]::placeholder { color: #334155; font-weight: 600; }
     /* La X de la casilla solo borra lo escrito: se ve solo con algo escrito. */
-    #advancedFilterPanel .eq-ventana-borrar { padding: 0 5px; color: #94a3b8; font-size: 16px; cursor: pointer; }
+    #advancedFilterPanel .eq-ventana-borrar { padding: 0 10px; color: #94a3b8; font-size: 18px; cursor: pointer; }
+    #advancedFilterPanel .eq-ventana-borrar:hover { color: #334155; }
     #advancedFilterPanel .eq-ventana-filtro input[type="text"]:placeholder-shown ~ .eq-ventana-borrar { display: none; }
+    /* La lista, fija dentro de la caja (gana al .dropdown-content desplegable de siempre). */
+    #advancedFilterPanel .eq-ventana-filtro .dropdown-content { display: block !important; position: static !important; min-height: 0; flex: 1;
+                                                                margin-top: 10px; padding: 0; border: none; box-shadow: none; background: none; }
+    #advancedFilterPanel .eq-ventana-filtro .dropdown-item-list { max-height: min(340px, calc(100vh - 260px)); overflow-y: auto; }
+    #advancedFilterPanel .eq-ventana-filtro .dropdown-item { padding: 9px 10px; margin-bottom: 2px; border-radius: 8px; font-size: 13px; color: #334155; cursor: pointer; }
+    #advancedFilterPanel .eq-ventana-filtro .dropdown-item:hover { background: #f1f5f9; }
+    #advancedFilterPanel .eq-ventana-filtro .dropdown-item.eq-ventana-elegido { background: #eff6ff; color: var(--maquinaria-blue); font-weight: 600; }
+    #advancedFilterPanel .eq-ventana-nombre { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    #advancedFilterPanel .eq-ventana-n { float: right; margin-left: 10px; min-width: 24px; padding: 1px 7px; border-radius: 999px; background: #f1f5f9;
+                                         color: #64748b; font-size: 11px; font-weight: 600; text-align: center; }
+    #advancedFilterPanel .eq-ventana-elegido .eq-ventana-n { background: #dbeafe; color: var(--maquinaria-blue); }
+    #advancedFilterPanel .eq-ventana-vacio { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 22px 0; color: #94a3b8; font-size: 13px; }
+    #advancedFilterPanel .eq-ventana-vacio[hidden] { display: none; }
+    #advancedFilterPanel .eq-ventana-vacio .material-icons { font-size: 26px; }
     /* «Quitar filtro»: solo con el filtro puesto (lo marca _eqTextoMarcar con .activo). */
-    #advancedFilterPanel .eq-ventana-quitar { display: none; align-items: center; gap: 4px; margin: 10px auto 0; padding: 0;
-                                              border: none; background: none; color: #b91c1c; font-size: 12px; font-weight: 600; cursor: pointer; }
+    #advancedFilterPanel .eq-ventana-quitar { display: none; align-items: center; justify-content: center; gap: 6px; margin: 8px 16px 14px; padding: 9px;
+                                              border: 1px solid #fecaca; border-radius: 10px; background: #fef2f2; color: #b91c1c; font-size: 13px; font-weight: 600; cursor: pointer; }
+    #advancedFilterPanel .eq-ventana-quitar:hover { background: #fee2e2; }
     #advancedFilterPanel .eq-ventana-quitar.activo { display: flex; }
-    #advancedFilterPanel .eq-ventana-quitar .material-icons { font-size: 16px; }
+    #advancedFilterPanel .eq-ventana-quitar .material-icons { font-size: 17px; }
+    /* Sin «Quitar filtro» la lista llega hasta abajo con su margen. */
+    #advancedFilterPanel .eq-ventana-caja:not(:has(.eq-ventana-quitar.activo)) .custom-dropdown { padding-bottom: 14px; }
 
     /* ── Panel de Filtros Avanzados en MOBILE: ancho comodo para ver estatus completo ── */
     @media (max-width: 768px) {
