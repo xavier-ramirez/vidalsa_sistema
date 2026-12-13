@@ -42,16 +42,19 @@ document.addEventListener('focusin', habilitarSinAutollenado, true);
 // crédito, ubicación) al escribir en filtros, buscadores y formularios de CUALQUIER módulo:
 // ocupaba media pantalla y aquí nunca hay que rellenar direcciones ni tarjetas. Se pone
 // autocomplete="off" al campo ANTES de que tome el foco (pointerdown; focusin para Tab), que
-// es cuando Chrome decide si muestra la barra. Respeta el autocomplete que un campo ya traiga
-// (username, current-password… del login) y no toca contraseñas ni campos que no son de texto.
-const TIPOS_SIN_AUTOLLENADO = { text: 1, search: 1, tel: 1, number: 1, email: 1, url: 1, '': 1 };
+// es cuando Chrome decide si muestra la barra. No toca: contraseñas ni campos que no son de
+// texto, los que ya traen otro autocomplete (new-password de usuarios), ni los que tienen
+// <datalist> (list=): en el teléfono sus opciones salen justo en esa barra y sí se quieren.
 function quitarBarraAutollenado(e) {
     const el = e.target;
-    if (!el || el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') return;
-    if (el.tagName === 'INPUT' && !TIPOS_SIN_AUTOLLENADO[(el.getAttribute('type') || '').toLowerCase()]) return;
+    if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return;
+    if (el.tagName === 'INPUT') {
+        if (!/^(text|search|tel|number|email|url|)$/.test((el.getAttribute('type') || '').toLowerCase())) return;
+        if (el.hasAttribute('list')) return;
+    }
     const actual = (el.getAttribute('autocomplete') || '').toLowerCase();
-    if (actual && actual !== 'off' && actual !== 'on') return;
-    if (actual !== 'off') el.setAttribute('autocomplete', 'off');
+    if (actual === 'off' || (actual && actual !== 'on')) return;
+    el.setAttribute('autocomplete', 'off');
 }
 document.addEventListener('pointerdown', quitarBarraAutollenado, true);
 document.addEventListener('focusin', quitarBarraAutollenado, true);
