@@ -430,12 +430,9 @@
 
     <!-- Permanent Header (Never reloads) -->
     <header class="dashboard-header">
+        {{-- Solo imagen, sin enlace (13-12, pedido): al menú se va con «Inicio». --}}
         <div class="header-logo">
-            {{-- Sin onclick: navegacion.js deja fuera de la SPA todo enlace con onclick, y el
-                 logo recargaba la aplicacion entera en vez de abrir el menu como "Inicio". --}}
-            <a href="{{ route('menu') }}">
-                <img src="{{ asset('images/maquinaria/logo.webp') }}" alt="Logo">
-            </a>
+            <img src="{{ asset('images/maquinaria/logo.webp') }}" alt="Logo">
         </div>
 
         <nav class="header-nav">
