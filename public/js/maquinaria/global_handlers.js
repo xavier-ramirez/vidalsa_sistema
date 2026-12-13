@@ -38,6 +38,24 @@ function habilitarSinAutollenado(e) {
 document.addEventListener('pointerdown', habilitarSinAutollenado, true);
 document.addEventListener('focusin', habilitarSinAutollenado, true);
 
+// Teléfono: sin la barra de autollenado de Chrome sobre el teclado (llave, tarjeta de
+// crédito, ubicación) al escribir en filtros, buscadores y formularios de CUALQUIER módulo:
+// ocupaba media pantalla y aquí nunca hay que rellenar direcciones ni tarjetas. Se pone
+// autocomplete="off" al campo ANTES de que tome el foco (pointerdown; focusin para Tab), que
+// es cuando Chrome decide si muestra la barra. Respeta el autocomplete que un campo ya traiga
+// (username, current-password… del login) y no toca contraseñas ni campos que no son de texto.
+const TIPOS_SIN_AUTOLLENADO = { text: 1, search: 1, tel: 1, number: 1, email: 1, url: 1, '': 1 };
+function quitarBarraAutollenado(e) {
+    const el = e.target;
+    if (!el || el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') return;
+    if (el.tagName === 'INPUT' && !TIPOS_SIN_AUTOLLENADO[(el.getAttribute('type') || '').toLowerCase()]) return;
+    const actual = (el.getAttribute('autocomplete') || '').toLowerCase();
+    if (actual && actual !== 'off' && actual !== 'on') return;
+    if (actual !== 'off') el.setAttribute('autocomplete', 'off');
+}
+document.addEventListener('pointerdown', quitarBarraAutollenado, true);
+document.addEventListener('focusin', quitarBarraAutollenado, true);
+
 // Salir del sistema: los botones «Salir» de la cabecera y del menú del teléfono, y el cierre
 // por inactividad (partials/session_timeout). Por fetch y NO enviando el formulario: sin red, o
 // con la red colgada, el POST nativo terminaba en la página de error del navegador en vez del
