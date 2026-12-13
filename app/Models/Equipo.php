@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Support\Certificadoras;
 
 class Equipo extends Model
 {
@@ -292,6 +293,10 @@ class Equipo extends Model
             'linkAdicional'   => optional($this->documentacion)->LINK_DOC_ADICIONAL ?? '',
             'fechaAdicional'  => optional($this->documentacion)->FECHA_ADICIONAL ? \Carbon\Carbon::parse($this->documentacion->FECHA_ADICIONAL)->format('Y-m-d') : '',
             'adicionalAutor'  => optional($this->documentacion)->ADICIONAL_SUBIDO_POR ?? '',
+            // Empresa que certificó el Certificado Asociado (la lee de noche docs:leer-certificadoras); null si
+            // el PDF cambió y aún no se leyó el nuevo. Va en el payload para que el modal la muestre también
+            // abierto desde las alertas del Dashboard; la copia local la usa además para filtrar.
+            'certificadoraReal' => Certificadoras::delEnlaceActual(optional($this->documentacion)->LINK_DOC_ADICIONAL, optional($this->documentacion)->CERTIFICADORA_DE, optional($this->documentacion)->CERTIFICADORA),
             'adicionalFecha'  => optional($this->documentacion)->ADICIONAL_FECHA_SUBIDA ? \Carbon\Carbon::parse($this->documentacion->ADICIONAL_FECHA_SUBIDA)->format('d/m/y') : '',
             'linkAdicional2'  => optional($this->documentacion)->LINK_DOC_ADICIONAL_2 ?? '',
             'fechaAdicional2' => optional($this->documentacion)->FECHA_ADICIONAL_2 ? \Carbon\Carbon::parse($this->documentacion->FECHA_ADICIONAL_2)->format('Y-m-d') : '',

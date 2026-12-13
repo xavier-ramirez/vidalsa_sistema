@@ -841,6 +841,14 @@ window.showDetailsImproved = function (target, event) {
     set("d_fecha_rotc", formatDate(d.fechaRotc));
     set("d_fecha_racda", formatDate(d.fechaRacda));
     set("d_fecha_adicional", formatDate(d.fechaAdicional));
+    // Empresa certificadora del Certificado Asociado (certificadoraReal, de Equipo::toDetailsPayload): solo si hay PDF.
+    const certEl = document.getElementById("d_certificadora");
+    if (certEl) {
+        const empresa = isValid(d.linkAdicional) && isValid(d.certificadoraReal) ? d.certificadoraReal : "";
+        certEl.textContent = empresa;
+        certEl.title = empresa;
+        certEl.hidden = !empresa;
+    }
     // d_fecha_adicional_2 eliminado: Compraventa no tiene fecha de vencimiento
 
     // Document Action Buttons Generator

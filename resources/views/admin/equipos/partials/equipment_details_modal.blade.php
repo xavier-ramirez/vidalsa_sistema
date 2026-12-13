@@ -143,7 +143,11 @@ Estructura: overlay > modal-content > header + sub-header + body
                                  solo en FLOTA LIVIANA; lo pone a la vista uicomponents.js). --}}
                             <div id="d_row_adicional" class="detail-row-doc"
                                 style="display:flex;align-items:center;justify-content:space-between;gap:4px;padding:5px 0;">
-                                <span id="d_label_adicional" style="color:#64748b;font-size:12px;font-weight:500;">Certificado Asociado</span>
+                                <span style="display:flex;flex-direction:column;min-width:0;line-height:1.25;">
+                                    <span id="d_label_adicional" style="color:#64748b;font-size:12px;font-weight:500;">Certificado Asociado</span>
+                                    {{-- La empresa certificadora (uicomponents.js la pone; oculta si no se conoce) --}}
+                                    <span id="d_certificadora" hidden style="color:#1e3a8a;font-size:11.5px;font-weight:600;"></span>
+                                </span>
                                 <div style="display:flex;align-items:center;gap:6px;">
                                     <span id="d_fecha_adicional" style="color:#333;font-size:13px;"></span>
                                     <div id="d_btn_adicional"></div>

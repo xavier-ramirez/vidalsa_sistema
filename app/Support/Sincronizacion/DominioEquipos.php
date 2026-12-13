@@ -227,7 +227,6 @@ class DominioEquipos
             'placaReal'         => $doc?->PLACA,
             'titularReal'       => $doc?->NOMBRE_DEL_TITULAR,
             'aseguradoraReal'   => $doc?->seguro?->NOMBRE_ASEGURADORA,
-            'certificadoraReal' => Certificadoras::delEnlaceActual($doc?->LINK_DOC_ADICIONAL, $doc?->CERTIFICADORA_DE, $doc?->CERTIFICADORA),
             'combustibleReal'   => $e->COMBUSTIBLE,
             'serialBrazoReal'   => $e->SERIAL_BRAZO,
             'fotoId'            => $e->fotoDriveId(),
