@@ -2286,6 +2286,17 @@ body:has(.mobile-menu.active) .selection-floating-bar {
         margin: 0 !important;
     }
 
+    /* Rótulo con la empresa certificadora debajo (Certificado Asociado): puede encogerse y el
+       nombre largo baja de línea, sin empujar la fecha ni el botón del PDF fuera de la pantalla. */
+    .detail-row-doc > .doc-label-col {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+    /* ...y la fecha con el botón toman su ancho justo (no se cortan): el nombre usa lo que sobra. */
+    .detail-row-doc > .doc-label-col + * {
+        flex: 0 0 auto;
+    }
+
     /* Wrapper (value + button): crece y se alinea a la derecha */
     .detail-row-doc > :nth-child(2) {
         flex: 1 1 auto;

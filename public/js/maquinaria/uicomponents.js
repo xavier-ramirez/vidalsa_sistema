@@ -94,6 +94,8 @@ if (!window.applyDocUpload) {
         target[m.fecha] = data.fecha || '';
         // El vencimiento viaja con el PDF (uploadDoc lo devuelve para los tipos que vencen).
         if (m.vencKey && data.vencimiento !== undefined) target[m.vencKey] = data.vencimiento || '';
+        // PDF nuevo del Certificado Asociado: la empresa leída era la del PDF viejo (se lee de nuevo de noche).
+        if (type === 'adicional') target.certificadoraReal = '';
     };
 }
 
@@ -110,6 +112,7 @@ if (!window.clearDocFields) {
         target[m.autor] = '';
         target[m.fecha] = '';
         if (m.vencKey) target[m.vencKey] = '';
+        if (type === 'adicional') target.certificadoraReal = '';
     };
 }
 
