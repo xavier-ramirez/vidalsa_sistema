@@ -47,6 +47,17 @@ foreach (range(0, 3) as $parte) {
 // Compresión de PDF, de 5 en 5 (ver docs:comprimir). El propio comando deja un minuto de
 // descanso entre lotes. Cuando comprueba que no queda nada, lo apunta para esa noche
 // (ComprimirDocumentos::nadaEstaNoche) y a partir de ahí no se vuelve a lanzar.
+// Empresa certificadora de cada certificado (equipos y auxiliares), con el mismo OCR de Drive y
+// en la MISMA franja que titulos y polizas (VerificarDocumentos::HORARIO, 20:00-00:00). Un solo
+// proceso: son pocos (~140) y cada uno se lee una sola vez, salvo que se cargue otro PDF.
+Schedule::command('docs:leer-certificadoras --lote=10')
+    ->everyMinute()
+    ->between(...VerificarDocumentos::HORARIO)
+    ->when(fn () => EnlacesDocumentos::esBaseDelServidor()[0])
+    ->when(fn () => \App\Support\Certificadoras::hayTrabajo())
+    ->withoutOverlapping(30)
+    ->runInBackground();
+
 Schedule::command('docs:comprimir --lote=5')
     ->everyMinute()
     ->between(...ComprimirDocumentos::HORARIO)
