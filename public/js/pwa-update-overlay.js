@@ -114,11 +114,26 @@
         window.location.reload();
         return true;
     }
+    // UNA sola vez por actualización (13-12): la instalación baja el login, los archivos y las
+    // páginas sin red (sw.js · install) y con internet lento sigue en curso mientras la persona
+    // entra al menú y a un módulo (que además se recarga solo al ver la versión nueva,
+    // navegacion.js). Cada página nueva veía la MISMA instalación y repetía el aviso: en el
+    // login, en el menú y en Equipos. La marca vive en sessionStorage (esta ventana) y se borra
+    // al terminar la instalación, así que un despliegue posterior sí vuelve a avisar. Con tope
+    // de 10 min por si la marca quedó de una instalación que nunca se vio terminar.
+    var MARCA = 'pwa_actualizando_visto';
+    function yaAvisado() {
+        try { var t = Number(sessionStorage.getItem(MARCA) || 0); return t > 0 && Date.now() - t < 600000; } catch (e) { return false; }
+    }
+    function anotarAviso() { try { sessionStorage.setItem(MARCA, String(Date.now())); } catch (e) { /* sin sessionStorage: avisa como antes */ } }
+    function olvidarAviso() { try { sessionStorage.removeItem(MARCA); } catch (e) { /* idem */ } }
     function watchInstalling(sw) {
         if (!sw || !navigator.serviceWorker.controller) return;
-        if (!enLogin && performance.now() > VENTANA_MS) return;
-        showOverlay();
+        var avisa = (enLogin || performance.now() <= VENTANA_MS) && !yaAvisado();
+        if (avisa) { anotarAviso(); showOverlay(); }
         sw.addEventListener('statechange', function () {
+            if (sw.state === 'activated' || sw.state === 'redundant') olvidarAviso();
+            if (!avisa) return;
             if (sw.state === 'activated' && recargarLoginVacio()) return;
             if (sw.state === 'activated' || sw.state === 'redundant') hideOverlay();
         });
