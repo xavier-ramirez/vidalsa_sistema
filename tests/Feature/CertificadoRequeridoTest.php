@@ -22,7 +22,7 @@ class CertificadoRequeridoTest extends MySqlTestCase
 
     public function test_la_lista_de_tipos(): void
     {
-        foreach (['EXCAVADORA', 'Grúa de terceros', 'MINI  EXCAVADORAS', 'mini shower', 'CAMION ARTICULADO', 'CAMION GRUA', 'Draga', 'VACUUM', 'Mototraílla', 'COMPACTADORA'] as $t) {
+        foreach (['EXCAVADORA', 'Grúa de terceros', 'MINI  EXCAVADORAS', 'mini shower', 'CAMION ARTICULADO', 'CAMION GRUA', 'Draga', 'VACUUM', 'Mototraílla', 'COMPACTADORA', 'Tractor agrícola'] as $t) {
             $this->assertTrue(CertificadoRequerido::tipoEquipo($t), "$t lleva certificado");
         }
         foreach (['CAMIONETA', 'CHUTO', 'VOLTEO', 'BATEA', 'CAMION DE SOLDADURA', 'CAMION  HIDROJET', null] as $t) {
@@ -32,6 +32,8 @@ class CertificadoRequeridoTest extends MySqlTestCase
         $this->assertTrue(CertificadoRequerido::auxiliar('MANLIFT'));
         $this->assertFalse(CertificadoRequerido::auxiliar('CONTAINER'));
         $this->assertFalse(CertificadoRequerido::auxiliar('LUMINARIA'));
+        $this->assertTrue(CertificadoRequerido::auxiliar('COMPRESOR'));
+        $this->assertTrue(CertificadoRequerido::auxiliar('COMPRESOR_DEL_FLUSHING'));
         $this->assertFalse(CertificadoRequerido::auxiliar('HIDROJET'));
         $this->assertFalse(CertificadoRequerido::auxiliar('PLANTA_ELECTRICA'));
     }

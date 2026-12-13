@@ -41,9 +41,9 @@ class DominioEquipos
      * `certificadora` en auxiliares), para la lupa de «Certificado». 8: los catálogos de tipos
      * traen `certificado` (si el tipo LLEVA certificado, App\Support\CertificadoRequerido).
      * 9: la DRAGA pasó a llevar certificado (la marca va en el catálogo: se vuelve a bajar).
-     * 10: también MOTOTRAILLA y COMPACTADORA.
+     * 10: también MOTOTRAILLA y COMPACTADORA. 11: TRACTOR AGRICOLA y los auxiliares COMPRESOR y COMPRESOR_DEL_FLUSHING.
      */
-    public const ESQUEMA = 10;
+    public const ESQUEMA = 11;
 
     public function __construct(private Usuario $usuario)
     {

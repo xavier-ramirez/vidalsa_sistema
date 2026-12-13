@@ -28,13 +28,13 @@ final class CertificadoRequerido
         // Maquinaria pesada
         'SIDEBOOM', 'EXCAVADORA', 'MINI EXCAVADORAS', 'RETROEXCAVADORA', 'PAYLOADER',
         'MOTONIVELADORA', 'TRACTOR DE ORUGA', 'VIBROCOMPACTADORA', 'CAMION ARTICULADO',
-        'MOTOTRAILLA', 'COMPACTADORA',   // decidido por el usuario el 13-12-2026
+        'MOTOTRAILLA', 'COMPACTADORA', 'TRACTOR AGRICOLA',   // decidido por el usuario el 13-12-2026
         // Otros
         'VACUUM', 'MINI SHOWER', 'DRAGA',   // draga: decidido por el usuario el 13-12-2026
     ];
 
     /** Códigos de equipos_auxiliares.TIPO. */
-    public const TIPOS_AUXILIAR = ['MAQUINA_DE_SOLDAR', 'MONTACARGA', 'MANLIFT'];
+    public const TIPOS_AUXILIAR = ['MAQUINA_DE_SOLDAR', 'MONTACARGA', 'MANLIFT', 'COMPRESOR', 'COMPRESOR_DEL_FLUSHING'];
 
     public static function tipoEquipo(?string $nombre): bool
     {
