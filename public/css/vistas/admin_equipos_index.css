@@ -42,7 +42,7 @@
        ventana está DENTRO del panel y se vuelve a hacer visible sola. */
     #advancedFilterPanel:has(.eq-ventana-filtro:not([hidden])) { visibility: hidden; }
     #advancedFilterPanel .eq-ventana-filtro:not([hidden]) { visibility: visible; }
-    /* La caja: cabecera con su icono, título y cuántas opciones hay; buscador grande; la lista SIEMPRE
+    /* La caja: cabecera centrada con su icono y título; buscador grande; la lista SIEMPRE
        a la vista dentro de la caja (no como desplegable flotante), con la cifra de equipos de cada
        nombre a la derecha y el aplicado marcado; «Quitar filtro» abajo. */
     #advancedFilterPanel .eq-ventana-caja { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 48px); display: flex; flex-direction: column;
@@ -54,7 +54,6 @@
     #advancedFilterPanel .eq-ventana-icono .material-icons { font-size: 20px; color: var(--maquinaria-blue); }
     #advancedFilterPanel .eq-ventana-titulos { flex: 0 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 1.25; }   /* 13-12: encabezado CENTRADO (icono + título); la X fija a la derecha */
     #advancedFilterPanel .eq-ventana-titulo { font-size: 15px; font-weight: 700; color: #1e293b; }
-    #advancedFilterPanel .eq-ventana-sub { font-size: 12px; color: #64748b; }
     #advancedFilterPanel .eq-ventana-x { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; width: 32px; height: 32px;
                                          padding: 0; border: none; border-radius: 8px; background: none; cursor: pointer; }
     #advancedFilterPanel .eq-ventana-x .material-icons { color: #94a3b8; }

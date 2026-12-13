@@ -23,7 +23,6 @@
             <span class="eq-ventana-icono"><i class="material-icons">{{ $icono }}</i></span>
             <span class="eq-ventana-titulos">
                 <span class="eq-ventana-titulo">{{ $titulo }}</span>
-                <span class="eq-ventana-sub" data-ventana-total></span>
             </span>
             <button type="button" class="eq-ventana-x" title="Cerrar" aria-label="Cerrar"
                     onclick="window.eqVentanaCerrar('{{ $ventanaId }}')"><i class="material-icons">close</i></button>

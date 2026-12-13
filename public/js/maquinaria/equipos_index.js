@@ -1476,8 +1476,6 @@ window.eqVentanaAbrir = function (id) {
         item.onclick = function () { window.eqTextoElegir(this); };
         return item;
     }));
-    const total = ventana.querySelector('[data-ventana-total]');
-    if (total) total.textContent = nombres.length === 1 ? '1 opción' : nombres.length + ' opciones';
     const vacio = ventana.querySelector('[data-ventana-vacio]');
     if (vacio) vacio.hidden = nombres.length > 0;
 };
