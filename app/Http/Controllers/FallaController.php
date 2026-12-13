@@ -93,6 +93,9 @@ class FallaController extends Controller
             if (!$activo) {
                 return response()->json(['success' => false, 'message' => 'Activo no encontrado'], 404);
             }
+            if ($this->enFrenteBloqueado($activo)) {
+                return response()->json(['success' => false, 'message' => 'El activo está en un frente bloqueado para ti.'], 403);
+            }
             $estadoPrevio = $activo->ESTADO_OPERATIVO;
             if ($estadoPrevio === 'DESINCORPORADO') {
                 return response()->json(['success' => false, 'message' => 'No se puede reportar falla en un equipo desincorporado.'], 422);
@@ -289,6 +292,8 @@ class FallaController extends Controller
                 'd.PLACA', 'te.nombre AS TIPO_NOMBRE', 'ft.NOMBRE_FRENTE'
             )
             ->where('equipos.ESTADO_OPERATIVO', '!=', 'DESINCORPORADO')
+            // Como la lista de fallas (DominioFallas): nada de los frentes bloqueados.
+            ->tap(fn ($q) => \App\Models\Usuario::aplicarBloqueoIds($q, auth()->user()->getFrentesBloqueadosIds(), 'equipos.ID_FRENTE_ACTUAL'))
             ->where(function ($w) use ($like) {
                 $w->whereRaw('UPPER(equipos.CODIGO_PATIO) like ?', [$like])
                   ->orWhereRaw('UPPER(equipos.SERIAL_CHASIS) like ?', [$like])
@@ -302,6 +307,7 @@ class FallaController extends Controller
                 'equipos_auxiliares.ID_FRENTE_ACTUAL', '=', 'ft2.ID_FRENTE')
             ->select('equipos_auxiliares.*', 'ft2.NOMBRE_FRENTE AS AUX_FRENTE')
             ->where('equipos_auxiliares.ESTADO_OPERATIVO', '!=', 'DESINCORPORADO')
+            ->tap(fn ($q) => \App\Models\Usuario::aplicarBloqueoIds($q, auth()->user()->getFrentesBloqueadosIds(), 'equipos_auxiliares.ID_FRENTE_ACTUAL'))
             ->where(function ($w) use ($like) {
                 $w->whereRaw('UPPER(equipos_auxiliares.SERIAL) like ?', [$like])
                   ->orWhereRaw('UPPER(equipos_auxiliares.CODIGO_INTERNO) like ?', [$like])
@@ -362,6 +368,13 @@ class FallaController extends Controller
      * Lock pesimista del activo para evitar carreras al actualizar estado.
      * Retorna el modelo (Equipo o EquipoAuxiliar) o null si no existe.
      */
+    /** ¿El activo está en un frente que el usuario tiene bloqueado? (la lista lo esconde: DominioFallas) */
+    private function enFrenteBloqueado($activo): bool
+    {
+        $frente = $activo?->ID_FRENTE_ACTUAL;
+        return $frente !== null && in_array((int) $frente, array_map('intval', auth()->user()->getFrentesBloqueadosIds()), true);
+    }
+
     private function lockActivo(string $tipo, int $id)
     {
         if ($tipo === 'equipo') {
@@ -420,6 +433,7 @@ class FallaController extends Controller
     public function pdf($id)
     {
         $falla = Falla::findOrFail($id);
+        abort_if($this->enFrenteBloqueado($falla->activo()), 403);   // la lista tampoco la muestra
         if ($falla->TIPO_REPORTE !== 'extenso') {
             return back()->withErrors(['error' => 'Solo los reportes extensos generan acta PDF.']);
         }

@@ -389,8 +389,11 @@ class Usuario extends Authenticatable
      */
     public static function aplicarBloqueoIds($query, array $bloqueados, string $columna = 'ID_FRENTE_ACTUAL')
     {
+        // Los que no tienen frente (S/A, NULL) no están en ningún frente bloqueado: pasan. Con un
+        // whereNotIn suelto, `NULL NOT IN (...)` no es verdadero en SQL y bloquear cualquier frente
+        // escondía TODOS los S/A (lista, copia local, mapa, alertas, exportes).
         if (count($bloqueados) > 0) {
-            $query->whereNotIn($columna, $bloqueados);
+            $query->where(fn ($w) => $w->whereNull($columna)->orWhereNotIn($columna, $bloqueados));
         }
         return $query;
     }

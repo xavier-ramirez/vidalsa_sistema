@@ -140,6 +140,8 @@ class ProyeccionCombustible
         return DB::table('equipos as e')
             ->join('tipo_equipos as t', 't.id', '=', 'e.id_tipo_equipo')
             ->whereNull('e.deleted_at')
+            // Vivos = en la flota: el consumo del que se descuenta tampoco cuenta los desincorporados.
+            ->where('e.ESTADO_OPERATIVO', '!=', 'DESINCORPORADO')
             ->where(function ($q) use ($ids, $sinFrente) {
                 if ($ids) {
                     $q->whereIn('e.ID_FRENTE_ACTUAL', $ids);

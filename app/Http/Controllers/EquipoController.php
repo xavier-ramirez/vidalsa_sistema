@@ -3304,10 +3304,14 @@ class EquipoController extends Controller
                 //
                 // Se filtra por GASOIL a proposito: la proyeccion es de gasoil. Los
                 // equipos a gasolina y los remolques ('NO APLICA') no suman litros aqui.
+                // Sin los DESINCORPORADO, como el Σ Equipos y los gráficos de arriba: un equipo fuera
+                // de la flota no gasta.
                 $consumoEquipos = (clone $baseQuery)
+                    ->where('equipos.ESTADO_OPERATIVO', '!=', 'DESINCORPORADO')
                     ->where('equipos.COMBUSTIBLE', 'GASOIL')
                     ->sum('equipos.CONSUMO_PROMEDIO');
                 $consumoAuxiliares = (clone $auxBase)
+                    ->where('ESTADO_OPERATIVO', '!=', 'DESINCORPORADO')
                     ->where('COMBUSTIBLE', 'GASOIL')
                     ->sum('CONSUMO_PROMEDIO');
 
@@ -3324,7 +3328,8 @@ class EquipoController extends Controller
                 // Equipos a gasoil, para su tarjeta. Solo la tabla `equipos`: los auxiliares
                 // tienen su propia tarjeta. Por eso NO comparte scope con $totalConsumption,
                 // que si suma las dos tablas porque mide litros, no unidades.
-                $equiposGasoil = (clone $baseQuery)->where('equipos.COMBUSTIBLE', 'GASOIL')->count();
+                $equiposGasoil = (clone $baseQuery)->where('equipos.ESTADO_OPERATIVO', '!=', 'DESINCORPORADO')
+                    ->where('equipos.COMBUSTIBLE', 'GASOIL')->count();
 
                 // Mismo corte de edad que los equipos (>= 2025 = nueva) para que los dos
                 // gráficos del dashboard se lean igual. Antes este se agrupaba por
@@ -3335,6 +3340,7 @@ class EquipoController extends Controller
                 // del cliente, 22-10-2026; antes iba aparte como «Sin año»). COALESCE para que
                 // el NULL no se quede fuera de las dos series.
                 $auxByTypeRaw = $auxBase
+                    ->where('ESTADO_OPERATIVO', '!=', 'DESINCORPORADO')   // como los equipos
                     ->select(
                         'TIPO',
                         DB::raw('COUNT(*) as total'),
@@ -4714,7 +4720,7 @@ class EquipoController extends Controller
         $request->validate([
             'ids'       => 'required|array',
             'ids.*'     => 'exists:equipos,ID_EQUIPO',
-            'master_id' => 'required|exists:equipos,ID_EQUIPO',
+            'master_id' => 'required|different:ids.0|exists:equipos,ID_EQUIPO',   // no consigo mismo
         ]);
 
         try {
@@ -4848,6 +4854,9 @@ class EquipoController extends Controller
         }
 
         $equipo = $this->buscarEquipoOFallar($id);
+        if ($this->tocaFrenteBloqueado($request, [$equipo->ID_EQUIPO])) {
+            return response()->json(['success' => false, 'error' => 'El equipo está en un frente bloqueado para ti.'], 403);
+        }
 
         $request->validate([
             'DETALLE_UBICACION_ACTUAL' => 'nullable|string|max:150',
@@ -4859,6 +4868,8 @@ class EquipoController extends Controller
 
         $equipo->DETALLE_UBICACION_ACTUAL = $valor;
         $equipo->save();
+        // Las sugerencias del filtro «Detalle» incluyen este texto (o dejan de hacerlo).
+        \Illuminate\Support\Facades\Cache::forget(self::CACHE_DETALLES);
 
         // EquipoObserver::updated registra automaticamente el audit 'edit'
         // con diff de DETALLE_UBICACION_ACTUAL. No duplicamos con registrar() manual.
@@ -4888,6 +4899,10 @@ class EquipoController extends Controller
             // nullable: permite cadena vacía para borrar la ubicación existente.
             'detalle_ubicacion' => 'nullable|string|max:150',
         ]);
+        // Como la de auxiliares: en un frente bloqueado no se escribe.
+        if ($this->tocaFrenteBloqueado($request, $request->ids)) {
+            return response()->json(['success' => false, 'message' => 'Hay equipos en un frente bloqueado para ti.'], 403);
+        }
 
         $rawValor = $request->input('detalle_ubicacion', '');
         // Guardar NULL cuando el valor llega vacío (borra la ubicación en BD).

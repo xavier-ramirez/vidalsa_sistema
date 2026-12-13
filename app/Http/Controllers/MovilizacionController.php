@@ -464,6 +464,8 @@ class MovilizacionController extends Controller
             ];
             if ($aMovilizar->isNotEmpty()) {
                 \App\Models\Equipo::whereIn('ID_EQUIPO', $aMovilizar->pluck('ID_EQUIPO'))->update($alLlegar);
+                // Se les borró el detalle: el filtro «Detalle» de Equipos no debe seguir ofreciéndolo.
+                \Illuminate\Support\Facades\Cache::forget('equipos_detalles_dropdown');
             }
             if ($auxAMovilizar->isNotEmpty()) {
                 \App\Models\EquipoAuxiliar::whereIn('ID_AUXILIAR', $auxAMovilizar->pluck('ID_AUXILIAR'))->update($alLlegar);

@@ -126,7 +126,12 @@ class Certificadoras
     /** ¿Queda algo que leer? Barato: lo pregunta el programador cada minuto de la franja. */
     public static function hayTrabajo(): bool
     {
-        return self::pendientes(1) !== [] || self::sinCertificado() > 0;
+        // Sin los que ya fallaron esta noche, como el comando (LeerCertificadoras): si no, un solo
+        // certificado ilegible lanzaba el comando cada minuto de la franja para nada.
+        foreach (self::pendientes(301) as $p) {
+            if (! \Illuminate\Support\Facades\Cache::has('certificadora_fallo_' . $p['drive'])) return true;
+        }
+        return self::sinCertificado() > 0;
     }
 
     /**

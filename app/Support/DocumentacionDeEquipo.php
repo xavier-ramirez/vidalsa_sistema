@@ -59,7 +59,8 @@ class DocumentacionDeEquipo
         }
 
         $datos = [self::VENCIMIENTO[$tipo] => $fecha];
-        if (Carbon::parse($fecha)->isFuture()) {
+        // Por día, como el panel de alertas: el que vence HOY todavía vale, así que cierra la gestión.
+        if (! Carbon::parse($fecha)->startOfDay()->lt(Carbon::today())) {
             $datos[$tipo . '_gestion_frente_id'] = null;
             $datos[$tipo . '_gestion_fecha']     = null;
         }
