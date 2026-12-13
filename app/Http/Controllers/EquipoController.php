@@ -456,6 +456,8 @@ class EquipoController extends Controller
             $tieneRacda  = $doc && $cargado($doc->LINK_RACDA);
             $tieneRotc   = $doc && $cargado($doc->LINK_ROTC);
             $tieneCert   = $doc && $cargado($doc->LINK_DOC_ADICIONAL); // Certificado = doc. adicional
+            // Los tipos que no llevan certificado (camionetas, volteos, chutos…) dicen NO APLICA.
+            $llevaCert   = \App\Support\CertificadoRequerido::tipoEquipo($equipo->tipo?->nombre);
 
             $docValores = [
                 $siNo($tieneProp),
@@ -471,8 +473,8 @@ class EquipoController extends Controller
                 $siNo($tieneRotc),
                 $tieneRotc ? $fmtFecha($doc->FECHA_EMISION_ROTC) : '—',
                 $tieneRotc ? $fmtFecha($doc->FECHA_ROTC) : '—',
-                $siNo($tieneCert),
-                $tieneCert ? $fmtFecha($doc->FECHA_ADICIONAL) : '—',
+                $llevaCert ? $siNo($tieneCert) : 'NO APLICA',
+                $llevaCert && $tieneCert ? $fmtFecha($doc->FECHA_ADICIONAL) : '—',
             ];
             foreach ($docValores as $i => $valor) {
                 $sheet->setCellValueExplicit($docLetras[$i] . $rowNum, $valor, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);

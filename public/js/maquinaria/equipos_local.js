@@ -72,7 +72,15 @@
         const frentes = new Map(vista.catalogo('frentes').map((f) => [f.id, f]));
         const alcance = vista.catalogo('alcance')[0] || { local: false, frentes: [] };
         const fuera = (id) => id != null && !!(frentes.get(id) || {}).fueraDeFlota;
+        // Tipos que LLEVAN certificado (App\Support\CertificadoRequerido, `certificado` del
+        // catálogo). Una copia vieja sin la marca no recorta nada.
+        const tiposCat = vista.catalogo('tipos'), auxCat = vista.catalogo('tiposAux');
+        const marcaCert = (lista) => lista.some((t) => 'certificado' in t);
+        const certTipos = new Set(tiposCat.filter((t) => t.certificado).map((t) => t.id));
+        const certAux = new Set(auxCat.filter((t) => t.certificado).map((t) => t.id));
         return {
+            llevaCertificado: (idTipo) => !marcaCert(tiposCat) || certTipos.has(idTipo),
+            auxLlevaCertificado: (tipo) => !marcaCert(auxCat) || certAux.has(tipo),
             frentes,
             tipos: new Map(vista.catalogo('tipos').map((t) => [t.id, t])),
             tiposAux: new Map(vista.catalogo('tiposAux').map((t) => [t.id, t.nombre])),
@@ -184,6 +192,10 @@
             if (conf === 'SI' && e.confirmado !== 1) return false;
             if (conf === 'NO' && e.confirmado !== 0) return false;
             if (modo !== 'all' && docs.some((p) => cargado(e[DOCS[p]]) !== (modo === 'con'))) return false;
+            // Con «Certificado» tildado solo cuentan los tipos que lo llevan (también en el universo
+            // del Consolidado, que quita el recorte del documento con `sin`): una camioneta no está
+            // «sin certificado».
+            if (f.filter_adicional === 'true' && !ctx.llevaCertificado(e.idTipo)) return false;
             return sin.indexOf('search_query') >= 0 || coincideBusqueda(e, f.search_query);
         };
     }
@@ -244,6 +256,7 @@
             if (lleno(r.anio) && !mismoNumero(a.anio, r.anio)) return false;
             if (lleno(r.certificadora) && sin.indexOf('certificadora') < 0 && !como(a.certificadora, txt(r.certificadora))) return false;
             if (modo !== 'all' && docs.some((d) => cargado(a[d]) !== (modo === 'con'))) return false;
+            if (r.con_certificado && !ctx.auxLlevaCertificado(a.tipo)) return false;   // como en los equipos
             if (conf === 'SI' && a.confirmado !== 1) return false;
             if (conf === 'NO' && a.confirmado !== 0) return false;
             return !s || como(a.serial, s) || como(a.codigo, s) || como(a.marca, s) || como(a.modelo, s);

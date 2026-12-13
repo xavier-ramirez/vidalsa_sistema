@@ -23,6 +23,9 @@ class ExportEquiposDocumentosTest extends MySqlTestCase
     {
         $serial = 'TESTXLS' . strtoupper(substr(uniqid(), -9));
         $equipo = Equipo::create(['MARCA' => 'PRUEBA', 'MODELO' => 'EXCEL', 'ANIO' => 2026, 'SERIAL_CHASIS' => $serial]);
+        // Un tipo que LLEVA certificado (CertificadoRequerido): sin él la columna dice NO APLICA.
+        \Illuminate\Support\Facades\DB::table('equipos')->where('ID_EQUIPO', $equipo->ID_EQUIPO)
+            ->update(['id_tipo_equipo' => \Illuminate\Support\Facades\DB::table('tipo_equipos')->where('nombre', 'EXCAVADORA')->value('id')]);
         Documentacion::create([
             'ID_EQUIPO' => $equipo->ID_EQUIPO,
             'NRO_DE_DOCUMENTO' => '260110691985', 'NOMBRE_DEL_TITULAR' => 'Constructora Vidalsa 27, C.A',

@@ -10,6 +10,7 @@ use App\Models\Falla;
 use App\Models\FrenteTrabajo;
 use App\Models\TipoEquipo;
 use App\Models\Usuario;
+use App\Support\CertificadoRequerido;
 use App\Support\Certificadoras;
 
 /**
@@ -37,9 +38,10 @@ class DominioEquipos
      * anfitrión de un auxiliar salen solo si el usuario los ve (las filas viejas los traían).
      * 7: la empresa certificadora del certificado (`certificadoraReal` en equipos —viene en
      * Equipo::toDetailsPayload, que también la muestra en el modal—,
-     * `certificadora` en auxiliares), para la lupa de «Certificado».
+     * `certificadora` en auxiliares), para la lupa de «Certificado». 8: los catálogos de tipos
+     * traen `certificado` (si el tipo LLEVA certificado, App\Support\CertificadoRequerido).
      */
-    public const ESQUEMA = 7;
+    public const ESQUEMA = 8;
 
     public function __construct(private Usuario $usuario)
     {
@@ -317,12 +319,13 @@ class DominioEquipos
 
         $tipos = TipoEquipo::orderBy('nombre')
             ->get(['id', 'nombre', 'ROL_ANCLAJE'])
-            ->map(static fn ($t) => ['id' => (int) $t->id, 'nombre' => $t->nombre, 'rol' => $t->ROL_ANCLAJE])
+            ->map(static fn ($t) => ['id' => (int) $t->id, 'nombre' => $t->nombre, 'rol' => $t->ROL_ANCLAJE,
+                'certificado' => CertificadoRequerido::tipoEquipo($t->nombre)])
             ->all();
 
         $tiposAux = $this->auxVisibles()->whereNotNull('TIPO')->where('TIPO', '!=', '')
             ->distinct()->pluck('TIPO')
-            ->map(static fn ($t) => ['id' => $t, 'nombre' => EquipoAuxiliar::etiquetaTipo($t)])
+            ->map(static fn ($t) => ['id' => $t, 'nombre' => EquipoAuxiliar::etiquetaTipo($t), 'certificado' => CertificadoRequerido::auxiliar($t)])
             ->sortBy('nombre')->values()->all();
 
         $alcance = [[

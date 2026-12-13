@@ -33,7 +33,7 @@ class AlertaCertificadoAuxiliarTest extends MySqlTestCase
             ->first();
 
         return EquipoAuxiliar::create([
-            'TIPO'                   => 'CISTERNA',
+            'TIPO'                   => 'MAQUINA_DE_SOLDAR',   // un tipo que LLEVA certificado (CertificadoRequerido)
             'MARCA'                  => 'PRUEBA',
             'MODELO'                 => 'CERT-TEST',
             'SERIAL'                 => 'AUXCERT' . random_int(100000, 999999),

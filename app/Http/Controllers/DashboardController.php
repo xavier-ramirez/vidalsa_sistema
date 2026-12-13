@@ -309,6 +309,11 @@ class DashboardController extends Controller
                 if (!$doc->$colFecha) {
                     continue;   // sin fecha nunca alerta
                 }
+                // El certificado solo alerta en los tipos que lo llevan (CertificadoRequerido): lo
+                // que hay cargado en un chuto es un permiso INTT, no un certificado.
+                if ($tipo === 'adicional' && !\App\Support\CertificadoRequerido::tipoEquipo($equipo->tipo?->nombre)) {
+                    continue;
+                }
                 $fecha  = \Carbon\Carbon::parse($doc->$colFecha);
                 $status = $fecha->lt($now) ? 'expired' : ($fecha->lt($in30Days) ? 'warning' : 'valid');
                 if ($status === 'valid') {
@@ -340,6 +345,7 @@ class DashboardController extends Controller
             ->whereNotNull('FECHA_VENCIMIENTO_CERT')
             ->where('FECHA_VENCIMIENTO_CERT', '<', $in30Days)
             ->whereNotIn('ESTADO_OPERATIVO', self::ESTADOS_FUERA_DE_ALERTAS)
+            ->whereIn('TIPO', \App\Support\CertificadoRequerido::TIPOS_AUXILIAR)   // solo los tipos que lo llevan
             ->with('frente');   // en EquipoAuxiliar la relacion se llama 'frente', no 'frenteActual'
 
         $auxQuery->where(function ($q) use ($idsFuera) {
