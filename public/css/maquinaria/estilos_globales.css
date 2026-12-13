@@ -2288,12 +2288,14 @@ body:has(.mobile-menu.active) .selection-floating-bar {
 
     /* Rótulo con la empresa certificadora debajo (Certificado Asociado): puede encogerse y el
        nombre largo baja de línea, sin empujar la fecha ni el botón del PDF fuera de la pantalla. */
-    .detail-row-doc > .doc-label-col {
+    /* Con el id para ganarle a :nth-child(2) de abajo (misma especificidad, va después). El
+       mínimo es el ancho de «Certificado Asociado» (min-content: el rótulo no parte, el nombre sí). */
+    #d_row_adicional > .doc-label-col {
         flex: 1 1 0;
-        min-width: 0;
+        min-width: min-content;
     }
     /* ...y la fecha con el botón toman su ancho justo (no se cortan): el nombre usa lo que sobra. */
-    .detail-row-doc > .doc-label-col + * {
+    #d_row_adicional > .doc-label-col + * {
         flex: 0 0 auto;
     }
 

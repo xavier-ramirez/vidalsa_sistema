@@ -133,9 +133,10 @@
         if (avisa) { anotarAviso(); showOverlay(); }
         sw.addEventListener('statechange', function () {
             if (sw.state === 'activated' || sw.state === 'redundant') olvidarAviso();
-            if (!avisa) return;
+            // El login vacío se pone al día al activarse AUNQUE el aviso ya hubiera salido en otra
+            // página: la marca solo decide si se tapa la pantalla, no si se recarga.
             if (sw.state === 'activated' && recargarLoginVacio()) return;
-            if (sw.state === 'activated' || sw.state === 'redundant') hideOverlay();
+            if (avisa && (sw.state === 'activated' || sw.state === 'redundant')) hideOverlay();
         });
     }
 
