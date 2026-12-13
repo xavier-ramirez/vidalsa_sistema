@@ -28,6 +28,7 @@ final class CertificadoRequerido
         // Maquinaria pesada
         'SIDEBOOM', 'EXCAVADORA', 'MINI EXCAVADORAS', 'RETROEXCAVADORA', 'PAYLOADER',
         'MOTONIVELADORA', 'TRACTOR DE ORUGA', 'VIBROCOMPACTADORA', 'CAMION ARTICULADO',
+        'MOTOTRAILLA', 'COMPACTADORA',   // decidido por el usuario el 13-12-2026
         // Otros
         'VACUUM', 'MINI SHOWER', 'DRAGA',   // draga: decidido por el usuario el 13-12-2026
     ];
