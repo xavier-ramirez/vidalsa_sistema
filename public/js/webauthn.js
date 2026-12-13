@@ -442,8 +442,7 @@ const VidalsaWebAuthn = (() => {
     // UN solo challenge por sesión, y un refresh desde una pestaña de fondo
     // pisaría el que otra pestaña visible está por firmar.
     function _precargarSilencioso() {
-        // Con un inicio de sesión en marcha, no: su respuesta pisaría la cookie (otra sesión de invitado).
-        if (_autenticando || document.hidden || window._loginEnCurso) return;
+        if (_autenticando || document.hidden) return;
         // silencioso=true: este fallo se traga con el catch de abajo, así que no puede
         // tener efectos destructivos. Es la llamada que borraba la huella en cada
         // despliegue sin que el usuario tocara nada.
@@ -455,6 +454,9 @@ const VidalsaWebAuthn = (() => {
     // (dura SESSION_LIFETIME) salían las dos sin cookie, cada una creaba su sesión y la última pisaba
     // a la otra. Fuera del login no existe y precarga directo.
     function _precargarTrasToken() {
+        // Con un inicio de sesión con clave en marcha, no: su respuesta pisaría la cookie (otra
+        // sesión de invitado). Solo aquí: el re-primado tras un intento de huella fallido
+        // (finally de autenticar) corre con _loginEnCurso todavía puesto por ese mismo intento.
         if (_autenticando || document.hidden || window._loginEnCurso) return;
         const antes = window.precalentarLogin ? window.precalentarLogin() : null;
         Promise.resolve(antes).catch(() => {}).then(_precargarSilencioso);

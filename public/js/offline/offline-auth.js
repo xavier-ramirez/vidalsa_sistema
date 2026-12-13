@@ -206,7 +206,9 @@
     // aquí (bootstrap/app.php, con ?volver=); dentro de la app el pase lo habría recuperado
     // sin pedir la clave, así que aquí también: se canjea y vuelve a su página.
     const llaveAlLlegar = (function () { try { return sessionStorage.getItem('vidalsa_llave_sesion'); } catch (e) { return null; } })();
-    reanudarEnElLogin().then(function (ok) {
+    // Lo esperan el submit y la precarga de la huella (inicio_sesion.blade.php): no salen a la vez.
+    window.__reanudando = reanudarEnElLogin();
+    window.__reanudando.then(function (ok) {
         if (ok || !window.LlaveLocal) return;
         // Mientras se probaba el pase pudo entrar con su clave (la llave ya es la nueva o está
         // por envolverse): eso no se toca.
@@ -236,6 +238,8 @@
         // SU sesión de invitado y la que llega última pisa la cookie. El canje salía con la cookie de
         // una y el token de la otra (419) o, si ya había entrado, le pisaban la sesión recuperada.
         if (window.__primerToken) await window.__primerToken.catch(() => {});
+        // La persona ya pulsó «Iniciar sesión» mientras tanto: manda su inicio de sesión.
+        if (window._loginEnCurso) { meta.remove(); return false; }
         const r = await window.Reingreso.reanudar().catch(() => false);
         if (r === true) {
             const destino = mismaWeb(params.get('volver')) || '/menu';
@@ -308,6 +312,10 @@
     // volver a esperar los 4 s al pulsar: con el wifi sin salida, el sondeo de la carga ya lo
     // dijo y el clic esperaba otro sondeo entero con el spinner encima.
     let ultimoNo = 0;
+    // Un inicio de sesión ya se quedó sin respuesta (noContesto): desde ahí un sondeo LENTO (null)
+    // también cuenta como «no» (wifi sin salida: si no, cada clic esperaba 4 s + 10 s). Se borra
+    // en cuanto un sondeo contesta.
+    let intentoSinRespuesta = false;
     const MS_NO_VIGENTE = 25000;   // más que MS_RESONDEO: el re-sondeo lo renueva antes de vencer
     function preguntar() {
         if (!sondeo) sondeo = hayServidor(4000).then(function (hay) {
@@ -316,7 +324,9 @@
             // bajando la versión nueva): al pulsar se prueba el inicio normal, que con sus topes termina
             // igual en lo guardado si de verdad no hay salida. Antes ese «lento» entraba sin servidor
             // teniendo internet y luego pedía la clave otra vez.
-            sondeo = null; sinServidor = !hay; ultimoNo = hay === false ? Date.now() : 0; refrescarAccesos(); return hay;
+            if (hay === true) intentoSinRespuesta = false;
+            const no = hay === false || (hay === null && intentoSinRespuesta);
+            sondeo = null; sinServidor = !hay; ultimoNo = no ? Date.now() : 0; refrescarAccesos(); return hay;
         });
         return sondeo;
     }
@@ -422,13 +432,15 @@
         if (!sinServidor && !sondeo) return Promise.resolve(true);
         if (window.OfflineAuth.tieneOffline()
             && (!navigator.onLine || (sinServidor && ultimoNo && Date.now() - ultimoNo < MS_NO_VIGENTE))) return Promise.resolve(false);
-        return preguntar().then(function (hay) { return hay !== false; });   // null (lento): se prueba el servidor
+        // null (lento): se prueba el servidor, salvo que un intento anterior ya se quedara sin respuesta.
+        return preguntar().then(function (hay) { return hay === true || (hay === null && !intentoSinRespuesta); });
     };
 
     // Un intento no llegó al servidor (el inicio de sesión o la huella): desde aquí cuenta
     // como sin servidor —sale la nota, la huella queda solo si abre sin servidor y se vuelve a sondear—.
     window.OfflineAuth.noContesto = function () {
         sinServidor = true;
+        intentoSinRespuesta = true;
         refrescarAccesos();
     };
 

@@ -462,6 +462,9 @@
         if (window._loginEnCurso) return Promise.resolve();
         if (precalentando) return precalentando.promesa;
         const este = { corta: new AbortController() };
+        // Con tope (petición y cuerpo): colgada, su promesa la reciben todos los que la esperan
+        // (el canje del pase, la precarga de la huella) y se quedaban esperando para siempre.
+        este.tope = setTimeout(function () { este.corta.abort(); }, 10000);
         precalentando = este;
         este.promesa = fetch('/refresh-csrf', { cache: 'no-store', credentials: 'same-origin', signal: este.corta.signal })
             .then(function (r) {
@@ -501,7 +504,7 @@
                 aplicarTokenCsrf(token);
             })
             .catch(function () {})
-            .finally(function () { if (precalentando === este) precalentando = null; });
+            .finally(function () { clearTimeout(este.tope); if (precalentando === este) precalentando = null; });
         return este.promesa;
     }
     // Mismo cierre que window.salirDelSistema (POST /logout, exenta de CSRF), con X-Solo-Sesion:
@@ -601,8 +604,15 @@
                 // primera consulta lo sacaría. Se avisa y se reintenta.
                 // Una precarga de la huella que ya iba (webauthn.js) termina antes: sin cookie viva,
                 // su respuesta trae otra sesión de invitado y, cayendo entre el token y el POST, daba 419.
+                // Y el canje del pase (offline-auth.js · reanudarEnElLogin) si va: si recupera la
+                // sesión, se va a la página (irDesdeLogin) y este inicio de sesión no sale. Las dos
+                // esperas con tope de 3 s: colgadas no pueden dejar el spinner pegado.
                 const huellaEnVuelo = (typeof VidalsaWebAuthn !== 'undefined' && VidalsaWebAuthn.precargaEnVuelo) ? VidalsaWebAuthn.precargaEnVuelo() : null;
-                Promise.resolve(huellaEnVuelo).catch(function () {}).then(function () { return intentarLogin(false); }).catch(function (error) {
+                const enVuelo = [huellaEnVuelo, window.__reanudando].filter(Boolean).map(function (p) { return Promise.resolve(p).catch(function () {}); });
+                Promise.race([Promise.all(enVuelo), new Promise(function (listo) { setTimeout(listo, 3000); })]).then(function () {
+                    if (window.__yendoAlMenu) return;
+                    return intentarLogin(false);
+                }).catch(function (error) {
                     console.error('Login failed:', error);
                     if (error && error.contesto) { avisarServidorConError(); return; }
                     seguirSinServidor();
@@ -612,14 +622,15 @@
             // La red con tope: con el wifi levantado y sin salida (la señal que va y viene) un
             // fetch no falla, se queda colgado minutos con el spinner encima. Pasado el tope
             // cuenta como sin servidor (el catch de intentarLogin, arriba).
-            function fetchConTope(url, opciones, ms) {
+            // `leer` saca el cuerpo DENTRO del tope (devuelve { r, v }): con la señal que va y viene
+            // el cuerpo podía no llegar nunca después de las cabeceras y dejaba el spinner pegado con
+            // _loginEnCurso puesto (los clics siguientes no hacían nada). El tope se quita al leerlo.
+            function fetchConTope(url, opciones, ms, leer) {
                 const corta = new AbortController();
                 const tope = setTimeout(function () { corta.abort(); }, ms);
-                // El tope NO se quita al llegar las cabeceras: también corta la lectura del cuerpo
-                // (text()/json()), que con la señal que va y viene podía no terminar nunca y dejaba
-                // el spinner pegado con _loginEnCurso puesto (los clics siguientes no hacían nada).
-                // Cortar una petición que ya terminó no hace nada.
-                return fetch(url, Object.assign({ signal: corta.signal }, opciones));
+                return fetch(url, Object.assign({ signal: corta.signal }, opciones))
+                    .then(function (r) { return Promise.resolve(leer(r)).then(function (v) { return { r: r, v: v }; }); })
+                    .finally(function () { clearTimeout(tope); });
             }
 
             // Handshake + POST, con UN reintento automático si el primer intento da 419.
@@ -630,12 +641,12 @@
                 // 1. Handshake: pedir un token CSRF fresco.
                 //    cache:'no-store' es OBLIGATORIO: el HTML del login se sirve desde la
                 //    caché del Service Worker (token viejo); forzamos red para el token actual.
-                return fetchConTope('/refresh-csrf', { cache: 'no-store', credentials: 'same-origin' }, 10000)
-                    .then(response => {
+                return fetchConTope('/refresh-csrf', { cache: 'no-store', credentials: 'same-origin' }, 10000, function (response) {
                         if (!response.ok) throw Object.assign(new Error('HTTP ' + response.status), { contesto: true });
                         return response.text();
                     })
-                    .then(newToken => {
+                    .then(function (x) {
+                        const newToken = x.v;
                         // 2. Inyectar el token nuevo (mismo punto único que el precalentamiento).
                         aplicarTokenCsrf(newToken);
                         // 3. Enviar por FETCH (no navegación nativa): así un bajón de red en el
@@ -646,16 +657,26 @@
                             body: new FormData(loginForm),
                             headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
                             credentials: 'same-origin',
-                        }, 20000).then(function (resp) {
+                        }, 20000, function (resp) {
+                            if (resp.status === 419) return null;
+                            // Una respuesta que no es JSON (página 502/504 del proxy, portal del
+                            // wifi) llega como null: antes recargaba sin decir nada. Un cuerpo CORTADO
+                            // por el tope de una respuesta OK no es eso: el servidor ya abrió la sesión.
+                            return resp.json().catch(function (e) {
+                                return (resp.ok && e && e.name === 'AbortError') ? { cortado: true } : null;
+                            });
+                        }).then(function (x) {
+                            const resp = x.r, data = x.v;
                             if (resp.status === 419) {
                                 // CSRF expiró pese al handshake (sesión recién recreada).
                                 if (!esReintento) return intentarLogin(true);
                                 window.location.reload(); // segundo 419 seguido: último recurso
                                 return;
                             }
-                            // Una respuesta que no es JSON (página 502/504 del proxy, portal del
-                            // wifi) llega como null: antes recargaba sin decir nada.
-                            return resp.json().catch(function () { return null; }).then(function (data) {
+                            // Aceptado pero el cuerpo no terminó de llegar: la cookie de la sesión ya está
+                            // puesta. Al menú: si la sesión no quedó, el servidor lo devuelve aquí.
+                            if (data && data.cortado) { window.irDesdeLogin(@json(route('menu'))); return; }
+                            return Promise.resolve(data).then(function (data) {
                                 if (resp.ok && data && data.success && data.redirect) {
                                     window.marcarLoginReciente();          // solo en éxito confirmado
                                     // El servidor validó ESTAS credenciales: recién ahora se
@@ -721,7 +742,9 @@ document.addEventListener('DOMContentLoaded', function() {
         // Arranca el ciclo de precarga del challenge (prefetch + refresh
         // periódico + eventos online/visible): al tocar el botón el lector
         // de huella se abre de inmediato, sin esperar la red.
-        primerToken.then(VidalsaWebAuthn.iniciarPrecarga);
+        // Detrás del token Y del canje del pase (si lo hay): su respuesta trae otra cookie de
+        // invitado y, llegando después del canje, pisaba la sesión recuperada.
+        primerToken.then(function () { return window.__reanudando; }).catch(function () {}).then(VidalsaWebAuthn.iniciarPrecarga);
     });
 
     var bioLabel = document.getElementById('bioLabel');
