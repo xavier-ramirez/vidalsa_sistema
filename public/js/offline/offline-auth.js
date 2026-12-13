@@ -232,6 +232,10 @@
         meta.name = 'usuario-id';
         meta.content = s.u;
         document.head.appendChild(meta);
+        // Primero que termine el /refresh-csrf del login (precalentarCsrf): sin cookie, cada uno crea
+        // SU sesión de invitado y la que llega última pisa la cookie. El canje salía con la cookie de
+        // una y el token de la otra (419) o, si ya había entrado, le pisaban la sesión recuperada.
+        if (window.__primerToken) await window.__primerToken.catch(() => {});
         const r = await window.Reingreso.reanudar().catch(() => false);
         if (r === true) {
             const destino = mismaWeb(params.get('volver')) || '/menu';
@@ -307,7 +311,12 @@
     const MS_NO_VIGENTE = 25000;   // más que MS_RESONDEO: el re-sondeo lo renueva antes de vencer
     function preguntar() {
         if (!sondeo) sondeo = hayServidor(4000).then(function (hay) {
-            sondeo = null; sinServidor = !hay; ultimoNo = hay ? 0 : Date.now(); refrescarAccesos(); return hay;
+            // Solo un FALLO de red (false) da el atajo de entrar con lo guardado al pulsar. Uno que no
+            // contestó en 4 s (null) puede ser solo lento (recién desplegado, servidor frío, la app
+            // bajando la versión nueva): al pulsar se prueba el inicio normal, que con sus topes termina
+            // igual en lo guardado si de verdad no hay salida. Antes ese «lento» entraba sin servidor
+            // teniendo internet y luego pedía la clave otra vez.
+            sondeo = null; sinServidor = !hay; ultimoNo = hay === false ? Date.now() : 0; refrescarAccesos(); return hay;
         });
         return sondeo;
     }
@@ -413,7 +422,7 @@
         if (!sinServidor && !sondeo) return Promise.resolve(true);
         if (window.OfflineAuth.tieneOffline()
             && (!navigator.onLine || (sinServidor && ultimoNo && Date.now() - ultimoNo < MS_NO_VIGENTE))) return Promise.resolve(false);
-        return preguntar().then(function (hay) { return hay === true; });
+        return preguntar().then(function (hay) { return hay !== false; });   // null (lento): se prueba el servidor
     };
 
     // Un intento no llegó al servidor (el inicio de sesión o la huella): desde aquí cuenta

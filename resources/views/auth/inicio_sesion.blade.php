@@ -281,6 +281,12 @@
         window.location.replace(url);
     };
 
+    // El formulario se limpia YA (este script va después del </form>), no en DOMContentLoaded: ese
+    // evento espera a los scripts defer y, recién desplegado o con red lenta, llegaba después de
+    // que el seguro de 4 s mostrara el formulario: borraba lo que la persona ya había escrito y el
+    // clic en «Iniciar sesión» no hacía nada (clave vacía, required).
+    (function () { const f = document.getElementById('loginForm'); if (f) f.reset(); })();
+
     document.addEventListener('DOMContentLoaded', () => {
         if (!esperarSesion) window.spinnerLogin(false);
         else primerToken.then(function () { if (!window.__yendoAlMenu) window.spinnerLogin(false); });
@@ -295,9 +301,6 @@
         // autocura si el token de invitado caducó por sesión corta. El reload periódico era
         // redundante y, con un SESSION_LIFETIME corto, recaía a media sesión borrando lo
         // tecleado y reiniciando la precarga WebAuthn. Eliminado.
-
-        const loginFormElement = document.getElementById('loginForm');
-        if (loginFormElement) loginFormElement.reset();
 
         const inputs = document.querySelectorAll('.custom-input');
         const checkValue = (input) => {
@@ -513,6 +516,10 @@
     }
     // Promesa: la precarga de la huella espera a que el navegador ya tenga su cookie.
     const primerToken = precalentarCsrf();
+    // Para el canje del pase (offline-auth.js · reanudarEnElLogin) y la precarga de la huella
+    // (webauthn.js): no salen a la vez que este /refresh-csrf (ver reanudarEnElLogin).
+    window.__primerToken = primerToken;
+    window.precalentarLogin = precalentarCsrf;
     // Al volver de otra pestaña o del bfcache el token pudo caducar: refréscalo para
     // que el primer clic siga entrando a la primera.
     document.addEventListener('visibilitychange', function () {
@@ -592,7 +599,10 @@
                 // Si el servidor SÍ contestó, pero con un error (503 al desplegar, 429, 500), no
                 // es falta de red: entrar con lo guardado lo dejaría sin sesión allá y la
                 // primera consulta lo sacaría. Se avisa y se reintenta.
-                intentarLogin(false).catch(function (error) {
+                // Una precarga de la huella que ya iba (webauthn.js) termina antes: sin cookie viva,
+                // su respuesta trae otra sesión de invitado y, cayendo entre el token y el POST, daba 419.
+                const huellaEnVuelo = (typeof VidalsaWebAuthn !== 'undefined' && VidalsaWebAuthn.precargaEnVuelo) ? VidalsaWebAuthn.precargaEnVuelo() : null;
+                Promise.resolve(huellaEnVuelo).catch(function () {}).then(function () { return intentarLogin(false); }).catch(function (error) {
                     console.error('Login failed:', error);
                     if (error && error.contesto) { avisarServidorConError(); return; }
                     seguirSinServidor();
@@ -605,8 +615,11 @@
             function fetchConTope(url, opciones, ms) {
                 const corta = new AbortController();
                 const tope = setTimeout(function () { corta.abort(); }, ms);
-                return fetch(url, Object.assign({ signal: corta.signal }, opciones))
-                    .finally(function () { clearTimeout(tope); });
+                // El tope NO se quita al llegar las cabeceras: también corta la lectura del cuerpo
+                // (text()/json()), que con la señal que va y viene podía no terminar nunca y dejaba
+                // el spinner pegado con _loginEnCurso puesto (los clics siguientes no hacían nada).
+                // Cortar una petición que ya terminó no hace nada.
+                return fetch(url, Object.assign({ signal: corta.signal }, opciones));
             }
 
             // Handshake + POST, con UN reintento automático si el primer intento da 419.

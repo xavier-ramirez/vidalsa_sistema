@@ -442,11 +442,22 @@ const VidalsaWebAuthn = (() => {
     // UN solo challenge por sesión, y un refresh desde una pestaña de fondo
     // pisaría el que otra pestaña visible está por firmar.
     function _precargarSilencioso() {
-        if (_autenticando || document.hidden) return;
+        // Con un inicio de sesión en marcha, no: su respuesta pisaría la cookie (otra sesión de invitado).
+        if (_autenticando || document.hidden || window._loginEnCurso) return;
         // silencioso=true: este fallo se traga con el catch de abajo, así que no puede
         // tener efectos destructivos. Es la llamada que borraba la huella en cada
         // despliegue sin que el usuario tocara nada.
         _precargar(true).catch(() => {});
+    }
+
+    // Las precargas de después (intervalo, 'online', volver a la pestaña) van DETRÁS del token del
+    // login (window.precalentarLogin, inicio_sesion.blade.php): con la cookie de invitado ya vencida
+    // (dura SESSION_LIFETIME) salían las dos sin cookie, cada una creaba su sesión y la última pisaba
+    // a la otra. Fuera del login no existe y precarga directo.
+    function _precargarTrasToken() {
+        if (_autenticando || document.hidden || window._loginEnCurso) return;
+        const antes = window.precalentarLogin ? window.precalentarLogin() : null;
+        Promise.resolve(antes).catch(() => {}).then(_precargarSilencioso);
     }
 
     function _precacheVigente() {
@@ -462,15 +473,15 @@ const VidalsaWebAuthn = (() => {
         if (_precargaIniciada) return;
         _precargaIniciada = true;
 
-        _precargarSilencioso();
-        setInterval(_precargarSilencioso, REFRESH_MS);
-        window.addEventListener('online', _precargarSilencioso);
+        _precargarSilencioso();   // la primera ya va detrás del token (el login la llama tras primerToken)
+        setInterval(_precargarTrasToken, REFRESH_MS);
+        window.addEventListener('online', _precargarTrasToken);
         document.addEventListener('visibilitychange', () => {
             // Al volver a primer plano (el intervalo no corre oculto), re-primar
             // solo si ya tocaría — sin esto cada alt-tab dispararía un POST
             // aunque el challenge precargado siga vigente.
             if (document.visibilityState === 'visible' && Date.now() - _precachedAt > REFRESH_MS) {
-                _precargarSilencioso();
+                _precargarTrasToken();
             }
         });
     }
@@ -664,5 +675,7 @@ const VidalsaWebAuthn = (() => {
         quitar(VINCULAR_ESTE_KEY);
     }
 
-    return { soportado, plataformaDisponible, registrar, autenticar, autenticarSinServidor, puedeSinServidor, iniciarPrecarga, tieneCredenciales, debeOfrecerRegistro, noPreguntarPorAhora };
+    // El submit del login espera la precarga que ya iba en vuelo (ver inicio_sesion.blade.php).
+    const precargaEnVuelo = () => _prefetchEnCurso || Promise.resolve();
+    return { soportado, plataformaDisponible, registrar, autenticar, autenticarSinServidor, puedeSinServidor, iniciarPrecarga, precargaEnVuelo, tieneCredenciales, debeOfrecerRegistro, noPreguntarPorAhora };
 })();

@@ -94,6 +94,16 @@
         if (!enLogin || window._loginEnCurso) return false;
         var aviso = document.getElementById('offlineLoginMsg');
         if (aviso && aviso.style.display !== 'none') return false;
+        // Alguien en el formulario (con el foco dentro) o la clave autocompletada por el navegador:
+        // Chrome no deja leer ese valor hasta que se toca la página, así que parecía vacío y se
+        // recargaba justo cuando la persona iba a pulsar «Iniciar sesión».
+        var dentro = document.activeElement;
+        if (dentro && dentro.closest && dentro.closest('#loginForm')) return false;
+        var clave = document.getElementById('password');
+        if (clave) {
+            try { if (clave.matches(':autofill')) return false; } catch (e) { /* selector no soportado */ }
+            try { if (clave.matches(':-webkit-autofill')) return false; } catch (e) { /* idem */ }
+        }
         // El correo que puso el propio login (offline-auth.js: el de la última sesión) no es algo
         // escrito: sin esto, en todo equipo donde ya se entró una vez el login nunca contaba
         // como vacío y no se ponía al día solo.

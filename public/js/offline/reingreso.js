@@ -152,7 +152,17 @@
             for (const pase of probar) {
                 const nuevo = inventar();
                 await agregarCandidato(nuevo);   // antes de enviarlo: si la respuesta no llega, es el vivo
-                const r = await enviar('/sesion/reanudar', e.csrf, { pase, nuevo }).catch(() => null);
+                let r = await enviar('/sesion/reanudar', e.csrf, { pase, nuevo }).catch(() => null);
+                // 419: el token no era de la cookie que llegó (otra petición sin cookie cambió la sesión
+                // de invitado a la vez). No dice nada del pase: token nuevo y UN reintento con el mismo.
+                if (r && r.status === 419) {
+                    const e2 = await estado();
+                    if (!e2) return 'sin_red';
+                    if (e2.conSesion) return listo(e2.csrf);
+                    if (e2.deOtro) return false;
+                    e.csrf = e2.csrf;
+                    r = await enviar('/sesion/reanudar', e.csrf, { pase, nuevo }).catch(() => null);
+                }
                 if (!r) return 'sin_red';
                 // 422: ese pase no sirve (gastado, vencido, otra clave) y el servidor no adoptó el
                 // propuesto. Un IP bloqueado es 403: no dice nada del pase y se reintenta después.
