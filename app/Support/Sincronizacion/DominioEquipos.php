@@ -40,8 +40,9 @@ class DominioEquipos
      * Equipo::toDetailsPayload, que también la muestra en el modal—,
      * `certificadora` en auxiliares), para la lupa de «Certificado». 8: los catálogos de tipos
      * traen `certificado` (si el tipo LLEVA certificado, App\Support\CertificadoRequerido).
+     * 9: la DRAGA pasó a llevar certificado (la marca va en el catálogo: se vuelve a bajar).
      */
-    public const ESQUEMA = 8;
+    public const ESQUEMA = 9;
 
     public function __construct(private Usuario $usuario)
     {

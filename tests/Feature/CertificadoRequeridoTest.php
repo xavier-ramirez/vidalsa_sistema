@@ -22,7 +22,7 @@ class CertificadoRequeridoTest extends MySqlTestCase
 
     public function test_la_lista_de_tipos(): void
     {
-        foreach (['EXCAVADORA', 'Grúa de terceros', 'MINI  EXCAVADORAS', 'mini shower', 'CAMION ARTICULADO', 'CAMION GRUA'] as $t) {
+        foreach (['EXCAVADORA', 'Grúa de terceros', 'MINI  EXCAVADORAS', 'mini shower', 'CAMION ARTICULADO', 'CAMION GRUA', 'Draga', 'VACUUM'] as $t) {
             $this->assertTrue(CertificadoRequerido::tipoEquipo($t), "$t lleva certificado");
         }
         foreach (['CAMIONETA', 'CHUTO', 'VOLTEO', 'BATEA', 'CAMION DE SOLDADURA', 'MOTOTRAILLA', 'COMPACTADORA', null] as $t) {

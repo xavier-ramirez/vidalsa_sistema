@@ -29,7 +29,7 @@ final class CertificadoRequerido
         'SIDEBOOM', 'EXCAVADORA', 'MINI EXCAVADORAS', 'RETROEXCAVADORA', 'PAYLOADER',
         'MOTONIVELADORA', 'TRACTOR DE ORUGA', 'VIBROCOMPACTADORA', 'CAMION ARTICULADO',
         // Otros
-        'VACUUM', 'MINI SHOWER',
+        'VACUUM', 'MINI SHOWER', 'DRAGA',   // draga: decidido por el usuario el 13-12-2026
     ];
 
     /** Códigos de equipos_auxiliares.TIPO. */
