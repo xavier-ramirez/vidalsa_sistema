@@ -2321,6 +2321,11 @@ body:has(.mobile-menu.active) .selection-floating-bar {
     }
 
     /* --- PDF MODAL MOBILE OPTIMIZATION --- */
+    /* 13-12 (pedido): en el teléfono no se ofrece «Anexar corrección» en el visor. El !important
+       le gana al display:flex en línea que pone layout_ui.js al abrir un documento que admite
+       correcciones; en la computadora sigue igual. Mismo corte que PDF_ANCHO_TELEFONO (768). */
+    #pdfAnexarZona { display: none !important; }
+
     /* Make buttons icon-only on mobile to save space */
     #pdfDownloadBtn {
         font-size: 0 !important;
