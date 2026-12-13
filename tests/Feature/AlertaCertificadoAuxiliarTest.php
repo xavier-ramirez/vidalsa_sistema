@@ -67,6 +67,23 @@ class AlertaCertificadoAuxiliarTest extends MySqlTestCase
         return (new DashboardController())->generateAlertsList();
     }
 
+    /** Vale hasta su propio último día inclusive: «Vencido» recién desde el día siguiente. */
+    public function test_el_dia_del_vencimiento_todavia_no_esta_vencido(): void
+    {
+        $hoy  = $this->auxiliarConCertificado(now()->toDateString());
+        $ayer = $this->auxiliarConCertificado(now()->subDay()->toDateString());
+        $en30 = $this->auxiliarConCertificado(now()->addDays(30)->toDateString());
+        $en31 = $this->auxiliarConCertificado(now()->addDays(31)->toDateString());
+
+        $alertas = $this->alertasDe($this->usuarioQueVeTodo());
+        $de = fn ($aux) => $alertas->first(fn ($a) => ($a->origen ?? null) === 'auxiliar' && $a->equipo->ID_AUXILIAR === $aux->ID_AUXILIAR);
+
+        $this->assertSame('warning', $de($hoy)?->status, 'el día del vencimiento aún vale (Por vencer)');
+        $this->assertSame('expired', $de($ayer)?->status, 'vencido desde el día siguiente');
+        $this->assertSame('warning', $de($en30)?->status, 'dentro de los 30 días: Por vencer');
+        $this->assertNull($de($en31), 'a 31 días todavía no avisa');
+    }
+
     public function test_un_certificado_vencido_de_auxiliar_sale_en_el_panel(): void
     {
         $aux = $this->auxiliarConCertificado(now()->subDays(5)->toDateString());

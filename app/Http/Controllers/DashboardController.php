@@ -244,8 +244,11 @@ class DashboardController extends Controller
      */
     public function generateAlertsList(?array $frenteIds = null, array $bloqueados = [])
     {
-        $now      = \Carbon\Carbon::now();
-        $in30Days = $now->copy()->addDays(30);
+        // Por DÍA, no por hora: las fechas de vencimiento no traen hora (medianoche), así que con
+        // now() un documento salía «Vencido» desde las 00:00 de su propio último día. Vale hasta ese
+        // día inclusive; vencido desde el siguiente. «Por vencer»: los 30 días que siguen a hoy.
+        $now      = \Carbon\Carbon::today();
+        $in30Days = $now->copy()->addDays(31);
 
         $query = Equipo::whereHas('documentacion', function ($q) use ($in30Days) {
             $q->where('FECHA_VENC_POLIZA', '<', $in30Days)

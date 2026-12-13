@@ -216,8 +216,11 @@
                 it.cuerpo = Object.assign({}, it.cuerpo, { en_diferido: true });
             }
         };
-        // Lo de antes va primero: si quedó algo en la bandeja, esto espera su turno.
-        if (sinConexion() || cache.some((x) => x.estado === 'pendiente')) {
+        // Lo de antes va primero: si quedó algo en la bandeja, esto espera su turno. Leído de la
+        // bandeja misma, no de `cache`: recién abierta la página `cache` aún está vacía, y lo que
+        // otra pestaña acaba de guardar llega por el canal un instante después. Con `cache`, una
+        // operación hecha en ese momento se adelantaba a pendientes más viejas.
+        if (sinConexion() || (await todos()).some((x) => x.estado === 'pendiente')) {
             diferir();
             await guardarItem(it);
             await refrescar();
@@ -248,8 +251,12 @@
 
     // ── Subir lo pendiente, en orden ─────────────────────────────────────────
     let subiendo = null;
+    // Una pestaña a la vez en todo el equipo (navigator.locks): con dos abiertas, las dos subían la
+    // misma operación; el servidor no la repetía (OperacionUnica), pero cada una bajaba su Nota.
+    // La que espera el candado lee la bandeja al entrar, ya sin lo que la otra subió.
     function subir() {
-        if (!subiendo) subiendo = subirAhora().finally(() => { subiendo = null; });
+        const ahora = () => (navigator.locks ? navigator.locks.request('vidalsa-bandeja-subir', subirAhora) : subirAhora());
+        if (!subiendo) subiendo = ahora().finally(() => { subiendo = null; });
         return subiendo;
     }
     async function subirAhora() {
@@ -334,7 +341,7 @@
     function borrarNumerosDeOtros() {
         try {
             Object.keys(localStorage).forEach((k) => {
-                if (k.indexOf('vidalsa_notas_') === 0 && k !== claveNumeros()) localStorage.removeItem(k);
+                if (k.indexOf('vidalsa_notas_') === 0 && k !== claveNumeros() && k !== claveTomados()) localStorage.removeItem(k);
             });
         } catch (e) { /* sin almacenamiento */ }
     }
@@ -347,6 +354,24 @@
     }
     function guardarNumeros(lista) {
         try { localStorage.setItem(claveNumeros(), JSON.stringify(lista)); } catch (e) { /* sin almacenamiento */ }
+    }
+    // Los recién tomados (número → cuándo), mientras la salida que los lleva llega a la bandeja o
+    // al servidor. Sin esto, otra pestaña que reponía la lista (apartarNumeros) en ese momento los
+    // volvía a poner libres: el servidor todavía no los conoce como usados ni la bandeja los lleva,
+    // y la siguiente salida salía con el mismo número de Nota.
+    const TOMADOS_MS = 10 * 60 * 1000;
+    const claveTomados = () => 'vidalsa_notas_tomados_' + usuario();
+    function tomadosRecientes() {
+        let m = {};
+        try { m = JSON.parse(localStorage.getItem(claveTomados()) || '{}') || {}; } catch (e) { m = {}; }
+        const vivos = {};
+        Object.keys(m).forEach((n) => { if (Date.now() - m[n] < TOMADOS_MS) vivos[n] = m[n]; });
+        return vivos;
+    }
+    function anotarTomados(lista) {
+        const m = tomadosRecientes();
+        lista.forEach((n) => { m[n] = Date.now(); });
+        try { localStorage.setItem(claveTomados(), JSON.stringify(m)); } catch (e) { /* sin almacenamiento */ }
     }
     // Los libres según el servidor, menos los que ya lleva algo de la bandeja que no subió.
     function apartarNumeros() {
@@ -362,7 +387,7 @@
             // descartada cuya anulación todavía no subió (el servidor aún la da por libre, y
             // volvería a la lista: dos papeles con el mismo número).
             const usados = new Set([].concat(...cache.map((it) => (it.tipo === 'anular-nota'
-                ? [it.cuerpo && it.cuerpo.numero] : apartados(it)))).filter(Boolean));
+                ? [it.cuerpo && it.cuerpo.numero] : apartados(it))), Object.keys(tomadosRecientes())).filter(Boolean));
             guardarNumeros(b.numeros.filter((n) => !usados.has(n)));
         }).catch(() => {});
     }
@@ -373,6 +398,7 @@
         if (lista.length < cuantos) return [];
         const tomados = lista.splice(0, cuantos);
         guardarNumeros(lista);
+        anotarTomados(tomados);
         return tomados;
     }
 

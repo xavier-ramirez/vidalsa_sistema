@@ -52,7 +52,14 @@ const escuchado = [];
 const oyente = new BroadcastChannel('vidalsa-bandeja');
 oyente.onmessage = (e) => escuchado.push(e.data);
 
-eval(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'offline', 'bandeja.js'), 'utf8'));
+// Dos ganchos solo para la prueba, puestos sobre el texto (el archivo de verdad no los lleva):
+// vaciar la copia en memoria de la pestaña (recién abierta) y subir como si fuera OTRA pestaña
+// del mismo equipo, con el mismo candado.
+const fuente = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'offline', 'bandeja.js'), 'utf8')
+    .replace('    window.Bandeja = {', "    window.__vaciarCache = () => { cache = []; };\n"
+        + "    window.__subirOtraPestana = () => (navigator.locks ? navigator.locks.request('vidalsa-bandeja-subir', subirAhora) : subirAhora());\n"
+        + '    window.Bandeja = {');
+eval(fuente);
 const B = window.Bandeja;
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 const clic = (attr, valor) => clics.forEach((fn) => fn({ target: { closest: (s) => (s === '[' + attr + ']' ? { getAttribute: () => valor } : null) } }));
@@ -133,6 +140,39 @@ const clic = (attr, valor) => clics.forEach((fn) => fn({ target: { closest: (s) 
     assert.deepStrictEqual(JSON.parse(localStorage.getItem('vidalsa_notas_7')), ['NE-2026-0103'], 'la anulada pendiente no vuelve');
     await B.subir();
     assert.strictEqual(B.pendientes().length, 0);
+
+    // 4c) Recién tomado y todavía sin salida guardada: si otra pestaña repone la lista en ese
+    // momento, el número NO vuelve a quedar libre (saldría otra Nota con el mismo).
+    localStorage.setItem('vidalsa_notas_7', JSON.stringify(['NE-2026-0104', 'NE-2026-0105']));
+    const [n3] = B.tomarNumerosNota(1);
+    responder = (p) => (p.url.includes('notas-reservadas') ? { status: 200, body: { numeros: [n3, 'NE-2026-0105'] } } : { status: 200, body: {} });
+    await B.apartarNumeros();
+    assert.deepStrictEqual(JSON.parse(localStorage.getItem('vidalsa_notas_7')), ['NE-2026-0105'], 'el recién tomado no vuelve');
+
+    // 4d) Lo nuevo no se adelanta a lo pendiente aunque esta pestaña aún no lo tenga en su copia
+    // (otra lo guardó recién, o la página acaba de abrir): se lee de la bandeja misma.
+    red = false;
+    await B.enviar('/x/viejo', { method: 'POST', body: { orden: 1 } }, { tipo: 'viejo' });
+    red = true;
+    window.__vaciarCache();
+    peticiones.length = 0;
+    responder = () => ({ status: 201, body: {} });
+    r = await B.enviar('/x/nuevo', { method: 'POST', body: { orden: 2 } }, { tipo: 'nuevo' });
+    assert.ok(r.enBandeja, 'con algo pendiente, lo nuevo va detrás');
+    await B.subir();
+    assert.deepStrictEqual(peticiones.map((p) => p.url).filter((u) => u.startsWith('/x/')), ['/x/viejo', '/x/nuevo'], 'en orden');
+
+    // 4e) Dos pestañas subiendo a la vez (candado del equipo): cada operación sube UNA vez.
+    red = false;
+    await B.enviar('/x/una', { method: 'POST', body: {} }, { tipo: 'una' });
+    red = true;
+    peticiones.length = 0;
+    responder = async () => { await esperar(5); return { status: 201, body: {} }; };
+    let cola = Promise.resolve();
+    navigator.locks = { request: (n, fn) => (cola = cola.then(() => fn())) };
+    await Promise.all([B.subir(), window.__subirOtraPestana()]);
+    delete navigator.locks;
+    assert.deepStrictEqual(peticiones.map((p) => p.url).filter((u) => u.startsWith('/x/')), ['/x/una'], 'subió una sola vez');
 
     // 5) Las demás pestañas se enteraron de los cambios.
     await esperar(10);
