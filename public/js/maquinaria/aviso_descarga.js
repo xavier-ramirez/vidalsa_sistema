@@ -40,6 +40,8 @@
         var ext = m ? m[1].toLowerCase() : '';
         var base = (m ? n.slice(0, -m[0].length) : n).replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
         base = base ? base.charAt(0).toUpperCase() + base.slice(1) : 'Documento';
+        // Las siglas de los documentos, en mayúsculas («rotc.pdf» → «ROTC»).
+        base = base.replace(/\b(rotc|racda|rif|gps|ne|odc|rq|sada|insai)\b/gi, function (w) { return w.toUpperCase(); });
         var tipos = { pdf: 'PDF', xlsx: 'Excel', xls: 'Excel', csv: 'CSV', webp: 'Imagen', png: 'Imagen', jpg: 'Imagen', pptx: 'PowerPoint', docx: 'Word', zip: 'ZIP' };
         return { titulo: base, tipo: tipos[ext] || (ext ? ext.toUpperCase() : 'Archivo') };
     }
