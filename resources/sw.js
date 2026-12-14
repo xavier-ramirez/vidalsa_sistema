@@ -584,3 +584,16 @@ self.addEventListener('message', (event) => {
         if (event.ports && event.ports[0]) event.ports[0].postMessage(true);
     }
 });
+
+// Notificación «Descarga lista» (aviso_descarga.js): al tocarla, trae la app al frente
+// (o la abre si estaba cerrada). El archivo ya está en Descargas.
+self.addEventListener('notificationclick', (event) => {
+    if (!(event.notification.data && event.notification.data.tipo === 'descarga')) return;
+    event.notification.close();
+    event.waitUntil(
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((lista) => {
+            const abierta = lista.find((c) => 'focus' in c);
+            return abierta ? abierta.focus() : self.clients.openWindow('/menu');
+        })
+    );
+});

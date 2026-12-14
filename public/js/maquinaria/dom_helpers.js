@@ -474,20 +474,23 @@
 
     // Bajar un archivo, en TODA la app (Nota, acta, reporte de falla, Excel, visor de PDF…):
     //   descargarBlob(blob, nombre)  → un Blob ya armado.
-    //   descargarEnlace(href, nombre) → una URL (blob: o del servidor).
+    //   descargarEnlace(href, nombre[, blob]) → una URL (blob: o del servidor).
     // data-no-spa: el router de la SPA no toma el clic. El blob se suelta al minuto, no antes:
     // si el navegador pregunta «Guardar como», la descarga no empieza hasta que se confirma, y
     // soltarlo antes la cancelaba.
-    window.descargarEnlace = function (href, nombre) {
+    // En el teléfono, cada descarga avisa con la marca VIDALSA (aviso_descarga.js); con el
+    // `blob` el aviso trae el botón «Abrir».
+    window.descargarEnlace = function (href, nombre, blob) {
         var a = document.createElement('a');
         a.href = href; a.download = nombre || ''; a.style.display = 'none';
         a.setAttribute('data-no-spa', 'true');
         document.body.appendChild(a); a.click();
         setTimeout(function () { if (a.parentNode) a.parentNode.removeChild(a); }, 800);
+        if (window.avisoDescarga) window.avisoDescarga(nombre, blob);
     };
     window.descargarBlob = function (blob, nombre) {
         var burl = URL.createObjectURL(blob);
-        window.descargarEnlace(burl, nombre);
+        window.descargarEnlace(burl, nombre, blob);
         setTimeout(function () { try { URL.revokeObjectURL(burl); } catch (e) {} }, 60000);
     };
     // Foto de un <canvas> comprimida en WebP (para la web): fondo blanco, como mucho 3200 px de

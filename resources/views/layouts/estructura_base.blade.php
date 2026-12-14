@@ -97,6 +97,9 @@
          Es seguro en el <head>: solo define funciones, no toca el DOM al cargar. --}}
     <script
         src="{{ asset('js/maquinaria/dom_helpers.js') }}?v={{ @filemtime(public_path('js/maquinaria/dom_helpers.js')) }}"></script>
+    {{-- Aviso de descarga con la marca VIDALSA en el teléfono (lo llama descargarEnlace). --}}
+    <script
+        src="{{ asset('js/maquinaria/aviso_descarga.js') }}?v={{ @filemtime(public_path('js/maquinaria/aviso_descarga.js')) }}"></script>
     {{-- Por el MISMO motivo van aquí estos dos, que usan los módulos de inventario:
          · producto_suggest.js (window.ProductoSuggest) — reglas de los autocompletes de
            producto: agrupar por descripción, dedupe y badge de presentaciones.
