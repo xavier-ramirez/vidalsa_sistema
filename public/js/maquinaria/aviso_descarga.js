@@ -3,7 +3,7 @@
  *
  * En Android la descarga la anuncia Chrome con SU ícono y solo se ve si la persona baja la
  * barra de notificaciones; eso no se puede cambiar desde la página. Lo que sí hacemos:
- *   1) Una tarjeta dentro de la app, arriba, con el logo, el nombre del archivo y «Abrir»
+ *   1) Una tarjeta dentro de la app, en el centro de la pantalla, con el logo, el nombre del archivo y «Abrir»
  *      (abre el menú del teléfono para verlo con el lector de PDF / Excel).
  *   2) Una notificación del sistema de la propia app (logo de VIDALSA y, en la barra de
  *      estado, el «VC» blanco), si la persona dio permiso. El permiso se pide UNA vez, en la
@@ -51,11 +51,11 @@
         var css = document.createElement('style');
         css.id = 'avisoDescargaCss';
         css.textContent =
-            '.aviso-descarga{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:2147483000;' +
+            '.aviso-descarga{position:fixed;left:50%;top:50%;width:calc(100% - 32px);max-width:360px;box-sizing:border-box;overflow:hidden;z-index:2147483000;' +
             'display:flex;align-items:center;gap:12px;padding:12px 12px 12px 14px;background:#fff;border-radius:16px;' +
             'box-shadow:0 12px 32px rgba(15,23,42,.18),0 2px 6px rgba(15,23,42,.08);border:1px solid #e8edf3;' +
-            'font-family:inherit;transform:translateY(-140%);opacity:0;transition:transform .35s cubic-bezier(.2,.9,.3,1.15),opacity .25s;}' +
-            '.aviso-descarga.visible{transform:translateY(0);opacity:1;}' +
+            'font-family:inherit;transform:translate(-50%,-50%) scale(.9);opacity:0;transition:transform .3s cubic-bezier(.2,.9,.3,1.15),opacity .2s;}' +
+            '.aviso-descarga.visible{transform:translate(-50%,-50%) scale(1);opacity:1;}' +
             '.aviso-descarga::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:0 4px 4px 0;background:#1F55A8;}' +
             '.aviso-descarga__logo{width:44px;height:44px;border-radius:11px;flex:0 0 44px;object-fit:cover;box-shadow:0 0 0 1px #e8edf3;}' +
             '.aviso-descarga__texto{flex:1;min-width:0;line-height:1.25;}' +
@@ -125,10 +125,12 @@
         cerrar.addEventListener('click', function () { quitar(el); });
         el.appendChild(cerrar);
 
-        // Deslizar hacia arriba la cierra.
-        var y0 = null;
-        el.addEventListener('touchstart', function (e) { y0 = e.touches[0].clientY; }, { passive: true });
-        el.addEventListener('touchmove', function (e) { if (y0 !== null && e.touches[0].clientY - y0 < -25) { y0 = null; quitar(el); } }, { passive: true });
+        // Deslizarla hacia cualquier lado la cierra.
+        var t0 = null;
+        el.addEventListener('touchstart', function (e) { t0 = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
+        el.addEventListener('touchmove', function (e) {
+            if (t0 && Math.hypot(e.touches[0].clientX - t0.x, e.touches[0].clientY - t0.y) > 40) { t0 = null; quitar(el); }
+        }, { passive: true });
 
         (window.raizVisible ? window.raizVisible() : document.body).appendChild(el);
         actual = el;
