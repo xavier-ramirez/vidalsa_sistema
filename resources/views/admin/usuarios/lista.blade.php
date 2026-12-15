@@ -356,7 +356,13 @@
                 <button type="button" class="usr-panel-cerrar" aria-label="Cerrar" onclick="window.usrCerrarPanel();"><i class="material-icons">close</i></button>
             </div>
             @if($bipsCount === 0)
-            <p style="margin: 8px 0 0; font-size: 11px; color: #94a3b8; text-align: center; padding: 8px 0 0;">Nada bloqueado.</p>
+            <p class="usr-vacio-pc" style="margin: 8px 0 0; font-size: 11px; color: #94a3b8; text-align: center; padding: 8px 0 0;">Nada bloqueado.</p>
+            {{-- Teléfono: el vacío como ventana, con ícono grande y una línea que lo explica. --}}
+            <div class="usr-vacio-tel">
+                <span class="usr-vacio-ico"><i class="material-icons">verified_user</i></span>
+                <b>Nada bloqueado</b>
+                <span>Ningún equipo ni IP tiene el acceso bloqueado.</span>
+            </div>
             @else
             <div style="position: relative; margin-bottom: 10px;">
                 <i class="material-icons" style="position: absolute; left: 8px; top: 50%; transform: translateY(-50%); font-size: 16px; color: #94a3b8; pointer-events: none;">search</i>
@@ -422,10 +428,11 @@
                              onmouseover="this.style.background='#dcfce7'" onmouseout="this.style.background='#f0fdf4'"
                              style="display: flex; justify-content: space-between; align-items: center; background: #f0fdf4; padding: 9px 12px; border-radius: 8px; border: 1px solid #dcfce7; cursor: pointer; transition: background 0.15s ease;" title="Ver datos de {{ $u->CORREO_ELECTRONICO }} | IP: {{ $u->ip_address ?? 'N/A' }}">
                             <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
-                                <span style="width: 9px; height: 9px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,0.25); flex-shrink: 0;"></span>
-                                <span style="font-size: 11px; font-weight: 600; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $nombreCorto }}</span>
+                                <span class="usr-punto" style="width: 9px; height: 9px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,0.25); flex-shrink: 0;"></span>
+                                <span class="usr-av">{{ mb_strtoupper(collect(preg_split('/\s+/', trim($nombreCorto)))->filter()->take(2)->map(fn ($w) => mb_substr($w, 0, 1))->implode('')) }}</span>
+                                <span class="usr-nom" style="font-size: 11px; font-weight: 600; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $nombreCorto }}</span>
                             </div>
-                            <span style="font-size: 11px; color: #64748b; white-space: nowrap; margin-left: 8px; background: #e2e8f0; padding: 2px 7px; border-radius: 6px; font-weight: 600;">{{ $ago }}</span>
+                            <span class="usr-hace" style="font-size: 11px; color: #64748b; white-space: nowrap; margin-left: 8px; background: #e2e8f0; padding: 2px 7px; border-radius: 6px; font-weight: 600;">{{ $ago }}</span>
                         </div>
                     @endforeach
                 </div>
@@ -463,6 +470,7 @@
     /* Las tarjetas del panel lateral como ventana: solo en el teléfono (abajo). En la PC
        no se ven ni las opciones de Acciones que las abren, ni la X, ni el fondo. */
     .usr-solo-telefono, .usr-panel-cerrar, .usr-panel-fondo { display: none; }
+    .usr-av, .usr-vacio-tel { display: none; }
     @media (max-width: 768px) {
         /* Sin el panel lateral: sus tarjetas se abren desde Acciones. display:contents deja
            al aside sin caja (no suma el hueco del layout) y la tarjeta abierta flota sola. */
@@ -485,6 +493,41 @@
             background: transparent; border: none; padding: 2px; color: #64748b; cursor: pointer;
         }
         .usr-panel.abierto .usr-panel-cerrar .material-icons { font-size: 20px; }
+        /* 15-12: la ventana con el estilo de los modales de la app: encabezado oscuro a lo
+           ancho (título, contador y X), cuerpo con aire y letra legible en el teléfono. */
+        .usuarios-side > .usr-panel.abierto {
+            padding: 0 !important; overflow: hidden !important; display: flex !important; flex-direction: column;
+            border-radius: 14px !important; border: 0 !important; width: 92% !important; max-width: 420px !important;
+        }
+        .usuarios-side > .usr-panel.abierto > div:first-child {
+            background: #1e293b; padding: 13px 14px 13px 16px !important; margin: 0 !important; flex: none;
+        }
+        .usr-panel.abierto > div:first-child h3 { color: #fff !important; font-size: 13px !important; letter-spacing: .3px !important; }
+        .usr-panel.abierto > div:first-child .material-icons:not(.usr-panel-cerrar *) { font-size: 20px !important; }
+        #blocked-ips-container.abierto > div:first-child > div:first-child .material-icons { color: {{ $bipsCount ? '#f87171' : '#4ade80' }} !important; }
+        #usrActivosPanel.abierto > div:first-child > div:first-child .material-icons { color: #4ade80 !important; }
+        .usr-panel.abierto > div:first-child > span { font-size: 12px !important; min-width: 26px; text-align: center; }
+        .usr-panel.abierto .usr-panel-cerrar { color: #cbd5e1 !important; margin-left: 2px; }
+        .usr-panel.abierto > :not(:first-child) { margin-left: 14px !important; margin-right: 14px !important; }
+        .usr-panel.abierto > :nth-child(2) { margin-top: 14px !important; }
+        .usr-panel.abierto > :last-child { margin-bottom: 14px !important; }
+        .usr-panel.abierto .custom-scrollbar-container { max-height: 60vh !important; gap: 8px !important; padding-right: 0 !important; }
+        /* Bloqueos vacíos */
+        .usr-vacio-pc { display: none; }
+        .usr-panel.abierto .usr-vacio-tel { display: flex; }
+        .usr-vacio-tel { flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 10px 6px 6px; }
+        .usr-vacio-tel b { font-size: 15px; color: #0f172a; margin-top: 6px; }
+        .usr-vacio-tel > span:last-child { font-size: 13px; color: #64748b; line-height: 1.35; }
+        .usr-vacio-ico { width: 64px; height: 64px; border-radius: 50%; background: #dcfce7; display: flex; align-items: center; justify-content: center; }
+        .usr-vacio-ico .material-icons { font-size: 34px; color: #16a34a; }
+        /* Usuarios activos: iniciales con su punto verde, nombre y hace cuánto legibles */
+        .usr-panel.abierto [role="button"] { padding: 10px 12px !important; border-radius: 10px !important; }
+        .usr-panel.abierto .usr-punto { display: none; }
+        .usr-panel.abierto .usr-av { display: flex; }
+        .usr-av { position: relative; width: 34px; height: 34px; border-radius: 50%; background: #1e293b; color: #fff; font-size: 12px; font-weight: 700; align-items: center; justify-content: center; flex: none; }
+        .usr-av::after { content: ''; position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: #10b981; border: 2px solid #f0fdf4; }
+        .usr-panel.abierto .usr-nom { font-size: 14px !important; }
+        .usr-panel.abierto .usr-hace { font-size: 12px !important; background: #fff !important; border: 1px solid #dcfce7; color: #15803d !important; }
         .usr-panel-fondo.abierto {
             display: block; position: fixed; inset: 0; z-index: 99998;
             background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(4px);
