@@ -201,6 +201,8 @@ class TraspasoService
             }
             // Destino escrito en cada renglón de la nota horizontal (columna DESTINO).
             $destinoPorProducto = $opts['destino_por_producto'] ?? [];
+            // Nº de parte (equivalencia) entregado de cada producto, el que imprime la Nota.
+            $partePorProducto = $opts['parte_por_producto'] ?? [];
 
             // Por cada línea: TRASPASO_SALIDA en el almacén origen + guardar el ID del movimiento
             // en la línea (para enlazar con la entrada cuando se reciba).
@@ -209,6 +211,9 @@ class TraspasoService
                 $saldoOpts = $bolsa === null ? [] : ['_frente_saldo' => (int) $bolsa];
                 if (isset($destinoPorProducto[(int) $linea->ID_PRODUCTO])) {
                     $saldoOpts['destino_item'] = $destinoPorProducto[(int) $linea->ID_PRODUCTO];
+                }
+                if (isset($partePorProducto[(int) $linea->ID_PRODUCTO])) {
+                    $saldoOpts['numero_parte'] = $partePorProducto[(int) $linea->ID_PRODUCTO];
                 }
 
                 $salida = $this->inventario->registrarTraspasoSalida(

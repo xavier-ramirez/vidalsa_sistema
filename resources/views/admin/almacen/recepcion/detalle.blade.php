@@ -350,6 +350,8 @@
         var lineas = [];
         document.querySelectorAll('tr[data-id-linea]').forEach(function (tr) {
             var inp     = tr.querySelector('.rec-cantidad'); if (!inp) return;
+            // Vacío = sin revisar: queda pendiente, como en el modal de la bandeja (no «llegaron 0»).
+            if (inp.value.trim() === '') return;
             var danado  = tr.querySelector('.rec-danado');
             lineas.push({
                 id_linea:          parseInt(tr.dataset.idLinea, 10),
@@ -357,7 +359,7 @@
                 estado:            (danado && danado.checked) ? 'DANADO' : null,
             });
         });
-        if (lineas.length === 0) { toast('No hay líneas para recibir.', 'error'); return; }
+        if (lineas.length === 0) { toast('Escribe cuánto llegó de al menos un material.', 'error'); return; }
         window.confirmarAccion({
             title:       'Confirmar recepción',
             message:     'Vas a confirmar la nota de entrega (' + lineas.length + ' material' + (lineas.length > 1 ? 'es' : '') + ').',

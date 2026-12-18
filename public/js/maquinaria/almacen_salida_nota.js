@@ -11,9 +11,7 @@
  *
  * Se carga UNA vez por sesión (la SPA no re-ejecuta un <script src> ya cargado); cada pantalla
  * llama a AlmSalidaNota.configurar() con los datos de su apertura y AlmSalidaNota.abrir() al
- * abrir su modal. Los manejadores que el HTML llama por onclick/oninput (almLogSugerir,
- * almSalidaSyncAlmacenDestino, almSalidaOnProyectoChange) siguen siendo globales
- * con su nombre de siempre.
+ * abrir su modal. almLogSugerir es global porque el HTML lo llama por oninput/onfocus.
  */
 (function () {
     'use strict';

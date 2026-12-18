@@ -91,7 +91,7 @@
         window.almCategoriasLista = CFG.categorias;
         // Unidades de medida distintas ya registradas — alimentan el autocomplete del campo "UM" del modal.
         window.almUnidadesMedida = CFG.unidadesMedida;
-        // Mapa { ID_FRENTE: ["CTR-2026-0042", ...] } para sugerir contratos en el modal "Registrar salida".
+        // Mapa { ID_FRENTE: ["CTR-2026-0042", ...] }: el contrato que imprime la Nota sin internet.
         // Los contratos se gestionan en /admin/frentes (columna CONTRATOS JSON de frentes_trabajo).
         window.almFrenteContratos = CFG.frenteContratos;
         // Datos de los almacenes visibles (para el modal de edición): { id: {NOMBRE,TIPO,CODIGO,UBICACION,frentes:[ids]} }
@@ -1295,7 +1295,8 @@
         var s  = id ? almSeleccion[id] : null; if (!s) return;
         var cur = parseFloat(String(inp.value || '0').replace(',', '.')) || 0;
         var next = cur + (dir > 0 ? 1 : -1);
-        if (next < 1) next = 1;
+        // Con menos de 1 (p. ej. 0,5) el «−» no la sube a 1: se queda como está.
+        if (next < 1) next = cur > 1 ? 1 : cur;
         inp.value = String(next);
         s.cantidad = String(next);
         var saldo = parseFloat(s.saldo) || 0;
@@ -4326,6 +4327,9 @@
     // de nuevo). Tambien guardamos el blob URL del preview para revocarlo al
     // cerrar el modal y no acumular memoria.
     var almSalidaDraft   = null;
+    // La vista previa se armó sin internet con los números apartados del equipo: al registrar
+    // se usan esos mismos aunque ya haya vuelto la red (la Nota que se vio lleva ese número).
+    var almSalidaPreviaLocal = false;
     var almPreviewBlobUrl = null;
 
     // Construye el payload desde los campos del modal + almSeleccion. Devuelve
@@ -4394,19 +4398,21 @@
         var payload = almSalidaConstruirPayload();
         if (!payload) return;
         almSalidaDraft = payload;
-        if (window.Bandeja.sinConexion()) { almSalidaPreviaSinInternet(payload); return; }
+        almSalidaPreviaLocal = window.Bandeja.sinConexion();
+        if (almSalidaPreviaLocal) { almSalidaPreviaSinInternet(payload); return; }
 
         pre();
         window.apiFetch(ROUTE_PREVIEW_SALIDA, {
             method: 'POST',
-            headers: { 'X-Requested-With': 'XMLHttpRequest',  'Content-Type': 'application/json', 'Accept': 'application/pdf, application/json' },
+            headers: { 'X-Requested-With': 'XMLHttpRequest',  'Content-Type': 'application/json', 'Accept': 'application/json, application/pdf' },
             body: JSON.stringify(payload)
         })
         .then(function (r) {
             // El backend devuelve PDF binario en exito, JSON con {message} en error.
             var ct = r.headers.get('Content-Type') || '';
             if (!r.ok) {
-                return r.json().then(function (b) { throw new Error(b.message || 'No se pudo generar la vista previa.'); });
+                // Un 500 o la sesión vencida no traen JSON: mensaje genérico, no el error del parser.
+                return r.json().catch(function () { return {}; }).then(function (b) { throw new Error((b && b.message) || 'No se pudo generar la vista previa.'); });
             }
             if (ct.indexOf('application/pdf') === -1) {
                 throw new Error('Respuesta inesperada del servidor (no es PDF).');
@@ -4582,8 +4588,8 @@
     // Cerrar preview con la X: equivalente a "Editar" — vuelve al modal de salida
     // con los datos preservados, asi el usuario decide si cancela todo (boton
     // Cancelar del modal de salida) o continua. Limpia el blob URL para no
-    // acumular memoria, pero NO descarta el draft (lo descarta almAbrirSalidaModal
-    // cuando se reabre el modal con un id distinto).
+    // acumular memoria, pero NO descarta el draft: la siguiente «Previsualizar» lo
+    // reemplaza.
     window.almPreviewCerrar = function () {
         almCerrar('almPreviewModal');
         if (almPreviewBlobUrl) { try { URL.revokeObjectURL(almPreviewBlobUrl); } catch (e) {} almPreviewBlobUrl = null; }
@@ -4625,7 +4631,7 @@
             || window.Bandeja.pendientes().some(function (x) { return x.estado === 'pendiente'; });
         // Una por Nota (una cada 20 materiales); si no alcanzan, ninguna: el servidor las numera
         // al subir y las Notas bajan entonces.
-        if (vaABandeja && !payload.numero_nota_reservado) {
+        if ((vaABandeja || almSalidaPreviaLocal) && !payload.numero_nota_reservado) {
             var tomados = window.Bandeja.tomarNumerosNota(almSalidaCuantasNotas(payload));
             if (tomados.length) {
                 payload.numero_nota_reservado = tomados[0];

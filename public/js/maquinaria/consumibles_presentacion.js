@@ -73,8 +73,11 @@
         m.querySelector('[data-excel]').addEventListener('click', function () { cerrar(); opc.excel(); });
 
         var sel = m.querySelector('#consExpProyecto'), nota = m.querySelector('[data-nota]'), bajar = m.querySelector('[data-bajar]');
+        var proyectosPedidos = false;   // un segundo clic no vuelve a pedirlos (pisaba el proyecto elegido)
         m.querySelector('[data-ppt]').addEventListener('click', function () {
             m.querySelector('.cons-exp-ppt').hidden = false;
+            if (proyectosPedidos) return;
+            proyectosPedidos = true;
             m.querySelectorAll('.cons-exp-op').forEach(function (b) { b.classList.toggle('activo', b.hasAttribute('data-ppt')); });
             pedirDatos(opc.urlDatos, opc.filtros).then(function (d) {
                 if (d.vacio) { sel.innerHTML = '<option>Sin gasoil cargado</option>'; nota.textContent = ''; return; }
@@ -91,7 +94,7 @@
                 }).join('');
                 sel.disabled = false; bajar.disabled = false;
                 nota.textContent = 'Presentación de ' + d.cisternas.mes.toLowerCase() + ' (gasoil del ' + d.desde + ' al ' + d.hasta + ').';
-            }).catch(function (e) { nota.textContent = e.message; });
+            }).catch(function (e) { proyectosPedidos = false; nota.textContent = e.message; });
         });
 
         bajar.addEventListener('click', function () {

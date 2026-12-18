@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Almacen;
+use App\Models\FrenteTrabajo;
 use App\Models\MovimientoInventario;
 use App\Models\ProductoEquivalencia;
 use App\Models\ProductoInventario;
@@ -110,5 +111,37 @@ class SalidaEquivalenciaTest extends MySqlTestCase
             'lineas'     => [['id_producto' => $p->ID_PRODUCTO, 'cantidad' => 2]],
         ])->assertStatus(422)
             ->assertJsonPath('message', "Elige la equivalencia (el número de parte) que se entrega de «{$p->NOMBRE}».");
+    }
+
+    public function test_hacia_el_almacen_de_otro_proyecto_tambien_lo_pide_y_lo_guarda(): void
+    {
+        [$alm, $p] = $this->filtro(['P-111', 'P-222']);
+        $frente  = (int) FrenteTrabajo::where('ESTATUS_FRENTE', 'ACTIVO')->value('ID_FRENTE');
+        $destino = Almacen::create(['NOMBRE' => 'DESTINO ' . $this->marca . ' ' . Str::random(4), 'TIPO' => Almacen::TIPO_PROYECTO]);
+        $destino->frentes()->attach([$frente]);
+        $traspaso = fn (?string $parte) => $this->actingAs($this->usuario())->postJson(route('almacen.movimientos.lote'), [
+            'tipo' => 'SALIDA', 'id_almacen' => $alm->ID_ALMACEN, 'id_frente_destino' => $frente,
+            'id_almacen_destino' => $destino->ID_ALMACEN,
+            'lineas' => [array_filter(['id_producto' => $p->ID_PRODUCTO, 'cantidad' => 2, 'numero_parte' => $parte])],
+        ] + self::MOVILIZACION);
+
+        $traspaso(null)->assertStatus(422)
+            ->assertJsonPath('message', "Elige la equivalencia (el número de parte) que se entrega de «{$p->NOMBRE}».");
+        $traspaso('P-222')->assertSuccessful();
+        $this->assertSame('P-222', MovimientoInventario::where('ID_PRODUCTO', $p->ID_PRODUCTO)
+            ->where('TIPO', 'TRASPASO_SALIDA')->value('NUMERO_PARTE'), 'La Nota del traspaso imprime la equivalencia elegida.');
+    }
+
+    public function test_la_vista_previa_pide_el_permiso_de_movimientos(): void
+    {
+        [$alm, $p] = $this->filtro(['P-111']);
+        $sinPermiso = Usuario::all()->first(fn ($u) => !$u->can('almacen.movimiento'));
+        if (!$sinPermiso) {
+            $this->markTestSkipped('No hay un usuario sin almacen.movimiento para probar.');
+        }
+        $this->actingAs($sinPermiso)->postJson(route('almacen.salida.preview'), [
+            'id_almacen' => $alm->ID_ALMACEN,
+            'lineas'     => [['id_producto' => $p->ID_PRODUCTO, 'cantidad' => 2]],
+        ])->assertStatus(403)->assertJsonPath('forbidden', true);
     }
 }

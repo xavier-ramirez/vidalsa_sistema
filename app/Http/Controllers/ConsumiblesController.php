@@ -530,8 +530,9 @@ class ConsumiblesController extends Controller
             ->values();
 
         // ── Equipos individuales × frente — solo CONFIRMADOS ──────────────────
-        // Muestra qué equipos específicos (modelo + código) surtieron en cada frente.
-        $equiposPorFrente = DB::table('consumibles')
+        // Muestra qué equipos específicos (modelo + código) surtieron en cada frente. La pantalla
+        // solo lo pinta con un frente elegido: sin frente no se calcula.
+        $equiposPorFrente = !$idFrente ? collect() : DB::table('consumibles')
             ->join('frentes_trabajo', 'frentes_trabajo.ID_FRENTE', '=', 'consumibles.ID_FRENTE')
             ->join('equipos', 'equipos.ID_EQUIPO', '=', 'consumibles.ID_EQUIPO')
             ->leftJoin('tipo_equipos', 'tipo_equipos.id', '=', 'equipos.id_tipo_equipo')

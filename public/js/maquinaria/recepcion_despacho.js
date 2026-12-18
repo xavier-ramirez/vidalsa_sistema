@@ -82,7 +82,7 @@ window.RecepcionDespacho = {
             if (window.showPreloader) window.showPreloader();
             window.apiFetch(cfg.rutaPreview, {
                 method: 'POST',
-                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/json', 'Accept': 'application/pdf, application/json' },
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/json', 'Accept': 'application/json, application/pdf' },
                 body: JSON.stringify(payload)
             })
             .then(function (r) {

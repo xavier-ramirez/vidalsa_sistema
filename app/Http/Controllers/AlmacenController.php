@@ -2234,6 +2234,9 @@ class AlmacenController extends Controller
         // $data para que lo lean las dos ramas: la salida en el mismo almacén y el traspaso.
         // Solo SALIDA: una entrada o un ajuste no imprimen nota.
         $data['destino_por_producto'] = $data['tipo'] === 'SALIDA' ? $this->destinosPorProducto($data['lineas']) : [];
+        // Nº de parte (equivalencia) elegido por renglón, [ID_PRODUCTO => número]: también para el
+        // traspaso, que la Nota (vista previa, PDF y papel sin internet) lo imprime igual.
+        $data['parte_por_producto'] = $data['tipo'] === 'SALIDA' ? $this->partesPorProducto($data['lineas']) : [];
 
         // ── Rama "Salida a otro proyecto" ───────────────────────────────────────
         // Si tipo=SALIDA + frente destino con almacén distinto al origen → delegamos
@@ -2261,6 +2264,10 @@ class AlmacenController extends Controller
             if ($idAlmDestino !== null) {
                 // SALIDA hacia un almacén distinto → vía traspaso.
                 if ($error = $this->errorRepartoEnTraspaso($bolsasPorProducto, $sinEleccion)) {
+                    return response()->json(['message' => $error, 'errors' => ['lineas' => [$error]]], 422);
+                }
+                // La misma regla del Nº de parte que la salida en el almacén (y que la vista previa).
+                if ($error = $this->errorNumeroParte($data['lineas'])) {
                     return response()->json(['message' => $error, 'errors' => ['lineas' => [$error]]], 422);
                 }
                 // Sin reparto, cada producto tiene una sola bolsa: [ID_PRODUCTO => bolsa].
@@ -2484,8 +2491,7 @@ class AlmacenController extends Controller
         $payload = ['message' => !empty($result['ya_coincidia'])
             ? 'Auditoría: el saldo ya coincidía con lo contado, no hubo que ajustar.'
             : "{$etiqueta} ({$n} producto" . ($n === 1 ? '' : 's') . ')'];
-        // Sólo en SALIDA devolvemos la URL del PDF de Nota de Entrega; el frontend la abre
-        // en el visor in-page (#pdfPreviewModal vía window.openPdfPreview).
+        // Sólo en SALIDA devolvemos las Notas de Entrega (conNotas): el frontend las descarga.
         if ($data['tipo'] === 'SALIDA') {
             $this->recordarTransporte((int) $data['id_almacen'], $transporte);
             $payload = $this->conNotas($payload, $result['numeros']);
@@ -2814,6 +2820,8 @@ class AlmacenController extends Controller
             'bolsa_por_producto' => $bolsaPorProducto,
             // Destino escrito en cada renglón (nota horizontal), mismo mapa por producto.
             'destino_por_producto' => $data['destino_por_producto'] ?? [],
+            // Nº de parte elegido de cada producto (filtros con varias equivalencias).
+            'parte_por_producto' => $data['parte_por_producto'] ?? [],
             'id_usuario_envio'  => $idUsuario,
             'fecha_envio'       => $data['fecha'] ?? null,
             // Un envío a otro almacén también es una SALIDA física: no se puede enviar
@@ -2830,6 +2838,19 @@ class AlmacenController extends Controller
      * producto viene en varias líneas (sale de varios proyectos) manda la primera: la pantalla
      * les pone a todas el mismo destino.
      */
+    /** [ID_PRODUCTO => Nº de parte] de las líneas que lo eligieron (el primero de cada producto). */
+    private function partesPorProducto(array $lineas): array
+    {
+        $mapa = [];
+        foreach ($lineas as $l) {
+            $np = trim((string) ($l['numero_parte'] ?? ''));
+            if ($np !== '') {
+                $mapa[(int) ($l['id_producto'] ?? 0)] ??= $np;
+            }
+        }
+        return $mapa;
+    }
+
     private function destinosPorProducto(array $lineas): array
     {
         $mapa = [];
@@ -3274,6 +3295,9 @@ class AlmacenController extends Controller
 
     public function previewSalidaPdf(Request $request)
     {
+        if ($error = $this->errorSinPermisoMovimiento($request)) {
+            return $error;
+        }
         $data = $request->validate([
             'id_almacen'           => 'required|integer|exists:almacenes,ID_ALMACEN',
             'fecha'                => 'nullable|date',

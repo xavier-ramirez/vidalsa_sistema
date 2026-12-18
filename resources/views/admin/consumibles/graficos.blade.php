@@ -583,7 +583,7 @@
                                     callbacks: {
                                         title: ctx => {
                                             const eq = equipos[ctx[0].dataIndex];
-                                            return `🎦 ${eq.idLabel}`;
+                                            return `🚚 ${eq.idLabel}`;
                                         },
                                         label: ctx => {
                                             const eq = equipos[ctx.dataIndex];
@@ -965,8 +965,6 @@
             window.consumiblesGraficosPresentacion(cont, '{{ route('consumibles.presentacionData') }}', getParams);
         };
     </script>
-    <script
-        src="{{ asset('js/maquinaria/consumibles_graficos.js') }}?v={{ @filemtime(public_path('js/maquinaria/consumibles_graficos.js')) }}"></script>
     {{-- Presentación de gasoil: las láminas (consumibles_laminas.js) y la pantalla
          («Exportar» y la tarjeta de gráficos: consumibles_presentacion.js). --}}
     <script
@@ -974,9 +972,8 @@
     <script
         src="{{ asset('js/maquinaria/consumibles_presentacion.js') }}?v={{ @filemtime(public_path('js/maquinaria/consumibles_presentacion.js')) }}"></script>
     <script>
-        // Carga inicial de datos — se ejecuta tras cargar todos los scripts.
-        // La bandera _graficosDataLoaded evita que ModuleManager (spa:contentLoaded)
-        // duplique la llamada cuando la página se carga por primera vez vía SPA.
+        // Carga inicial de datos — se ejecuta tras cargar todos los scripts, en la carga
+        // completa y en cada visita por la SPA.
         //
         // IMPORTANTE: resetear _graficosFirstRunDone a false en cada montaje
         // de la vista. Sin esto, una segunda visita via SPA (salir y volver)
@@ -984,7 +981,6 @@
         // global durante el first run, causando el doble-spinner con el de SPA.
         window._graficosFirstRunDone = false;
         if (typeof window.cargarDatos === 'function') {
-            window._graficosDataLoaded = true;
             // Primero el último mes cargado; si nadie tocó los meses mientras tanto, se ponen en él.
             // Si falla (sin red), queda el mes en curso. Sea como sea, después se cargan los datos.
             (function () {
