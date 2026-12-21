@@ -290,6 +290,7 @@ window.catalogoArrancar = function (CAT_CFG) {
             if (url) {
                 nodo = document.createElement('img');
                 nodo.src = url; nodo.alt = '';
+                nodo.onerror = function () { this.outerHTML = '<i class="material-icons cat-color-sinfoto">no_photography</i>'; };
             } else {
                 nodo = document.createElement('i');
                 nodo.className = 'material-icons cat-color-sinfoto';

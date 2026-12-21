@@ -186,7 +186,7 @@
                         @if($chipModelo)
                             <button type="button" class="cat-color activo" data-color="" onclick="catElegirColor(this)" title="Foto del modelo">
                                 <span class="cat-color-foto">
-                                    @if($item['foto_url'])<img src="{{ $item['foto_url'] }}" alt="" loading="lazy">@else<i class="material-icons cat-color-sinfoto">no_photography</i>@endif
+                                    @if($item['foto_url'])<img src="{{ $item['foto_url'] }}" alt="" loading="lazy" onerror="this.outerHTML='<i class=&quot;material-icons cat-color-sinfoto&quot;>no_photography</i>'">@else<i class="material-icons cat-color-sinfoto">no_photography</i>@endif
                                 </span>
                                 <span class="cat-color-nombre">Modelo</span>
                             </button>
@@ -196,7 +196,7 @@
                                     @if($sinFicha) disabled @else onclick="catElegirColor(this)" @endif
                                     title="{{ $c['color'] }}: {{ $c['total'] }} {{ $c['total'] === 1 ? 'unidad' : 'unidades' }}{{ $c['foto_url'] ? '' : ' · sin foto propia' }}">
                                 <span class="cat-color-foto">
-                                    @if($c['foto_url'])<img src="{{ $c['foto_url'] }}" alt="" loading="lazy">@else<i class="material-icons cat-color-sinfoto">no_photography</i>@endif
+                                    @if($c['foto_url'])<img src="{{ $c['foto_url'] }}" alt="" loading="lazy" onerror="this.outerHTML='<i class=&quot;material-icons cat-color-sinfoto&quot;>no_photography</i>'">@else<i class="material-icons cat-color-sinfoto">no_photography</i>@endif
                                     @if($c['total'])<span class="cat-color-total">{{ $c['total'] }}</span>@endif
                                 </span>
                                 <span class="cat-color-nombre"><span class="cat-color-muestra" style="background:{{ $c['muestra'] }};"></span><span>{{ $c['color'] }}</span></span>
