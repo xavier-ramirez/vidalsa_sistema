@@ -316,6 +316,11 @@
     // también cuenta como «no» (wifi sin salida: si no, cada clic esperaba 4 s + 10 s). Se borra
     // en cuanto un sondeo contesta.
     let intentoSinRespuesta = false;
+    // Sondeos SEGUIDOS sin respuesta (null). Uno solo puede ser un servidor lento; dos seguidos
+    // (el re-sondeo va cada 15 s, o el del clic) es el wifi sin salida (22-12-2026): antes la
+    // pantalla ya decía «Sin internet», pero al pulsar volvía a sondear 4 s y probaba el inicio
+    // normal 10 s más —14 s con el spinner, «congelado»— antes de entrar con lo guardado.
+    let nulosSeguidos = 0;
     const MS_NO_VIGENTE = 25000;   // más que MS_RESONDEO: el re-sondeo lo renueva antes de vencer
     function preguntar() {
         if (!sondeo) sondeo = hayServidor(4000).then(function (hay) {
@@ -323,9 +328,11 @@
             // contestó en 4 s (null) puede ser solo lento (recién desplegado, servidor frío, la app
             // bajando la versión nueva): al pulsar se prueba el inicio normal, que con sus topes termina
             // igual en lo guardado si de verdad no hay salida. Antes ese «lento» entraba sin servidor
-            // teniendo internet y luego pedía la clave otra vez.
+            // teniendo internet y luego pedía la clave otra vez. Desde el SEGUNDO null seguido ya no se
+            // espera: si solo era lento, reingreso.js canjea el pase en cuanto conteste.
             if (hay === true) intentoSinRespuesta = false;
-            const no = hay === false || (hay === null && intentoSinRespuesta);
+            nulosSeguidos = hay === null ? nulosSeguidos + 1 : 0;
+            const no = hay === false || (hay === null && (intentoSinRespuesta || nulosSeguidos >= 2));
             sondeo = null; sinServidor = !hay; ultimoNo = no ? Date.now() : 0; refrescarAccesos(); return hay;
         });
         return sondeo;
@@ -433,7 +440,7 @@
         if (window.OfflineAuth.tieneOffline()
             && (!navigator.onLine || (sinServidor && ultimoNo && Date.now() - ultimoNo < MS_NO_VIGENTE))) return Promise.resolve(false);
         // null (lento): se prueba el servidor, salvo que un intento anterior ya se quedara sin respuesta.
-        return preguntar().then(function (hay) { return hay === true || (hay === null && !intentoSinRespuesta); });
+        return preguntar().then(function (hay) { return hay === true || (hay === null && !intentoSinRespuesta && nulosSeguidos < 2); });
     };
 
     // Un intento no llegó al servidor (el inicio de sesión o la huella): desde aquí cuenta

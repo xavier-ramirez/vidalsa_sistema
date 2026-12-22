@@ -133,6 +133,10 @@ document.addEventListener('DOMContentLoaded', () => {
         '/admin/almacen/movimientos': 'almacen',
         '/admin/almacen/recepcion/nueva': 'almacen',
         '/admin/frentes/create': 'equipos',
+        // Registrar equipo (22-12-2026): formulario vacío que ya guarda por la bandeja sin internet;
+        // sus listas (tipos, marcas, frentes) se ponen al día con la copia de equipos, como Frentes.
+        // Antes solo lo guardaba el SW y sin red esperaba su tope antes de abrir.
+        '/admin/equipos/create': 'equipos',
         '/admin/consumibles/graficos': null,
         '/mapa': null,
     };
@@ -339,6 +343,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const rutas = Object.keys(PANTALLAS_LOCALES);
         const vigentes = new Set(rutas.map(clavePantalla));
         const enMenu = new Set(Array.from(document.querySelectorAll('a[href]'), (a) => rutaDe(a.href)));
+        // Registrar equipo no tiene <a>: lo abre el botón de Equipos (equipos_index.js · CREATE_URL).
+        // Se guarda igual si el usuario tiene el permiso (sin él daría 403 y no se guardaría).
+        if (window.CAN_CREATE_EQUIPOS) enMenu.add('/admin/equipos/create');
         caches.open(CACHE_PANTALLAS).then((c) => c.keys()
             .then((reqs) => Promise.all(reqs.filter((q) => !vigentes.has(q.url)).map((q) => c.delete(q))))
             .then(() => rutas.filter((r) => enMenu.has(r)).reduce((p, r) => p
