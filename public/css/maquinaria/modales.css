@@ -1,0 +1,111 @@
+/* ═══════════════════════════════════════════════════════════════════════════════
+   MODALES — diseño estándar con los colores del sistema (opción A, 22-12-2026, elegida
+   por el usuario entre tres propuestas): cabecera gris oscuro (#1e293b, la de «Alertas de
+   Documentos», que el usuario prefirió) con letras blancas y sus botones translúcidos;
+   botón principal azul marino (#00004d);
+   «Cancelar» blanco con borde gris; tarjeta con esquinas de 14 px y sombra.
+
+   Un solo archivo cargado en el <head> del layout, para no tocar modal por modal.
+   `html body` + !important porque varias cabeceras traen el color escrito en el HTML y
+   las hojas de cada módulo se cargan después.
+
+   Fuera a propósito (se quedan como estaban): el visor de PDF (#pdfPreviewModal), el GPS
+   (#gpsTrackerModal), las vistas previas de documentos con barra clara (acta de falla,
+   Nota de Entrega) y el panel de flota, cuya cabecera clara lleva el buscador.
+   El botón rojo de los avisos de error lo pinta layout_ui.js en línea y no se toca.
+
+   Las listas de selectores se repiten en cada regla (CSS no tiene variables para
+   selectores): un modal nuevo se suma en TODAS las reglas de su sección por igual.
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+/* ── Tarjeta ─────────────────────────────────────────────────────────────────── */
+html body .alm-modal,
+html body .lbr-modal,
+html body .cdash-modal,
+html body .alertas-modal-content,
+html body .fl-modal,
+html body .vf-box,
+html body .dtm-box,
+html body .modal-overlay:not(#pdfPreviewModal):not(#gpsTrackerModal) > .modal-content,
+html body .modal-overlay > .modal-card,
+html body #modalLimpiarRoles > div,
+html body .hd-pap-modal,
+html body .hd-cm-modal,
+html body .cons-exp-caja,
+html body .sin-equipos-modal {
+    border-radius: 14px !important;
+    box-shadow: 0 20px 45px -12px rgba(15, 23, 42, 0.45) !important;
+}
+
+/* ── Cabecera: gris oscuro, letras blancas (como «Alertas de Documentos») ─────── */
+html body :is(.alm-modal-head, .lbr-head, .cdash-head, .alertas-panel-header, .fl-modal-header:not([style*="#f1f5f9"]), .vf-head, .tipo-frente-cab, .cupos-modal-cab, .xc-cab, .hd-pap-head, .hd-cm-head, .cons-exp-cab, .sin-equipos-cab, #detailsModal > .modal-content > :first-child, #auxDetailsModal > .modal-content > :first-child, #movilizacionesModal > .modal-content > :first-child, #bulkLookupModal > .modal-content > :first-child, #anclajesListModal > .modal-content > :first-child, #modalLimpiarRoles > div > :first-child, .usuarios-side > .usr-panel.abierto > div:first-child) {
+    background: #1e293b !important;
+    color: #fff !important;
+    border-bottom: none !important;
+}
+html body :is(.alm-modal-head, .lbr-head, .cdash-head, .alertas-panel-header, .fl-modal-header:not([style*="#f1f5f9"]), .vf-head, .tipo-frente-cab, .cupos-modal-cab, .xc-cab, .hd-pap-head, .hd-cm-head, .cons-exp-cab, .sin-equipos-cab, #detailsModal > .modal-content > :first-child, #auxDetailsModal > .modal-content > :first-child, #movilizacionesModal > .modal-content > :first-child, #bulkLookupModal > .modal-content > :first-child, #anclajesListModal > .modal-content > :first-child, #modalLimpiarRoles > div > :first-child, .usuarios-side > .usr-panel.abierto > div:first-child) :is(h1, h2, h3, h4, h5) {
+    color: #fff !important;
+}
+/* Botones de la cabecera (cerrar, descargar, editar): los de Alertas (.alertas-header-btn). */
+html body :is(.alm-modal-head, .lbr-head, .cdash-head, .alertas-panel-header, .fl-modal-header:not([style*="#f1f5f9"]), .vf-head, .tipo-frente-cab, .cupos-modal-cab, .xc-cab, .hd-pap-head, .hd-cm-head, .cons-exp-cab, .sin-equipos-cab, #detailsModal > .modal-content > :first-child, #auxDetailsModal > .modal-content > :first-child, #movilizacionesModal > .modal-content > :first-child, #bulkLookupModal > .modal-content > :first-child, #anclajesListModal > .modal-content > :first-child, #modalLimpiarRoles > div > :first-child, .usuarios-side > .usr-panel.abierto > div:first-child) :is(button:not(.btn-primary-maquinaria), .alm-x, .lbr-x) {
+    background: rgba(255, 255, 255, 0.15) !important;
+    border: 1px solid rgba(255, 255, 255, 0.2) !important;
+    border-radius: 8px !important;
+    color: #fff !important;
+}
+html body :is(.alm-modal-head, .lbr-head, .cdash-head, .alertas-panel-header, .fl-modal-header:not([style*="#f1f5f9"]), .vf-head, .tipo-frente-cab, .cupos-modal-cab, .xc-cab, .hd-pap-head, .hd-cm-head, .cons-exp-cab, .sin-equipos-cab, #detailsModal > .modal-content > :first-child, #auxDetailsModal > .modal-content > :first-child, #movilizacionesModal > .modal-content > :first-child, #bulkLookupModal > .modal-content > :first-child, #anclajesListModal > .modal-content > :first-child, #modalLimpiarRoles > div > :first-child, .usuarios-side > .usr-panel.abierto > div:first-child) :is(button:not(.btn-primary-maquinaria), .alm-x, .lbr-x):hover {
+    background: rgba(255, 255, 255, 0.28) !important;
+}
+html body :is(.alm-modal-head, .lbr-head, .cdash-head, .alertas-panel-header, .fl-modal-header:not([style*="#f1f5f9"]), .vf-head, .tipo-frente-cab, .cupos-modal-cab, .xc-cab, .hd-pap-head, .hd-cm-head, .cons-exp-cab, .sin-equipos-cab, #detailsModal > .modal-content > :first-child, #auxDetailsModal > .modal-content > :first-child, #movilizacionesModal > .modal-content > :first-child, #bulkLookupModal > .modal-content > :first-child, #anclajesListModal > .modal-content > :first-child, #modalLimpiarRoles > div > :first-child, .usuarios-side > .usr-panel.abierto > div:first-child) button:not(.btn-primary-maquinaria) .material-icons {
+    color: #fff !important;
+}
+/* La X de Almacén y del escáner es el ícono suelto (<i>), no un botón: se le da la misma
+   caja de 30 px que a los botones (fonts.css limita .material-icons a 1em de ancho). */
+html body :is(.alm-modal-head, .lbr-head, .cdash-head, .alertas-panel-header, .fl-modal-header:not([style*="#f1f5f9"]), .vf-head, .tipo-frente-cab, .cupos-modal-cab, .xc-cab, .hd-pap-head, .hd-cm-head, .cons-exp-cab, .sin-equipos-cab, #detailsModal > .modal-content > :first-child, #auxDetailsModal > .modal-content > :first-child, #movilizacionesModal > .modal-content > :first-child, #bulkLookupModal > .modal-content > :first-child, #anclajesListModal > .modal-content > :first-child, #modalLimpiarRoles > div > :first-child, .usuarios-side > .usr-panel.abierto > div:first-child) :is(.alm-x, .lbr-x) {
+    box-sizing: border-box;
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+    max-width: none !important;
+    font-size: 18px !important;
+    opacity: 1 !important;
+}
+
+/* ── Botón principal: azul marino (el rojo de error queda rojo) ──────────────── */
+html body :is(.modal-overlay:not(#pdfPreviewModal):not(#gpsTrackerModal), .alm-modal-overlay, .alertas-modal-overlay, .lbr-overlay, .cdash-overlay, .fl-modal-overlay, .dtm-overlay, #vfModal, #modalLimpiarRoles, #hdPapeleraOverlay, #hdCmOverlay, .cons-exp-fondo, .sin-equipos-overlay) :is(.modal-btn-confirm, .fl-submit-btn, .vf-vincular, .falla-btn-primary, .btn-primary-maquinaria:not(.btn-secondary):not([style*="background"])):not(:disabled):not([style*="220, 38, 38"]):not([style*="#dc2626"]) {
+    background: #00004d !important;
+    color: #fff !important;
+    border: none !important;
+    border-radius: 8px !important;
+    box-shadow: 0 4px 8px rgba(0, 0, 77, 0.20) !important;
+}
+html body :is(.modal-overlay:not(#pdfPreviewModal):not(#gpsTrackerModal), .alm-modal-overlay, .alertas-modal-overlay, .lbr-overlay, .cdash-overlay, .fl-modal-overlay, .dtm-overlay, #vfModal, #modalLimpiarRoles, #hdPapeleraOverlay, #hdCmOverlay, .cons-exp-fondo, .sin-equipos-overlay) :is(.modal-btn-confirm, .fl-submit-btn, .vf-vincular, .falla-btn-primary, .btn-primary-maquinaria:not(.btn-secondary):not([style*="background"])):not(:disabled):hover {
+    filter: brightness(1.6);
+}
+/* Desactivado: gris, no un azul lavado que parezca roto. */
+html body :is(.modal-overlay:not(#pdfPreviewModal):not(#gpsTrackerModal), .alm-modal-overlay, .alertas-modal-overlay, .lbr-overlay, .cdash-overlay, .fl-modal-overlay, .dtm-overlay, #vfModal, #modalLimpiarRoles, #hdPapeleraOverlay, #hdCmOverlay, .cons-exp-fondo, .sin-equipos-overlay) :is(.modal-btn-confirm, .fl-submit-btn, .vf-vincular, .falla-btn-primary, .btn-primary-maquinaria:not(.btn-secondary):not([style*="background"])):disabled {
+    background: #e2e8f0 !important;
+    color: #94a3b8 !important;
+    border: none !important;
+    box-shadow: none !important;
+    cursor: not-allowed;
+}
+
+/* ── «Cancelar»: el mismo en todas (blanco con borde gris) ───────────────────── */
+html body :is(.modal-overlay:not(#pdfPreviewModal):not(#gpsTrackerModal), .alm-modal-overlay, .alertas-modal-overlay, .lbr-overlay, .cdash-overlay, .fl-modal-overlay, .dtm-overlay, #vfModal, #modalLimpiarRoles, #hdPapeleraOverlay, #hdCmOverlay, .cons-exp-fondo, .sin-equipos-overlay) :is(.modal-btn-cancel, .btn-secondary, .ent-btn-cancel, .cdir-btn-cancel, .dt-btn-cancel, .fl-btn-cancelar, .ajn-btn-cancelar, .cupos-cancelar, .btn-primary-maquinaria[style*="#e2e8f0"]) {
+    background: #fff !important;
+    color: #475569 !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+}
+html body :is(.modal-overlay:not(#pdfPreviewModal):not(#gpsTrackerModal), .alm-modal-overlay, .alertas-modal-overlay, .lbr-overlay, .cdash-overlay, .fl-modal-overlay, .dtm-overlay, #vfModal, #modalLimpiarRoles, #hdPapeleraOverlay, #hdCmOverlay, .cons-exp-fondo, .sin-equipos-overlay) :is(.modal-btn-cancel, .btn-secondary, .ent-btn-cancel, .cdir-btn-cancel, .dt-btn-cancel, .fl-btn-cancelar, .ajn-btn-cancelar, .cupos-cancelar, .btn-primary-maquinaria[style*="#e2e8f0"]):hover {
+    background: #f8fafc !important;
+}
+
+/* ── Campos: borde azul suave al escribir ────────────────────────────────────── */
+html body :is(.modal-overlay:not(#pdfPreviewModal):not(#gpsTrackerModal), .alm-modal-overlay, .alertas-modal-overlay, .lbr-overlay, .cdash-overlay, .fl-modal-overlay, .dtm-overlay, #vfModal, #modalLimpiarRoles, #hdPapeleraOverlay, #hdCmOverlay, .cons-exp-fondo, .sin-equipos-overlay) :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select):focus {
+    border-color: #0067b1 !important;
+    box-shadow: 0 0 0 3px rgba(0, 103, 177, 0.15) !important;
+    outline: none !important;
+}

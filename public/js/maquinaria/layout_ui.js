@@ -98,6 +98,23 @@ window.confirmarAccion = function (opciones, alConfirmar) {
     if (window.confirm(String(o.message || '').replace(/<[^>]+>/g, ''))) alConfirmar();
 };
 
+// Aviso de un solo botón con la ventana del sistema, en lugar del alert() gris del
+// navegador (22-12-2026: todos los avisos con el mismo diseño). `mensaje` es TEXTO: se
+// escapa, porque suele traer lo que respondió el servidor. tipo: error | warning | info | success.
+window.avisar = function (mensaje, tipo, titulo) {
+    var texto = String(mensaje == null ? '' : mensaje);
+    if (typeof window.showModal !== 'function' || !document.getElementById('standardModal')) { alert(texto); return; }
+    var t = tipo || 'error';
+    window.showModal({
+        type: t,
+        title: titulo || ({ error: 'Error', warning: 'Atención', success: 'Listo' }[t] || 'Aviso'),
+        message: texto.replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }),
+        confirmText: 'Entendido',
+        hideCancel: true,
+        disableAutoClose: true,
+    });
+};
+
 window.showModal = function (options) {
     const config = {
         type: 'info', // success, error, warning, info

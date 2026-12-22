@@ -645,7 +645,7 @@
         align-items: center;
         gap: 8px;
         padding: 10px 16px 8px;
-        background: #f8fafc;
+        background: #fff; /* blanco como la lista (antes #f8fafc, se notaba el corte) */
         border-bottom: 1px solid #e2e8f0;
     }
     .alertas-search-wrap {

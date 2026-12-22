@@ -202,7 +202,7 @@ const VidalsaWebAuthn = (() => {
         const sinGesto = !!(opts && opts.sinGesto);
         const fallo = (msg) => {
             if (sinGesto) { console.warn('Huella: ' + msg); return 'error'; }
-            alert(msg);
+            (window.avisar || alert)(msg);
             return false;
         };
         if (!(await plataformaDisponible())) {

@@ -365,8 +365,13 @@
         const f = fila(id);
         if (!f || sinConexion('eliminar el reporte')) return;
         const ref = (f.tipoReporte === 'extenso' && f.codigo) ? f.codigo : ((f.activo && f.activo.equipo) || ('#' + f.id));
-        if (!confirm('Eliminar definitivamente el reporte ' + ref + '?\n\nEsta acción es irreversible y no deja rastro.')) return;
+        window.confirmarAccion({
+            type: 'danger', title: 'Eliminar reporte', confirmText: 'Eliminar', cancelText: 'Cancelar',
+            message: '¿Eliminar definitivamente el reporte <b>' + window.escapeHtml(ref) + '</b>?\n\nEsta acción es irreversible y no deja rastro.',
+        }, function () { borrarFalla(f); });
+    };
 
+    function borrarFalla(f) {
         const fd = new FormData();
         fd.append('_method', 'DELETE');
         if (window.showPreloader) window.showPreloader();
@@ -380,7 +385,7 @@
         })
         .catch(e => { console.error(e); window.toast('Error de red', 'error'); })
         .finally(() => { if (window.hidePreloader) window.hidePreloader(); });
-    };
+    }
 
     window.submitCierreReporte = function () {
         if (!_cierreId || sinConexion('cerrar el reporte')) return;

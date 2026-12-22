@@ -399,7 +399,12 @@ window.catalogoArrancar = function (CAT_CFG) {
     // ── Borrar foto VEHÍCULO (permiso catalogo.foto): la del modelo o la del color que se ve ──
     window.catDeletePhoto = function (photoEl) {
         var id = photoEl.dataset.id, color = photoEl.dataset.color || '';
-        if (!confirm(color ? '¿Eliminar la foto del color ' + color + '?' : '¿Eliminar la foto de este modelo?')) return;
+        window.confirmarAccion({
+            type: 'danger', title: 'Eliminar foto', confirmText: 'Eliminar', cancelText: 'Cancelar',
+            message: color ? '¿Eliminar la foto del color <b>' + window.escapeHtml(color) + '</b>?' : '¿Eliminar la foto de este modelo?',
+        }, function () { catBorrarFotoVehiculo(photoEl, id, color); });
+    };
+    function catBorrarFotoVehiculo(photoEl, id, color) {
         if (typeof window.showPreloader === 'function') window.showPreloader();
         var url = CAT_CFG.urlCatalogo + '/' + id + '/photo' + (color ? '?color=' + encodeURIComponent(color) : '');
         window.apiFetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
@@ -418,11 +423,16 @@ window.catalogoArrancar = function (CAT_CFG) {
             if (window.hidePreloader) window.hidePreloader();
             window.toast('Error de red al eliminar la foto.', 'error');
         });
-    };
+    }
 
     // ── Borrar foto AUXILIAR (permiso catalogo.foto) ──
     window.auxCatDeletePhoto = function (photoEl) {
-        if (!confirm('¿Eliminar la foto de este modelo auxiliar?')) return;
+        window.confirmarAccion({
+            type: 'danger', title: 'Eliminar foto', confirmText: 'Eliminar', cancelText: 'Cancelar',
+            message: '¿Eliminar la foto de este modelo auxiliar?',
+        }, function () { auxCatBorrarFoto(photoEl); });
+    };
+    function auxCatBorrarFoto(photoEl) {
         var tipo = photoEl.dataset.tipo || '', marca = photoEl.dataset.marca || '',
             modelo = photoEl.dataset.modelo || '', anio = photoEl.dataset.anio || '';
         if (!tipo || !marca || !modelo) {
@@ -459,7 +469,7 @@ window.catalogoArrancar = function (CAT_CFG) {
             if (window.hidePreloader) window.hidePreloader();
             window.toast('Error de red al eliminar la foto.', 'error');
         });
-    };
+    }
 
     // ── Subida VEHÍCULO: la foto del modelo o la del color que se está viendo ──
     // En una tarjeta SIN FICHA primero se asegura la ficha (y se enlazan sus unidades); al

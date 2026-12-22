@@ -567,14 +567,14 @@ function pintarPorTipo(contId, datos) {
 window.descargarPanelHtmlFDM = async function(panelId, nombre) {
     const el = document.getElementById(panelId);
     if (!el || el.style.display === 'none') {
-        alert('El panel no está visible.'); return;
+        window.avisar('El panel no está visible.', 'warning'); return;
     }
     if (typeof html2canvas === 'undefined') {
         if (window.showPreloader) window.showPreloader();
         await ensureHtml2Canvas();
         if (window.hidePreloader) window.hidePreloader();
         if (typeof html2canvas === 'undefined') {
-            alert('Error al cargar la librería de captura.');
+            window.avisar('Error al cargar la librería de captura.');
             return;
         }
     }
@@ -637,7 +637,7 @@ window.descargarPanelHtmlFDM = async function(panelId, nombre) {
         // Sin este catch el fallo era MUDO: se pulsaba la camara y no bajaba nada,
         // sin aviso ni error en consola (la promesa quedaba rechazada y ya).
         console.error('[descargarPanelHtmlFDM]', err);
-        alert('No se pudo generar la imagen: ' + (err && err.message ? err.message : err));
+        window.avisar('No se pudo generar la imagen: ' + (err && err.message ? err.message : err));
     });
 };
 

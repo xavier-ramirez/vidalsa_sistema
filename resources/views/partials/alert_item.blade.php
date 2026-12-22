@@ -2,7 +2,6 @@
 @php
     $isExpired    = ($alert->status ?? 'expired') === 'expired';
     $iconColor    = $isExpired ? '#ef4444' : '#f59e0b';
-    $iconBgColor  = $isExpired ? '#fee2e2' : '#fef3c7';
     $icon         = $isExpired ? 'error' : 'schedule';
     $gestionadoPor = $alert->gestionado_por ?? null;
     $docType      = $alert->type_key;
@@ -34,8 +33,8 @@
      onmouseover="this.style.background='#f8fafc'"
      onmouseout="this.style.background='white'">
 
-    {{-- Icono lateral --}}
-    <div style="width: 34px; height: 34px; border-radius: 8px; background: {{ $iconBgColor }}; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+    {{-- Icono lateral: solo el signo, sin recuadro de color detrás (22-12-2026, pedido del usuario). --}}
+    <div style="width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
         <i class="material-icons" style="font-size: 18px; color: {{ $iconColor }};">{{ $icon }}</i>
     </div>
 

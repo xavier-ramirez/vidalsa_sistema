@@ -241,7 +241,7 @@
             "{{ asset('js/html2canvas.min.js') . '?v=' . @filemtime(public_path('js/html2canvas.min.js')) }}",
             function () { return typeof html2canvas !== 'undefined'; }
         ).then(cb).catch(function () {
-            alert('No se pudo cargar la librería de captura. Revisa tu conexión.');
+            window.avisar('No se pudo cargar la librería de captura. Revisa tu conexión.');
         });
     };
 

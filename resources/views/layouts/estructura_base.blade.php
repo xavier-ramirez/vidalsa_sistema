@@ -62,7 +62,10 @@
         href="{{ asset('css/maquinaria/menu.css') }}?v={{ @filemtime(public_path('css/maquinaria/menu.css')) }}">
     <link rel="stylesheet"
         href="{{ asset('css/maquinaria/catalogo.css') }}?v={{ @filemtime(public_path('css/maquinaria/catalogo.css')) }}">
-    {{-- fonts.css va DESPUÉS de estos tres: su .material-icons les gana por orden a igual
+    {{-- Diseño estándar de los modales (cabecera y botón azul marino → azul). --}}
+    <link rel="stylesheet"
+        href="{{ asset('css/maquinaria/modales.css') }}?v={{ @filemtime(public_path('css/maquinaria/modales.css')) }}">
+    {{-- fonts.css va DESPUÉS de estas hojas: su .material-icons les gana por orden a igual
          especificidad (ver .search-icon en estilos_globales.css). El <style> de más abajo, que
          va después de fonts.css, le cambia display y el suavizado en las páginas de este layout. --}}
     @include('layouts.partials.fuentes')
@@ -1073,8 +1076,20 @@
             text-align: center;
             padding: 0 4px;
         }
+        /* Círculo de 54 px con el glifo de 30 centrado: a 40 px el ícono se salía del círculo,
+           el display:inline-block de .material-icons (arriba) le ganaba al inline-flex de
+           .modal-icon y el max-width:1em de fonts.css lo dejaba en 30 px de ancho: el círculo
+           salía ovalado con el signo pegado arriba. El color lo da su tipo
+           (.modal-icon-error/-success/-warning/-info, estilos_globales). */
         #standardModal .modal-icon {
-            font-size: 40px !important;
+            display: inline-flex !important;
+            align-items: center;
+            justify-content: center;
+            width: 54px !important;
+            min-width: 54px !important;
+            max-width: none !important;
+            height: 54px !important;
+            font-size: 30px !important;
             margin-bottom: 10px !important;
         }
         #standardModal .modal-btn {
@@ -1084,8 +1099,7 @@
     </style>
     <div id="standardModal" class="modal-overlay" style="z-index: 1000001 !important;">
             <div class="modal-card">
-                <i id="modalIcon" class="material-icons modal-icon"
-                    style="color: var(--maquinaria-blue);">help_outline</i>
+                <i id="modalIcon" class="material-icons modal-icon modal-icon-info">help_outline</i>
                 <h3 id="modalTitle" class="modal-title">¿Confirmar Acción?</h3>
                 <p id="modalMessage" class="modal-message">¿Estás seguro de que deseas realizar esta acción?</p>
                 <div class="modal-footer">
