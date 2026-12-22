@@ -25,9 +25,10 @@
     }
     /* «¿Qué vas a registrar?» (22-12-2026): las tres opciones SIEMPRE en una fila y del mismo
        ancho (antes, en el teléfono, «Auxiliar» caía sola abajo y en PC se estiraban a lo ancho
-       de toda la pantalla). */
-    .cat-titulo { display: block; font-weight: 800; margin-bottom: 12px; color: var(--maquinaria-dark-blue); font-size: 15px; }
-    .cat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; max-width: 720px; }
+       de toda la pantalla). Prefijo reg-: .cat-grid ya es del Catálogo y tiene reglas globales
+       (body:has(.cat-grid) en estilos_globales.css y catalogo.css) que cambiarían esta página. */
+    .reg-cat-titulo { display: block; font-weight: 800; margin-bottom: 12px; color: var(--maquinaria-dark-blue); font-size: 15px; }
+    .reg-cat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; max-width: 720px; }
     .cat-card {
         min-width: 0;
         padding: 16px 8px 14px;
@@ -55,7 +56,7 @@
     .cat-card .cat-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.3px; line-height: 1.25; color: #334155; }
     .cat-card.active .cat-label { color: #0067b1; }
     @media (max-width: 480px) {
-        .cat-grid { gap: 8px; }
+        .reg-cat-grid { gap: 8px; }
         .cat-card { padding: 12px 4px 10px; gap: 6px; }
         .cat-card .cat-icon { font-size: 22px; width: 42px; height: 42px; min-width: 42px; }
         .cat-card .cat-label { font-size: 10.5px; letter-spacing: 0; }
@@ -128,8 +129,8 @@
 
         {{-- ═══ SELECTOR DE CATEGORÍA ═══ --}}
         <div style="margin-bottom: 24px;">
-            <label class="cat-titulo">¿Qué vas a registrar?</label>
-            <div class="cat-grid">
+            <label class="reg-cat-titulo">¿Qué vas a registrar?</label>
+            <div class="reg-cat-grid">
                 <div class="cat-card" onclick="window.switchUnifiedMode('liviana')" id="catLiviana">
                     <i class="material-icons cat-icon">directions_car</i>
                     <span class="cat-label">Flota Liviana</span>
