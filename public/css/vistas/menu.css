@@ -221,11 +221,6 @@
     /* Sin las notas de abajo el modal ya no necesita 420px: se estrecha a lo que ocupan
        las dos opciones, que es lo único que hay que leer. */
     .formato-modal-content { max-width: 320px; max-height: none; }
-    /* Título centrado y la ✕ flotando a la derecha (como los modales del módulo Almacén):
-       con el título a la izquierda, en un modal tan estrecho quedaba descuadrado. */
-    .formato-modal-content .alertas-panel-header { position: relative; justify-content: center; }
-    .formato-modal-content .alertas-panel-title { justify-content: center; }
-    .formato-modal-content .alertas-header-btn { position: absolute; top: 50%; right: 12px; transform: translateY(-50%); }
     .formato-modal-body { padding: 18px 20px 22px; }
     .formato-modal-texto {
         margin: 0 0 16px; text-align: center;
@@ -623,11 +618,16 @@
 
     /* ── Partes de la tarjeta del modal de Alertas (y del de formato, que la reutiliza):
          encabezado oscuro, barra del buscador y cuerpo con la lista. ── */
+    /* Título centrado y los botones flotando a la derecha, en los DOS modales que usan este
+       encabezado (Alertas y Descargar reporte), como los del módulo Almacén. El relleno de
+       84 px a los lados deja sitio a los dos botones (descargar y cerrar) sin que el título
+       se les meta debajo. */
     .alertas-panel-header {
+        position: relative;
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        padding: 12px 16px;
+        justify-content: center;
+        padding: 12px 84px;
         background: #1e293b;
         color: #fff;
     }
@@ -640,6 +640,18 @@
         letter-spacing: 0.2px;
     }
     .alertas-panel-title .material-icons { font-size: 20px; color: #ffffff; }
+    .alertas-panel-header > :not(.alertas-panel-title) {
+        position: absolute;
+        top: 50%;
+        right: 12px;
+        transform: translateY(-50%);
+    }
+    /* En el teléfono el título partía en dos líneas: un punto menos de letra y de hueco. */
+    @media (max-width: 480px) {
+        .alertas-panel-header { padding: 12px 80px; }
+        .alertas-panel-title { gap: 6px; font-size: 13px; white-space: nowrap; }
+        .alertas-panel-title .material-icons { font-size: 18px; }
+    }
     .alertas-panel-toolbar {
         display: flex;
         align-items: center;
