@@ -1,0 +1,84 @@
+/* ═══════════════════════════════════════════════════════════════════════════════
+   MODALES — un solo aspecto en todo el sistema (22-12-2026, pedido del usuario):
+   el de «Tu sesión está por expirar» (resources/views/partials/session_timeout.blade.php),
+   que a su vez copia la tarjeta del login: blanca, esquinas de 16 px, borde gris suave,
+   sombra, títulos oscuros y el botón principal azul marino → azul.
+
+   Va en UN archivo, cargado en el <head> del layout, para no tocar modal por modal: cada
+   módulo pintaba su cabecera oscura (#1e293b o #00004d) con letras e íconos blancos. Aquí
+   la cabecera pasa a blanca y lo blanco de adentro a oscuro. `html body` + !important
+   porque varias cabeceras traen el color escrito en el HTML (style="…") y las hojas de cada
+   módulo se cargan después de esta.
+
+   La lista de cabeceras se repite en cada regla de «Cabecera» (CSS no tiene variables para
+   selectores): un modal nuevo con cabecera oscura se suma en TODAS esas reglas por igual.
+
+   Qué NO cambia: tamaños, anchos, el contenido, los colores de estado (rojos, verdes,
+   insignias), las tablas y el botón rojo de los avisos de error (.modal-btn-peligro,
+   layout_ui.js).
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+/* ── Tarjeta ─────────────────────────────────────────────────────────────────── */
+html body .alm-modal,
+html body .lbr-modal,
+html body .cdash-modal,
+html body .alertas-modal-content,
+html body .fl-modal,
+html body .vf-box,
+html body .ent-doc-box,
+html body .dtm-box,
+html body .modal-overlay > .modal-content,
+html body .modal-overlay > .modal-card,
+html body #modalLimpiarRoles > div,
+html body .hd-pap-modal,
+html body .hd-cm-modal,
+html body .cons-exp-caja,
+html body .sin-equipos-modal {
+    border-radius: 16px !important;
+    border: 1px solid #e2e8f0 !important;
+    box-shadow: 0 20px 45px -12px rgba(15, 23, 42, 0.30) !important;
+}
+
+/* ── Cabecera: blanca, letras oscuras ────────────────────────────────────────── */
+html body :is(.alm-modal-head, .lbr-head, .cdash-head, .alertas-panel-header, .fl-modal-header, .vf-head, .ent-doc-bar, .tipo-frente-cab, .fleet-dashboard-header, .cupos-modal-cab, .xc-cab, .hd-pap-head, .hd-cm-head, .cons-exp-cab, .sin-equipos-cab, #anclajesListModal > .modal-content > :first-child, #detailsModal > .modal-content > :first-child, #auxDetailsModal > .modal-content > :first-child, #movilizacionesModal > .modal-content > :first-child, #bulkLookupModal > .modal-content > :first-child, #modalLimpiarRoles > div > :first-child, .usuarios-side > .usr-panel.abierto > div:first-child) {
+    background: #fff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+}
+/* Lo que venía en blanco para leerse sobre lo oscuro: títulos y textos. */
+html body :is(.alm-modal-head, .lbr-head, .cdash-head, .alertas-panel-header, .fl-modal-header, .vf-head, .ent-doc-bar, .tipo-frente-cab, .fleet-dashboard-header, .cupos-modal-cab, .xc-cab, .hd-pap-head, .hd-cm-head, .cons-exp-cab, .sin-equipos-cab, #anclajesListModal > .modal-content > :first-child, #detailsModal > .modal-content > :first-child, #auxDetailsModal > .modal-content > :first-child, #movilizacionesModal > .modal-content > :first-child, #bulkLookupModal > .modal-content > :first-child, #modalLimpiarRoles > div > :first-child, .usuarios-side > .usr-panel.abierto > div:first-child) :is(h1, h2, h3, h4, h5, span, strong, div, label) {
+    color: #0f172a !important;
+}
+html body :is(.alm-modal-head, .lbr-head, .cdash-head, .alertas-panel-header, .fl-modal-header, .vf-head, .ent-doc-bar, .tipo-frente-cab, .fleet-dashboard-header, .cupos-modal-cab, .xc-cab, .hd-pap-head, .hd-cm-head, .cons-exp-cab, .sin-equipos-cab, #anclajesListModal > .modal-content > :first-child, #detailsModal > .modal-content > :first-child, #auxDetailsModal > .modal-content > :first-child, #movilizacionesModal > .modal-content > :first-child, #bulkLookupModal > .modal-content > :first-child, #modalLimpiarRoles > div > :first-child, .usuarios-side > .usr-panel.abierto > div:first-child) :is(h1, h2, h3, h4) {
+    font-weight: 800 !important;
+}
+/* Subtítulos y textos chicos: gris, como «Inactividad detectada». */
+html body :is(.alm-modal-head, .lbr-head, .cdash-head, .alertas-panel-header, .fl-modal-header, .vf-head, .ent-doc-bar, .tipo-frente-cab, .fleet-dashboard-header, .cupos-modal-cab, .xc-cab, .hd-pap-head, .hd-cm-head, .cons-exp-cab, .sin-equipos-cab, #anclajesListModal > .modal-content > :first-child, #detailsModal > .modal-content > :first-child, #auxDetailsModal > .modal-content > :first-child, #movilizacionesModal > .modal-content > :first-child, #bulkLookupModal > .modal-content > :first-child, #modalLimpiarRoles > div > :first-child, .usuarios-side > .usr-panel.abierto > div:first-child) :is(p, small) {
+    color: #64748b !important;
+}
+/* Íconos de la cabecera: el azul del sistema … */
+html body :is(.alm-modal-head, .lbr-head, .cdash-head, .alertas-panel-header, .fl-modal-header, .vf-head, .ent-doc-bar, .tipo-frente-cab, .fleet-dashboard-header, .cupos-modal-cab, .xc-cab, .hd-pap-head, .hd-cm-head, .cons-exp-cab, .sin-equipos-cab, #anclajesListModal > .modal-content > :first-child, #detailsModal > .modal-content > :first-child, #auxDetailsModal > .modal-content > :first-child, #movilizacionesModal > .modal-content > :first-child, #bulkLookupModal > .modal-content > :first-child, #modalLimpiarRoles > div > :first-child, .usuarios-side > .usr-panel.abierto > div:first-child) :is(.material-icons, [class^="icono-"], [class*=" icono-"]) {
+    color: #0067b1 !important;
+}
+/* … y sus botones (cerrar, descargar, editar, GPS): grises, sobre gris muy claro. */
+html body :is(.alm-modal-head, .lbr-head, .cdash-head, .alertas-panel-header, .fl-modal-header, .vf-head, .ent-doc-bar, .tipo-frente-cab, .fleet-dashboard-header, .cupos-modal-cab, .xc-cab, .hd-pap-head, .hd-cm-head, .cons-exp-cab, .sin-equipos-cab, #anclajesListModal > .modal-content > :first-child, #detailsModal > .modal-content > :first-child, #auxDetailsModal > .modal-content > :first-child, #movilizacionesModal > .modal-content > :first-child, #bulkLookupModal > .modal-content > :first-child, #modalLimpiarRoles > div > :first-child, .usuarios-side > .usr-panel.abierto > div:first-child) :is(button, a, .alm-x, .cdash-x, .vf-x, .ent-doc-close, .hd-pap-cerrar, .cons-exp-x),
+html body :is(.alm-modal-head, .lbr-head, .cdash-head, .alertas-panel-header, .fl-modal-header, .vf-head, .ent-doc-bar, .tipo-frente-cab, .fleet-dashboard-header, .cupos-modal-cab, .xc-cab, .hd-pap-head, .hd-cm-head, .cons-exp-cab, .sin-equipos-cab, #anclajesListModal > .modal-content > :first-child, #detailsModal > .modal-content > :first-child, #auxDetailsModal > .modal-content > :first-child, #movilizacionesModal > .modal-content > :first-child, #bulkLookupModal > .modal-content > :first-child, #modalLimpiarRoles > div > :first-child, .usuarios-side > .usr-panel.abierto > div:first-child) :is(button, a, .alm-x, .cdash-x, .vf-x, .ent-doc-close, .hd-pap-cerrar, .cons-exp-x) :is(.material-icons, span) {
+    color: #64748b !important;
+}
+html body :is(.alm-modal-head, .lbr-head, .cdash-head, .alertas-panel-header, .fl-modal-header, .vf-head, .ent-doc-bar, .tipo-frente-cab, .fleet-dashboard-header, .cupos-modal-cab, .xc-cab, .hd-pap-head, .hd-cm-head, .cons-exp-cab, .sin-equipos-cab, #anclajesListModal > .modal-content > :first-child, #detailsModal > .modal-content > :first-child, #auxDetailsModal > .modal-content > :first-child, #movilizacionesModal > .modal-content > :first-child, #bulkLookupModal > .modal-content > :first-child, #modalLimpiarRoles > div > :first-child, .usuarios-side > .usr-panel.abierto > div:first-child) button {
+    background: #f1f5f9 !important;
+    border-color: #e2e8f0 !important;
+}
+html body :is(.alm-modal-head, .lbr-head, .cdash-head, .alertas-panel-header, .fl-modal-header, .vf-head, .ent-doc-bar, .tipo-frente-cab, .fleet-dashboard-header, .cupos-modal-cab, .xc-cab, .hd-pap-head, .hd-cm-head, .cons-exp-cab, .sin-equipos-cab, #anclajesListModal > .modal-content > :first-child, #detailsModal > .modal-content > :first-child, #auxDetailsModal > .modal-content > :first-child, #movilizacionesModal > .modal-content > :first-child, #bulkLookupModal > .modal-content > :first-child, #modalLimpiarRoles > div > :first-child, .usuarios-side > .usr-panel.abierto > div:first-child) button:hover {
+    background: #e2e8f0 !important;
+}
+
+/* ── Botón principal: el degradado de «Mantener Sesión» / «Iniciar sesión» ─────── */
+html body :is(.modal-overlay, .alm-modal-overlay, .alertas-modal-overlay, .lbr-overlay, .cdash-overlay, .fl-modal-overlay, .ent-doc-overlay, .dtm-overlay, #vfModal, #webauthnModal, #modalLimpiarRoles, #hdPapeleraOverlay, #hdCmOverlay, .cons-exp-fondo, .sin-equipos-overlay) :is(.modal-btn-confirm:not(.modal-btn-peligro), .fl-submit-btn, .vf-vincular, .falla-btn-primary, #webauthnAccept, .btn-primary-maquinaria:not(.btn-secondary):not([style*="background"])):not(:disabled) {
+    background: linear-gradient(135deg, #00004d 0%, #0067b1 100%) !important;
+    color: #fff !important;
+    border: none !important;
+    border-radius: 8px !important;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1) !important;
+}

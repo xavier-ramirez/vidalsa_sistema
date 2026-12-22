@@ -62,7 +62,10 @@
         href="{{ asset('css/maquinaria/menu.css') }}?v={{ @filemtime(public_path('css/maquinaria/menu.css')) }}">
     <link rel="stylesheet"
         href="{{ asset('css/maquinaria/catalogo.css') }}?v={{ @filemtime(public_path('css/maquinaria/catalogo.css')) }}">
-    {{-- fonts.css va DESPUÉS de estos tres: su .material-icons les gana por orden a igual
+    {{-- Un solo aspecto para todos los modales (el de «Tu sesión está por expirar»). --}}
+    <link rel="stylesheet"
+        href="{{ asset('css/maquinaria/modales.css') }}?v={{ @filemtime(public_path('css/maquinaria/modales.css')) }}">
+    {{-- fonts.css va DESPUÉS de estas hojas: su .material-icons les gana por orden a igual
          especificidad (ver .search-icon en estilos_globales.css). El <style> de más abajo, que
          va después de fonts.css, le cambia display y el suavizado en las páginas de este layout. --}}
     @include('layouts.partials.fuentes')

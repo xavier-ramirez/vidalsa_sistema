@@ -163,6 +163,7 @@ window.showModal = function (options) {
             iconEl.innerText = 'error';
             iconEl.classList.add('modal-icon-error');
             confirmBtn.style.backgroundColor = '#dc2626'; // Keep red for errors
+            confirmBtn.classList.add('modal-btn-peligro'); // modales.css no le pone el degradado azul
             break;
         case 'warning':
             iconEl.innerText = 'warning';
