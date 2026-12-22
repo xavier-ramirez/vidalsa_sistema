@@ -23,27 +23,43 @@
             margin-right: 0 !important;
         }
     }
+    /* «¿Qué vas a registrar?» (22-12-2026): las tres opciones SIEMPRE en una fila y del mismo
+       ancho (antes, en el teléfono, «Auxiliar» caía sola abajo y en PC se estiraban a lo ancho
+       de toda la pantalla). */
+    .cat-titulo { display: block; font-weight: 800; margin-bottom: 12px; color: var(--maquinaria-dark-blue); font-size: 15px; }
+    .cat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; max-width: 720px; }
     .cat-card {
-        flex: 1;
-        min-width: 100px;
-        padding: 14px 10px;
-        border-radius: 12px;
-        border: 2px solid #e2e8f0;
-        background: #f8fafc;
+        min-width: 0;
+        padding: 16px 8px 14px;
+        border-radius: 14px;
+        border: 1.5px solid #e2e8f0;
+        background: #fff;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
         cursor: pointer;
         text-align: center;
-        transition: all 0.25s;
+        transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 6px;
+        gap: 8px;
+        -webkit-tap-highlight-color: transparent;
     }
-    .cat-card:hover { border-color: #94a3b8; background: #f1f5f9; }
+    .cat-card:hover { border-color: #93c5fd; box-shadow: 0 4px 12px rgba(0, 103, 177, 0.10); }
     .cat-card.active { border-color: #0067b1; background: #eff6ff; box-shadow: 0 0 0 3px rgba(0,103,177,0.15); }
-    .cat-card .cat-icon { font-size: 32px; transition: color 0.25s; color: #94a3b8; }
-    .cat-card.active .cat-icon { color: #0067b1; }
-    .cat-card .cat-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.3px; color: #64748b; }
+    .cat-card .cat-icon {
+        font-size: 26px; width: 50px; height: 50px; min-width: 50px; flex: 0 0 auto; box-sizing: border-box; border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        background: #e8f1fa; color: #0067b1; transition: background 0.2s, color 0.2s;
+    }
+    .cat-card.active .cat-icon { background: #0067b1; color: #fff; }
+    .cat-card .cat-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.3px; line-height: 1.25; color: #334155; }
     .cat-card.active .cat-label { color: #0067b1; }
+    @media (max-width: 480px) {
+        .cat-grid { gap: 8px; }
+        .cat-card { padding: 12px 4px 10px; gap: 6px; }
+        .cat-card .cat-icon { font-size: 22px; width: 42px; height: 42px; min-width: 42px; }
+        .cat-card .cat-label { font-size: 10.5px; letter-spacing: 0; }
+    }
     .custom-form-autocomplete { position: relative; width: 100%; }
     .custom-form-autocomplete .dropdown-list {
         position: absolute; top: 100%; left: 0; right: 0; background: white;
@@ -112,10 +128,8 @@
 
         {{-- ═══ SELECTOR DE CATEGORÍA ═══ --}}
         <div style="margin-bottom: 24px;">
-            <label style="display: block; font-weight: 700; margin-bottom: 10px; color: var(--maquinaria-dark-blue); font-size: 14px;">
-                ¿Qué vas a registrar?
-            </label>
-            <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+            <label class="cat-titulo">¿Qué vas a registrar?</label>
+            <div class="cat-grid">
                 <div class="cat-card" onclick="window.switchUnifiedMode('liviana')" id="catLiviana">
                     <i class="material-icons cat-icon">directions_car</i>
                     <span class="cat-label">Flota Liviana</span>
