@@ -1273,3 +1273,14 @@
             font-size: 14px !important;
         }
     }
+
+/* ── Modal «Descargar Excel» (22-12-2026): dos opciones como botones grandes ── */
+.alm-excel-op {
+    display: flex; align-items: center; gap: 12px; width: 100%;
+    padding: 12px 14px; border: 1px solid #cbd5e1; border-radius: 10px;
+    background: #fff; text-align: left; cursor: pointer; font: inherit;
+}
+.alm-excel-op:hover, .alm-excel-op:focus-visible { border-color: #1b365d; background: #f8fafc; }
+.alm-excel-op > .material-icons { color: #1b365d; }
+.alm-excel-op strong { display: block; color: #0f172a; }
+.alm-excel-op small { font-size: 12px; color: #64748b; }

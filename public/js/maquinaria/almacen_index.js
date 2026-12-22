@@ -1960,20 +1960,43 @@
             // almacenes" (almBtnNuevoAlmacen), que llama directo a window.almAbrirAlmacen.
             case 'admin':    if (window.almAbrirAdminAlmacenes) window.almAbrirAdminAlmacenes(); break;
             case 'producto': if (window.almAbrirProducto)       window.almAbrirProducto();       break;
-            case 'export':
-                // El Excel trae los productos que filtra la tabla, sin partir en páginas: los
-                // resuelve la copia local, puesta al día en este momento, con filtros() —la única
-                // fuente de verdad de los filtros activos— y el servidor arma el archivo con esos
-                // ids y el stock de la base.
-                window.exportarDesdeCopia('almacen', function (vista) {
-                    var fd = new FormData();
-                    fd.append('id_almacen', val('almSelAlmacen'));
-                    fd.append('ids', window.AlmacenLocal.idsInventario(vista, Object.fromEntries(filtros()), POR_DEFECTO).join(','));
-                    return window.descargarArchivo(CFG.rutas.export, fd, 'Copia_Inventario.xlsx', 'No se pudo generar el Excel.');
-                });
-                break;
+            case 'export': almPreguntarExcel(); break;
         }
     };
+
+    // Excel del inventario (22-12-2026): antes de bajar se pregunta qué se quiere —
+    //   · «Todo el catálogo»: todas las descripciones (las de stock 0 también), sin filtros,
+    //     con el stock del almacén elegido (incluir_cero=1).
+    //   · «Solo con stock»: lo de siempre, los productos que filtra la tabla con saldo > 0.
+    // Modal propio (#almExcelModal, index.blade.php) con la X arriba como los demás del módulo:
+    // cerrarlo no baja nada.
+    function almExportar(catalogo) {
+        almCerrar('almExcelModal');
+        // Los ids los resuelve la copia local, puesta al día en este momento, con filtros()
+        // —la única fuente de verdad de los filtros activos— y el servidor arma el archivo con
+        // esos ids y el stock de la base.
+        window.exportarDesdeCopia('almacen', function (vista) {
+            var f = Object.fromEntries(filtros());
+            if (catalogo) f = { id_almacen: f.id_almacen, ver_todo: '1' };
+            var fd = new FormData();
+            fd.append('id_almacen', val('almSelAlmacen'));
+            fd.append('ids', window.AlmacenLocal.idsInventario(vista, f, POR_DEFECTO).join(','));
+            if (catalogo) fd.append('incluir_cero', '1');
+            return window.descargarArchivo(CFG.rutas.export, fd,
+                catalogo ? 'Catalogo_Inventario.xlsx' : 'Copia_Inventario.xlsx', 'No se pudo generar el Excel.');
+        });
+    }
+    window.almExportarCatalogo = function () { almExportar(true); };
+    window.almExportarConStock = function () { almExportar(false); };
+    function almPreguntarExcel() {
+        // Las cifras del Consolidado (ya con miles con punto); sin ellas, el texto genérico.
+        var txt = function (id) { var e = el(id); var t = e ? e.textContent.trim() : ''; return t === '—' ? '' : t; };
+        var total = txt('almStatsTotal'), conStock = txt('almStatsConSaldo');
+        var cat = el('almExcelCatDet'), stk = el('almExcelStockDet');
+        if (cat) cat.textContent = (total ? total + ' descripciones' : 'Todas las descripciones') + ', también las que están en 0';
+        if (stk) stk.textContent = 'Los productos con existencia' + (conStock ? ' (' + conStock + ')' : '') + ', con los filtros de la tabla';
+        almOpen('almExcelModal');
+    }
 
     // ═══════════════════════════════════════════════════════════════════════
     //  ETIQUETAS CON CÓDIGO DE BARRAS + ESCANEO  (como las de producto del supermercado)

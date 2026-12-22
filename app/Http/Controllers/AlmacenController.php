@@ -1830,7 +1830,8 @@ class AlmacenController extends Controller
      * Si el usuario filtró un almacén, sólo se exporta la columna de stock de ESE almacén
      * (sin TOTAL — el saldo es el mismo). Si no hay filtro, se exporta una columna STOCK por
      * cada almacén visible al usuario más una columna TOTAL a la derecha.
-     * Solo se incluyen productos con saldo total > 0 (los de stock 0 o negativo se omiten).
+     * Solo se incluyen productos con saldo total > 0 (los de stock 0 o negativo se omiten),
+     * salvo con incluir_cero=1 («Todo el catálogo» al pulsar el botón): ahí van todos los ids.
      */
     public function export(Request $request)
     {
@@ -1862,7 +1863,9 @@ class AlmacenController extends Controller
         // Productos a exportar = los que filtra la tabla: el navegador los resuelve en su copia
         // local (AlmacenLocal.idsInventario) y manda sus ids en un solo campo separado por comas
         // (como ids[] se cortaría en max_input_vars, 1000). El Excel va alfabético a propósito
-        // (se lee y se filtra con Excel) y salta las filas en saldo 0 (a pedido del cliente).
+        // (se lee y se filtra con Excel) y salta las filas en saldo 0 (a pedido del cliente),
+        // salvo «Todo el catálogo» (incluir_cero).
+        $conCero = $request->boolean('incluir_cero');
         $productos = ProductoInventario::whereIn('ID_PRODUCTO', IdsEnviados::leer($request->input('ids')))
             ->orderBy('NOMBRE')
             ->get(['ID_PRODUCTO', 'CODIGO', 'NOMBRE', 'UM', 'CATEGORIA']);
@@ -1927,7 +1930,8 @@ class AlmacenController extends Controller
         $this->insertarLogoCorporativo($sheet, ['A','B'], [1,2,3]);
 
         $sheet->mergeCells('C1:E3');
-        $titleText = "COPIA DE INVENTARIO\n" . ($idAlmacenSel ? 'FRENTE DE TRABAJO: "' . $tituloFrente . '"' : 'COPIA DE BASE DE DATOS DEL INVENTARIO');
+        $titleText = ($conCero ? "CATÁLOGO DE INVENTARIO\n" : "COPIA DE INVENTARIO\n")
+            . ($idAlmacenSel ? 'FRENTE DE TRABAJO: "' . $tituloFrente . '"' : 'COPIA DE BASE DE DATOS DEL INVENTARIO');
         $sheet->setCellValue('C1', $titleText);
         $sheet->getStyle('C1')->getAlignment()->setWrapText(true);
         $sheet->getStyle('C1')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
@@ -1987,6 +1991,9 @@ class AlmacenController extends Controller
         $sheet->getColumnDimension('E')->setWidth(22);
         foreach ($stockCols as $col) $sheet->getColumnDimension($col)->setWidth(18);
         if ($totalCol) $sheet->getColumnDimension($totalCol)->setWidth(12);
+        // Con un solo almacén, EDICION / REVISION / FECHA quedan en UNA columna: a 18 la
+        // «FECHA: dd/mm/aaaa» (negrita 11) salía cortada. 23 la deja entera, una debajo de otra.
+        if (!$totalCol && count($stockCols) === 1) $sheet->getColumnDimension($stockCols[0])->setWidth(23);
 
         // ── Filas de datos ────────────────────────────────────────────────────
         $rowNum = 6;
@@ -2004,7 +2011,9 @@ class AlmacenController extends Controller
             // negativo, la fila se omite (a pedido del cliente). El mínimo se sigue
             // calculando para resaltar las filas bajo mínimo, aunque su columna ya no
             // se muestre en el archivo.
-            if ($total <= 0) {
+            // «Todo el catálogo» (incluir_cero, 22-12-2026): el usuario lo elige al pulsar el
+            // botón y trae también las descripciones sin saldo.
+            if ($total <= 0 && !$conCero) {
                 continue;
             }
 
@@ -2082,7 +2091,7 @@ class AlmacenController extends Controller
         $tempFile = tempnam(sys_get_temp_dir(), 'inv_');
         $writer->save($tempFile);
 
-        $fileName = 'Copia_Inventario_' . str_replace([' ', '/'], '_', $tituloFrente) . '_' . date('Y-m-d_H-i') . '.xlsx';
+        $fileName = ($conCero ? 'Catalogo_Inventario_' : 'Copia_Inventario_') . str_replace([' ', '/'], '_', $tituloFrente) . '_' . date('Y-m-d_H-i') . '.xlsx';
 
         return response()->download($tempFile, $fileName, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

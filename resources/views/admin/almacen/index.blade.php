@@ -433,6 +433,30 @@
 
 {{-- ════════════════════════ MODALES ════════════════════════ --}}
 
+{{-- ── Modal: Descargar Excel (22-12-2026) — elegir «Todo el catálogo» o «Solo con stock».
+     El detalle de cada opción (con las cifras del Consolidado) lo escribe almPreguntarExcel
+     (almacen_index.js) al abrir: una sola fuente para ese texto. --}}
+<div id="almExcelModal" class="alm-modal-overlay">
+    <div class="alm-modal" style="max-width:400px;">
+        <div class="alm-modal-head">
+            <h3><i class="material-icons" style="font-size:20px;">download</i> Descargar Excel</h3>
+            <i class="material-icons alm-x" onclick="almCerrar('almExcelModal')">close</i>
+        </div>
+        <div class="alm-modal-body" style="gap:8px;">
+            <button type="button" class="alm-excel-op" onclick="window.almExportarCatalogo()">
+                <i class="material-icons">menu_book</i>
+                <span><strong>Todo el catálogo</strong>
+                    <small id="almExcelCatDet"></small></span>
+            </button>
+            <button type="button" class="alm-excel-op" onclick="window.almExportarConStock()">
+                <i class="material-icons">inventory_2</i>
+                <span><strong>Solo con stock</strong>
+                    <small id="almExcelStockDet"></small></span>
+            </button>
+        </div>
+    </div>
+</div>
+
 {{-- ── Modal: Generar etiquetas (cantidad y tamaño; Aceptar abre la vista previa) ──
      Sin gate de permiso (read-only, igual que el export). idsCsv lo fija quien lo
      abre: dropdown Acciones (vacío = filtro de categoría actual), barra de selección

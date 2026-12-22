@@ -33,7 +33,8 @@
  *     encuentra nada y lo escrito no está en ningún producto, perdona UN error de tipeo en
  *     las palabras que no salen en NINGÚN producto (hasta 3 de 4 a 16 letras; las que sí
  *     existen se buscan tal cual, así que la frase puede ser larga) y avisa que son parecidos.
- *   · El inventario sin filtro abre VACÍO; el Consolidado es siempre del almacén entero.
+ *   · El inventario sin filtro abre VACÍO; el Consolidado no mira los filtros: «Productos» es
+ *     el catálogo entero y «Con stock» / «Stock bajo», del almacén entero.
  *   · Las cantidades se suman por producto (un almacén multi-proyecto tiene una fila por
  *     proyecto); el reparto por proyecto solo existe donde el almacén separa.
  */
@@ -556,13 +557,15 @@
         return conPerdonDeTipeo(ctx, f, 0, (conPerdon) => filtrarInventario(ctx, sal, f, conPerdon))[0].map((p) => p.id);
     }
 
-    // Consolidado: siempre del almacén entero, sin los filtros de la tabla.
+    // Consolidado, sin los filtros de la tabla. «Productos» = el CATÁLOGO entero (las mismas
+    // descripciones para todos los almacenes, sin la papelera), igual en cualquier almacén;
+    // «Con stock» y «Stock bajo» son del almacén elegido.
     function statsInventario(ctx, sal) {
         const s = { total: 0, con_saldo: 0, stock_bajo: 0 };
+        ctx.productos.forEach((p) => { if (p.activo) s.total++; });
         sal.forEach((a, id) => {
             const p = ctx.productos.get(id);
             if (!p || !p.activo) return;
-            s.total++;
             if (a.cant > 0) s.con_saldo++;
             if (a.min !== null && a.cant <= a.min) s.stock_bajo++;
         });
