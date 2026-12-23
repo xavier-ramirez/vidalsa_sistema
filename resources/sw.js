@@ -72,22 +72,26 @@ const PAGINAS_SIN_RED = [
 
 self.addEventListener('install', (event) => {
     self.skipWaiting();
-    event.waitUntil(
-        Promise.all([
-            caches.open(STATIC_CACHE).then((cache) => cache.addAll(PRECACHE_URLS)).catch(() => {}),
-            // '/' (el login) aparte de PRECACHE_URLS/addAll: cada versión guarda SU login
-            // (bajarLogin). Sin esto el primer reinicio de la PWA tras instalarla no tenía
-            // nada bajo "/" y esperaba la red antes de pintar el login.
-            bajarLogin(),
-            // Y el MENU y los módulos que trabajan con la copia local, si hay sesion (sin
-            // sesion redirigen al login; sin permiso, 403: no se guardan). El menu es a donde
-            // lleva el inicio de sesion sin servidor: si faltaba —recien actualizada la app y
-            // sin haberlo abierto con red— entrar sin internet devolvia al login una y otra vez. Los
-            // módulos, para que abran sin internet aunque en este equipo nunca se hayan
-            // abierto con red.
-            guardarPaginasSinRed(false),
-        ])
-    );
+    // Lo imprescindible (los archivos del login y el login mismo) avisa a las pestañas en
+    // cuanto llega: el aviso «Actualizando aplicación…» (pwa-update-overlay.js) se quita ahí y
+    // no espera a las páginas sin red, que son pesadas (Equipos, Almacén…) y lo dejaban hasta
+    // el tope de 15 s. La instalación sigue esperándolas igual: el modo sin red no cambia.
+    // Las páginas empiezan DESPUÉS: bajando a la vez le quitaban la conexión a lo imprescindible.
+    const imprescindible = Promise.all([
+        caches.open(STATIC_CACHE).then((cache) => cache.addAll(PRECACHE_URLS)).catch(() => {}),
+        // '/' (el login) aparte de PRECACHE_URLS/addAll: cada versión guarda SU login
+        // (bajarLogin). Sin esto el primer reinicio de la PWA tras instalarla no tenía
+        // nada bajo "/" y esperaba la red antes de pintar el login.
+        bajarLogin(),
+    ]).then(avisarActualizacionLista);
+    event.waitUntil(imprescindible.then(() =>
+        // Y el MENU y los módulos que trabajan con la copia local, si hay sesion (sin
+        // sesion redirigen al login; sin permiso, 403: no se guardan). El menu es a donde
+        // lleva el inicio de sesion sin servidor: si faltaba —recien actualizada la app y
+        // sin haberlo abierto con red— entrar sin internet devolvia al login una y otra vez. Los
+        // módulos, para que abran sin internet aunque en este equipo nunca se hayan
+        // abierto con red.
+        guardarPaginasSinRed(false)));
 });
 
 // El login de INVITADO, haya o no una sesión abierta: sin cookies (credentials:'omit') el
@@ -107,6 +111,13 @@ function bajarLogin() {
 // Dos logins son el mismo si solo cambian los tokens CSRF (lo único distinto en cada petición).
 function huellaLogin(html) {
     return html.replace(/(name="csrf-token" content="|name="_token" value=")[^"]*/g, '$1');
+}
+
+// Ya está lo que hace falta para abrir la versión nueva (ver install).
+function avisarActualizacionLista() {
+    return self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+        .then((ventanas) => ventanas.forEach((v) => v.postMessage({ tipo: 'actualizacion-lista' })))
+        .catch(() => {});
 }
 
 // Hubo un despliegue: el login que se enseñó desde la caché ya no es el del servidor.

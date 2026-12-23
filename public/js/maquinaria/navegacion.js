@@ -1312,6 +1312,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (window.pwaMostrarActualizando) window.pwaMostrarActualizando();
         if (!('serviceWorker' in navigator)) return recargar();
         setTimeout(recargar, 15000);
+        // Lo imprescindible de la versión nueva ya llegó (sw.js · install): se recarga sin
+        // esperar a que el SW termine de guardar las páginas sin red, que siguen por detrás.
+        navigator.serviceWorker.addEventListener('message', function (e) {
+            if (e.data && e.data.tipo === 'actualizacion-lista') recargar();
+        });
         navigator.serviceWorker.getRegistration()
             .then(function (reg) { return reg ? reg.update().then(function () { return reg; }) : null; })
             .then(function (reg) {

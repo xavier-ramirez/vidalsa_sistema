@@ -6,7 +6,8 @@
  * sabe si está roto o cargando.
  *
  * Este script muestra "Actualizando aplicación…" mientras un SW NUEVO se está instalando
- * (una actualización: ya había un SW controlando). Al terminar (activarse) se oculta y el
+ * (una actualización: ya había un SW controlando). Se oculta en cuanto el SW nuevo tiene lo
+ * imprescindible (mensaje 'actualizacion-lista', sw.js · install) o al activarse, y el
  * usuario inicia sesión normal — la navegación natural del login a /menu ya sirve los assets
  * frescos del SW nuevo, así que NO hace falta recargar a la fuerza.
  *
@@ -60,8 +61,11 @@
         d.innerHTML =
             '<div style="width:52px;height:52px;border:5px solid rgba(255,255,255,0.25);' +
                 'border-top-color:#fff;border-radius:50%;animation:pwaUpdSpin 0.9s linear infinite;"></div>' +
-            '<div style="font-size:22px;font-weight:800;">Actualizando aplicación…</div>' +
-            '<div style="font-size:15px;opacity:0.85;max-width:320px;line-height:1.4;">' +
+            // Letra blanca fija en las dos líneas (pedido del usuario 22-12-2026): heredar el
+            // #fff del contenedor no bastaba, las hojas de la página les ganaban con su color,
+            // y el opacity de la segunda la dejaba gris.
+            '<div style="font-size:22px;font-weight:800;color:#fff !important;">Actualizando aplicación…</div>' +
+            '<div style="font-size:15px;color:#fff !important;max-width:320px;line-height:1.4;">' +
                 'Descargando los últimos cambios. Esto pasa una sola vez tras una actualización.</div>';
         (document.body || document.documentElement).appendChild(d);
         if (!document.getElementById('pwaUpdSpinKeyframes')) {
@@ -85,7 +89,8 @@
     }
 
     // El botón "Actualizar" lo muestra en el acto, sin esperar a que el navegador descubra el SW nuevo.
-    window.pwaMostrarActualizando = function () { fijo = true; showOverlay(); };
+    // anotarAviso: la página que recarga ese botón no repite el aviso por la misma instalación.
+    window.pwaMostrarActualizando = function () { fijo = true; anotarAviso(); showOverlay(); };
 
     // Vigila un SW que está instalando. Solo es "actualización" si YA había un controller
     // (en primera instalación no molestamos). Overlay mientras instala; se quita al activarse
@@ -150,11 +155,15 @@
         });
     }
 
+    // El SW nuevo ya bajó lo imprescindible (sw.js · install): el aviso se quita sin esperar a
+    // que termine de guardar las páginas sin red, que siguen bajando por detrás.
+    navigator.serviceWorker.addEventListener('message', function (e) {
+        if (!e.data) return;
+        if (e.data.tipo === 'actualizacion-lista') hideOverlay();
+        if (e.data.tipo === 'login-nuevo' && enLogin) recargarLoginVacio();
+    });
+    navigator.serviceWorker.startMessages();
     if (enLogin) {
-        navigator.serviceWorker.addEventListener('message', function (e) {
-            if (e.data && e.data.tipo === 'login-nuevo') recargarLoginVacio();
-        });
-        navigator.serviceWorker.startMessages();
         document.addEventListener('visibilitychange', function () {
             if (document.visibilityState !== 'visible') return;
             navigator.serviceWorker.getRegistration().then(function (reg) { if (reg) reg.update(); }).catch(function () {});
